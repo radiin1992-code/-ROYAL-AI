@@ -3,13 +3,14 @@ from royal_ai.vision_cli import analyze
 from royal_ai.advisor import Advice
 from royal_ai.models import Action
 from royal_ai.observer import Observation
+from royal_ai.planner import ScreenTarget
 
 
 class FakeAdvisor:
     def analyze(self, _path):
         return Advice(
             action=Action("play", "giant", "left", "back"),
-            target=type("Target", (), {"x": .27, "y": .82, "lane": "left", "placement": "back"})(),
+            target=ScreenTarget(.27, .82, "left", "back"),
             observation=Observation(width=576, height=1024, elixir=5, own_hand=["giant"]),
             explanation="Recommend giant."
         )
