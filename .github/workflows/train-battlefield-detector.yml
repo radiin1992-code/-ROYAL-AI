@@ -11,11 +11,11 @@ on:
       epochs:
         description: Training epochs
         required: true
-        default: "25"
+        default: "12"
       image_size:
         description: Training image size
         required: true
-        default: "416"
+        default: "320"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -38,8 +38,6 @@ jobs:
       - name: Install training dependencies
         run: |
           python -m pip install --upgrade pip
-          # Use CPU-only PyTorch wheels on GitHub runners; the default CUDA
-          # wheels are unnecessarily large for these CPU training jobs.
           python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
           python -m pip install -r training/requirements.txt roboflow
       - name: Download CC BY 4.0 Clash Royale battlefield dataset
@@ -60,8 +58,8 @@ jobs:
           TRAIN_EPOCHS: ${{ inputs.epochs }}
           TRAIN_IMAGE_SIZE: ${{ inputs.image_size }}
         run: |
-          EPOCHS="${TRAIN_EPOCHS:-25}"
-          IMAGE_SIZE="${TRAIN_IMAGE_SIZE:-416}"
+          EPOCHS="${TRAIN_EPOCHS:-12}"
+          IMAGE_SIZE="${TRAIN_IMAGE_SIZE:-320}"
           python training/train_detector.py \
             --data datasets/battlefield/data.yaml \
             --output models/battlefield_candidate \
