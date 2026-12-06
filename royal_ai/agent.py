@@ -88,6 +88,8 @@ class StrategyAgent:
                         score += 18 if any(u.role == "win_condition" for u in foes) else 5
                     placement = "defensive"
                 else:
+                    if lane != attack_lane:
+                        score -= 8
                     score += 18 + min(lane_pressure[lane], 35) * 0.35
                     if card.role == "win_condition":
                         score += 28
