@@ -1,4 +1,5 @@
 name: Build Android APK with trained models
+# Shared revision trigger for both model candidate workflows.
 
 on:
   workflow_dispatch:
