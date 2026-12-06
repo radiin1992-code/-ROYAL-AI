@@ -2,7 +2,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:allowBackup="false"
-        android:label="ROYAL AI Companion"
+        android:icon="@drawable/royal_ai_icon"
+        android:roundIcon="@drawable/royal_ai_icon"
+        android:label="ROYAL AI"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
             android:name=".MainActivity"
