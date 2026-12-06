@@ -10,6 +10,9 @@ class HandClassifierPreparationTests(unittest.TestCase):
         self.assertEqual(canonical_key("Archer Queen"), "archer_queen")
         self.assertEqual(canonical_key("The Log"), "the_log")
         self.assertEqual(canonical_key("lighhning"), "lightning")
+        self.assertEqual(canonical_key("MiniPekka"), "mini_pekka")
+        self.assertEqual(canonical_key("MegaMinion"), "mega_minion")
+        self.assertEqual(canonical_key("RoyalGhost"), "royal_ghost")
 
     def test_normalize_train_and_validation_folders(self):
         with tempfile.TemporaryDirectory() as temp:
