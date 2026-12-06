@@ -7,6 +7,7 @@ cards have been observed.
 from collections import deque
 
 from .cards import CARDS
+from .knowledge import CARD_CATALOG
 
 # Detected battlefield unit -> card key in royal_ai.cards.
 UNIT_TO_CARD = {
@@ -77,18 +78,29 @@ class OpponentCycle:
 
     def record_play(self, card_name):
         name = str(card_name or "").strip().lower()
-        if not name or name not in CARDS:
+        if not name:
+            return False
+        profile = CARDS.get(name)
+        reference = CARD_CATALOG.get(name)
+        cost = profile.cost if profile is not None else (reference.elixir if reference else None)
+        if cost is None:
             return False
         self.observed.append(name)
         self.counts[name] = self.counts.get(name, 0) + 1
-        self.elixir = max(0.0, self.elixir - CARDS[name].cost)
+        self.elixir = max(0.0, self.elixir - float(cost))
         return True
 
     def update_frame(self, units, time_left):
         """Update from visible units; positions are normalized 0..1 arena progress."""
         if time_left is not None:
             current = int(time_left)
-            if self.last_time_left is not None:
+            if self.last_time_left is None:
+                elapsed = max(0, 180 - current)
+                normal = min(elapsed, 120)
+                fast = max(0, elapsed - normal)
+                self.elixir = min(10.0, 5.0 + normal / 2.8 + fast / 1.4)
+                self.uncertainty = min(4.0, 1.0 + elapsed * 0.035)
+            else:
                 delta = self.last_time_left - current
                 if delta < -12:
                     self.reset()
@@ -103,7 +115,7 @@ class OpponentCycle:
                         self.uncertainty = max(1.0, self.uncertainty - 0.03)
             self.last_time_left = current
 
-        now = float(time_left if time_left is not None else 0)
+        now = float(180 - int(time_left)) if time_left is not None else 0.0
         seen = set()
         frame_new = set()
         refreshed = []
@@ -134,7 +146,7 @@ class OpponentCycle:
                     if self.record_play(card):
                         frame_new.add(key)
                         self._last_play_at[key] = now
-                        self.uncertainty = max(1.0, self.uncertainty - 0.15)
+                        self.uncertainty = max(1.2, self.uncertainty - 0.15)
                 refreshed.append({"card": card, "lane": lane, "progress": progress, "seen_at": now})
         # Keep recently visible tracks; a continuous troop must not be re-counted.
         self._tracks = [t for t in (self._tracks + refreshed) if now - t["seen_at"] <= 7.0]
