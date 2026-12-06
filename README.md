@@ -122,13 +122,15 @@ an artifact candidate until that device validation is completed.
 ## Build the APK with both trained models
 
 After both training workflows have completed successfully and uploaded their
-artifacts, open Actions → **Build Android APK with trained models** → Run
-workflow. It automatically locates the latest successful detector and hand
-classifier runs, downloads both artifacts, checks model file sizes and class
-manifests, copies the four required files into Android assets, and builds the
-APK. The output artifact is named `royal-ai-trained-models-debug-apk`. If
-training has not succeeded for either model, the build intentionally stops
-instead of packaging an incomplete app.
+artifacts, **Build Android APK with trained models** starts automatically. It
+locates the latest successful detector and hand-classifier runs, downloads
+both artifacts, checks model file sizes and class manifests, and enforces
+minimum validation gates (detector mAP50 0.25; hand-classifier top-1 accuracy
+0.60) before copying the four model files into Android assets and building the
+APK. The output artifact is named `royal-ai-trained-models-debug-apk`. The
+workflow can also be started manually from Actions. If either model is missing
+or fails its validation gate, it stops instead of packaging an incomplete or
+low-confidence app.
 
 ## Tests
 
