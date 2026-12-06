@@ -106,6 +106,7 @@ X-Bow|6|building
 Electro Giant|7|troop
 P.E.K.K.A|7|troop
 Golem|8|troop
+Mirror||spell
 The Log|2|spell
 Bandit|3|troop
 Fisherman|3|troop
@@ -125,7 +126,7 @@ Graveyard|5|spell
 Ram Rider|5|troop
 Ronin|5|troop
 Sparky|6|troop
-Spirit Empress|3|troop
+Spirit Empress||troop
 Lava Hound|7|troop
 Mega Knight|7|troop
 Little Prince|3|troop
