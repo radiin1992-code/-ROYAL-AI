@@ -19,6 +19,55 @@ def reset_match():
     return {"ok": True}
 
 
+def _placement_coordinates(action, side, visible_units):
+    """Choose a target from the live troop positions, not only fixed lane presets."""
+    opponent = "red" if side == "blue" else "blue"
+    lane = action.lane if action.lane in ("left", "right") else "left"
+    enemies = [
+        item for item in visible_units
+        if str(item.get("side") or "") == opponent
+        and str(item.get("lane") or "") == lane
+    ]
+
+    # Center an area spell on the actual detected cluster whenever coordinates
+    # are available. If not, fall back to a safe lane-centered target.
+    if action.placement == "spell_cluster":
+        points = [
+            (float(item["screen_x"]), float(item["screen_y"]))
+            for item in enemies
+            if item.get("screen_x") is not None and item.get("screen_y") is not None
+        ]
+        if points:
+            x = sum(point[0] for point in points) / len(points)
+            y = sum(point[1] for point in points) / len(points)
+            return max(0.05, min(0.95, x)), max(0.14, min(0.82, y))
+
+    # Defensive buildings are centered to pull building-targeting troops.
+    profile = CARDS.get(action.card)
+    x = 0.50 if action.placement == "defensive" and profile and profile.role == "building" else (
+        0.25 if lane == "left" else 0.75
+    )
+
+    if action.placement == "back":
+        y = 0.80 if side == "blue" else 0.20
+    elif action.placement == "bridge":
+        y = 0.55 if side == "blue" else 0.45
+    elif action.placement == "defensive":
+        # Place between the most advanced enemy and our tower. Screen Y grows
+        # downward: blue defends toward the bottom; red defends toward the top.
+        positions = [
+            float(item["screen_y"]) for item in enemies
+            if item.get("screen_y") is not None
+        ]
+        if side == "blue":
+            y = max(0.56, min(0.82, max(positions, default=0.50) + 0.07))
+        else:
+            y = min(0.44, max(0.18, min(positions, default=0.50) - 0.07))
+    else:
+        y = 0.68 if side == "blue" else 0.32
+    return x, y
+
+
 def analyze_state(payload):
     data = json.loads(payload) if isinstance(payload, str) else dict(payload or {})
     slots = list(data.get("hand_slots") or [None, None, None, None])[:4]
@@ -83,13 +132,7 @@ def analyze_state(payload):
             "opponent": opponent_state,
         })
     slot = slots.index(action.card)
-    x = 0.25 if action.lane == "left" else 0.75
-    if action.placement == "back":
-        y = 0.72 if side == "blue" else 0.28
-    elif action.placement == "bridge":
-        y = 0.52
-    else:
-        y = 0.62 if side == "blue" else 0.38
+    x, y = _placement_coordinates(action, side, visible_units)
     return json.dumps({
         "ready": True,
         "reason": "strategy_decision",
