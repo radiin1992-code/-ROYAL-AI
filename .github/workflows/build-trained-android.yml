@@ -33,7 +33,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          DETECTOR_RUN="$(gh run list --workflow train-detector.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+          DETECTOR_RUN="$(gh run list --workflow train-battlefield-detector.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
           HAND_RUN="$(gh run list --workflow train-hand-classifier.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
           if [ -z "$DETECTOR_RUN" ] || [ -z "$HAND_RUN" ]; then
             echo "ready=false" >> "$GITHUB_OUTPUT"
@@ -57,7 +57,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p /tmp/royal-ai-detector /tmp/royal-ai-hand
-          gh run download "$DETECTOR_RUN" --name royal-ai-detector-candidate --dir /tmp/royal-ai-detector
+          gh run download "$DETECTOR_RUN" --name royal-ai-battlefield-detector-candidate --dir /tmp/royal-ai-detector
           gh run download "$HAND_RUN" --name royal-ai-hand-classifier-candidate --dir /tmp/royal-ai-hand
       - name: Validate model files and class manifests
         if: steps.locate.outputs.ready == 'true'

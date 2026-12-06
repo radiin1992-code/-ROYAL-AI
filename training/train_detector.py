@@ -1,6 +1,6 @@
 """Train/export a small detector from a licensed YOLO-format dataset.
 
-Compact dataset labels are normalized and unsupported visual classes are filtered before training.
+Compact dataset labels are normalized, ally/enemy ownership is retained, and unsupported visual classes are filtered before training.
 
 Training is kept CPU-friendly for the phone-only development workflow.
 
