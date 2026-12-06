@@ -17,7 +17,7 @@ class HandClassifierPreparationTests(unittest.TestCase):
             source = root / "source"
             destination = root / "normalized"
             names = [f"card {i:03d}" for i in range(100)]
-            for split in ("train", "valid"):
+            for split in ("train", "valid", "test"):
                 for name in names:
                     folder = source / split / name
                     folder.mkdir(parents=True)
