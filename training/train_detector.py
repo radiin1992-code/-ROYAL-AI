@@ -40,12 +40,51 @@ def canonical_classes(names):
             unmapped.append((index, raw))
             mapping.append(None)
             continue
-        if key in seen:
-            collisions.append((seen[key], index, raw, key))
-        else:
+        # Side-prefixed dataset classes (ally_archer / enemy_archer) and
+        # alternate labels can describe the same card. Merge them to one
+        # canonical detector class; label files are remapped before training.
+        if key not in seen:
             seen[key] = index
         mapping.append(key)
     return mapping, unmapped, collisions
+
+
+def remap_yolo_label_ids(source_yaml, mapping, classes):
+    """Merge duplicate dataset classes and rewrite YOLO label IDs in-place."""
+    import yaml
+
+    data = yaml.safe_load(Path(source_yaml).read_text(encoding="utf-8"))
+    root_value = data.get("path", Path(source_yaml).resolve().parent)
+    root = Path(root_value)
+    if not root.is_absolute():
+        root = (Path(source_yaml).resolve().parent / root).resolve()
+    class_to_new = {name: index for index, name in enumerate(classes)}
+    old_to_new = {index: class_to_new[name] for index, name in enumerate(mapping)}
+    for split in ("train", "val", "test"):
+        value = data.get(split)
+        if value is None:
+            continue
+        image_dir = Path(str(value))
+        if not image_dir.is_absolute():
+            image_dir = root / image_dir
+        if image_dir.name == "images":
+            label_dir = image_dir.parent / "labels"
+        else:
+            label_dir = image_dir.parent / "labels" / image_dir.name
+        if not label_dir.exists():
+            raise SystemExit(f"YOLO label directory not found for {split}: {label_dir}")
+        for label_file in label_dir.rglob("*.txt"):
+            rewritten = []
+            for line in label_file.read_text(encoding="utf-8").splitlines():
+                parts = line.split()
+                if not parts:
+                    continue
+                old_id = int(parts[0])
+                if old_id not in old_to_new:
+                    raise SystemExit(f"Unknown class id {old_id} in {label_file}")
+                parts[0] = str(old_to_new[old_id])
+                rewritten.append(" ".join(parts))
+            label_file.write_text("\\n".join(rewritten) + ("\\n" if rewritten else ""), encoding="utf-8")
 
 
 def _load_names(path):
@@ -112,11 +151,9 @@ def main():
             "These dataset classes have no ROYAL AI card key: " + listing +
             ". Add them to royal_ai/opponent.py before training."
         )
-    if collisions:
-        listing = ", ".join(f"{a} and {b} both map to {key}" for a, b, _, key in collisions)
-        raise SystemExit("Class name collisions after normalisation: " + listing)
-
-    prepared = write_dataset_yaml(args.data, mapping, output / "detector_dataset.yaml")
+    classes = list(dict.fromkeys(mapping))
+    remap_yolo_label_ids(args.data, mapping, classes)
+    prepared = write_dataset_yaml(args.data, classes, output / "detector_dataset.yaml")
 
     from ultralytics import YOLO
 
@@ -149,10 +186,10 @@ def main():
     export_path = trained.export(format="tflite", imgsz=args.imgsz, half=False)
     shutil.copy2(export_path, output / "royal_ai_detector.tflite")
     (output / "royal_ai_detector_classes.json").write_text(
-        json.dumps(mapping, ensure_ascii=False, indent=2), encoding="utf-8"
+        json.dumps(classes, ensure_ascii=False, indent=2), encoding="utf-8"
     )
     report = {
-        "class_count": len(mapping),
+        "class_count": len(classes),
         "metrics": results,
         "map50": map50,
         "model": args.model,
