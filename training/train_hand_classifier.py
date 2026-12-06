@@ -15,10 +15,43 @@ from pathlib import Path
 ALIASES = {
     "lighhning": "lightning",
     "royale_giant": "royal_giant",
+    "minipekka": "mini_pekka",
+    "megaminion": "mega_minion",
+    "infernodragon": "inferno_dragon",
+    "infernotower": "inferno_tower",
+    "goblinbarrel": "goblin_barrel",
+    "goblindrill": "goblin_drill",
+    "royalghost": "royal_ghost",
+    "motherwitch": "mother_witch",
+    "electrogiant": "electro_giant",
+    "electrodragon": "electro_dragon",
+    "electrospirit": "electro_spirit",
+    "firecracker": "firecracker",
+    "magicarcher": "magic_archer",
+    "archerqueen": "archer_queen",
+    "skeletonking": "skeleton_king",
+    "mightyminer": "mighty_miner",
+    "littleprince": "little_prince",
+    "icewizard": "ice_wizard",
+    "icegolem": "ice_golem",
+    "darkprince": "dark_prince",
+    "nightwitch": "night_witch",
+    "flyingmachine": "flying_machine",
+    "wallbreakers": "wall_breakers",
+    "royalhogs": "royal_hogs",
+    "skeletonarmy": "skeleton_army",
+    "goblingang": "goblin_gang",
+    "minionhorde": "minion_horde",
+    "elitebarbarians": "elite_barbarians",
+    "three_musketeers": "three_musketeers",
+    "cannoncart": "cannon_cart",
+    "barbarianbarrel": "barbarian_barrel",
 }
 
 
 def canonical_key(value):
+    # Split CamelCase before lowercasing: e.g. MiniPekka -> mini_pekka.
+    value = re.sub(r"([a-z0-9])([A-Z])", r"\\1_\\2", value.strip())
     key = re.sub(r"[^a-z0-9]+", "_", value.lower()).strip("_")
     return ALIASES.get(key, key)
 
@@ -45,9 +78,20 @@ def normalize_dataset(source, destination):
         if original_classes != test_classes:
             raise SystemExit("Training and test class folders do not match.")
 
+    catalog_path = Path(__file__).resolve().parents[1] / "assets" / "card_catalog.json"
+    catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+    playable_keys = {
+        str(card["key"]) for card in catalog["cards"]
+        if card.get("playable_from_hand")
+    }
     normalized = {}
     for original in original_classes:
         key = canonical_key(original)
+        if key not in playable_keys:
+            raise SystemExit(
+                f"Dataset class '{original}' maps to '{key}', which is not a playable "
+                "ROYAL AI card key. Add an explicit alias before training."
+            )
         if key in normalized.values():
             raise SystemExit(f"Class normalization collision for '{original}' -> '{key}'.")
         normalized[original] = key
