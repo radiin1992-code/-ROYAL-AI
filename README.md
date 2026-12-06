@@ -119,6 +119,17 @@ images are a useful training base but are not a substitute for held-out
 screenshots from the actual in-game hand on the target phone. The model stays
 an artifact candidate until that device validation is completed.
 
+## Build the APK with both trained models
+
+After both training workflows have completed successfully and uploaded their
+artifacts, open Actions → **Build Android APK with trained models** → Run
+workflow. It automatically locates the latest successful detector and hand
+classifier runs, downloads both artifacts, checks model file sizes and class
+manifests, copies the four required files into Android assets, and builds the
+APK. The output artifact is named `royal-ai-trained-models-debug-apk`. If
+training has not succeeded for either model, the build intentionally stops
+instead of packaging an incomplete app.
+
 ## Tests
 
 ```bash
