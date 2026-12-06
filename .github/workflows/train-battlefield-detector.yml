@@ -11,7 +11,7 @@ on:
       epochs:
         description: Training epochs
         required: true
-        default: "12"
+        default: "5"
       image_size:
         description: Training image size
         required: true
@@ -58,7 +58,7 @@ jobs:
           TRAIN_EPOCHS: ${{ inputs.epochs }}
           TRAIN_IMAGE_SIZE: ${{ inputs.image_size }}
         run: |
-          EPOCHS="${TRAIN_EPOCHS:-12}"
+          EPOCHS="${TRAIN_EPOCHS:-5}"
           IMAGE_SIZE="${TRAIN_IMAGE_SIZE:-320}"
           python training/train_detector.py \
             --data datasets/battlefield/data.yaml \
