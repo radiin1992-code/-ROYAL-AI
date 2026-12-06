@@ -115,9 +115,11 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                 val sameSlotStillHasCard = slots != null &&
                                                     pendingSlot in 0 until slots.length() &&
                                                     slots.optString(pendingSlot) == pending
-                                                // Never replay a card just because the hand image did
-                                                // not update. Wait for a positively observed slot change.
-                                                if (sameSlotStillHasCard) return@post
+                                                // Prefer a confirmed hand-slot change. If a gesture was
+                                                // accepted by Android but the game ignored it, release the
+                                                // pending lock after a bounded timeout so the policy can retry.
+                                                if (sameSlotStillHasCard &&
+                                                    now - pendingAtMs < 3200L) return@post
                                                 pendingCard = null
                                                 pendingSlot = -1
                                             }
