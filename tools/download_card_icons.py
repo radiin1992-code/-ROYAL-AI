@@ -1,4 +1,4 @@
-"""Download real card artwork and build hand-slot templates.
+"""Download official fan-use card artwork into a reference-art folder.
 
 Source: the public ``RoyaleAPI/cr-api-assets`` repository (``cards-150/``).
 Every file is matched to a canonical ROYAL AI card key; keys that are not
@@ -6,7 +6,11 @@ playable from the hand are skipped. The artwork is copyrighted by its owners
 and is used here only to recognise cards inside the game client.
 
 Example:
-    python tools/download_card_icons.py --out assets/card_templates
+    python tools/download_card_icons.py --out assets/card_art
+
+Important: these full card icons are reference artwork, NOT calibrated in-game
+hand-slot templates. Do not feed them directly to ScreenshotObserver; capture
+actual in-match hand crops for that purpose.
 """
 import argparse
 import json
@@ -68,7 +72,7 @@ def fetch(url, retries=3):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--out", default="assets/card_templates")
+    parser.add_argument("--out", default="assets/card_art")
     parser.add_argument("--catalog", default="assets/card_catalog.json")
     parser.add_argument("--height", type=int, default=108,
                         help="Template height in pixels; the observer searches "
@@ -105,11 +109,11 @@ def main():
     (destination / "provenance.json").write_text(json.dumps({
         "source": "https://github.com/RoyaleAPI/cr-api-assets (cards-150)",
         "license": "Card artwork belongs to Supercell; unofficial fan use only.",
-        "templates": written,
+        "artwork_files": written,
         "skipped": skipped,
         "template_height": args.height,
     }, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"Wrote {len(written)} card templates to {destination}")
+    print(f"Wrote {len(written)} card artwork files to {destination}")
     print(f"Skipped {len(skipped)} listing entries")
 
 
