@@ -8,6 +8,7 @@ import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
@@ -39,8 +40,14 @@ class MainActivity : Activity() {
         armButton = Button(this).apply {
             text = "2. ARM BASIC AUTO-PLAY"
             setOnClickListener {
-                RoyalAccessibilityService.setAutomationEnabled(true)
-                refresh()
+                if (!RoyalAccessibilityService.serviceConnected) {
+                    Toast.makeText(this@MainActivity, "اول Accessibility را برای ROYAL AI فعال کن", Toast.LENGTH_LONG).show()
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                } else {
+                    RoyalAccessibilityService.setAutomationEnabled(true)
+                    refresh()
+                    Toast.makeText(this@MainActivity, "ARM فعال شد؛ وارد نبرد Clash Royale شو", Toast.LENGTH_SHORT).show()
+                }
             }
         }
         root.addView(armButton)
@@ -49,6 +56,7 @@ class MainActivity : Activity() {
             setOnClickListener {
                 RoyalAccessibilityService.setAutomationEnabled(false)
                 refresh()
+                Toast.makeText(this@MainActivity, "Automation stopped", Toast.LENGTH_SHORT).show()
             }
         })
         details = TextView(this).apply {
@@ -67,8 +75,17 @@ class MainActivity : Activity() {
 
     private fun refresh() {
         val enabled = RoyalAccessibilityService.running
-        armButton.isEnabled = true
-        status.text = if (enabled) "Basic auto-play armed" else "Automation stopped"
-        details.text = "BASIC MODE: attempts one card every 5.2 seconds, cycling through the four hand slots and placing it near the center of your side. It does not recognize cards, check elixir, detect enemies, or choose counters. Enter an active battle before pressing ARM. STOP disables gestures."
+        val connected = RoyalAccessibilityService.serviceConnected
+        armButton.isEnabled = connected
+        status.text = when {
+            enabled -> "ARM ACTIVE"
+            connected -> "Accessibility ready — press ARM"
+            else -> "Accessibility service is OFF"
+        }
+        details.text = if (connected) {
+            "VERSION 1 BASIC MODE: after ARM is active and Clash Royale is open, it tries to drag one of the four hand slots onto the center of your side every 5.2 seconds. It does not read elixir or identify cards. Keep the game in portrait mode. Press STOP to halt."
+        } else {
+            "Step 1: tap Enable Accessibility and switch ROYAL AI on. Return here; ARM will become available. Then open Clash Royale, enter a battle, and press ARM."
+        }
     }
 }
