@@ -9,6 +9,9 @@ class OpponentCycleTests(unittest.TestCase):
         self.assertIn("hog_rider", CARDS)
         self.assertIn("goblinstein", CARDS)
         self.assertEqual(CARDS["rocket"].role, "unsupported_spell")
+        tracker = OpponentCycle()
+        tracker.record_play("Hog Rider")
+        self.assertEqual(tracker.estimate()["recently_played"], ["hog rider"])
 
     def test_enemy_spawn_is_counted_once_across_frames(self):
         tracker = OpponentCycle()
