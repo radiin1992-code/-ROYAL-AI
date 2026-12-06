@@ -51,7 +51,7 @@ ALIASES = {
 
 def canonical_key(value):
     # Split CamelCase before lowercasing: e.g. MiniPekka -> mini_pekka.
-    value = re.sub(r"([a-z0-9])([A-Z])", r"\\1_\\2", value.strip())
+    value = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", value.strip())
     key = re.sub(r"[^a-z0-9]+", "_", value.lower()).strip("_")
     return ALIASES.get(key, key)
 
