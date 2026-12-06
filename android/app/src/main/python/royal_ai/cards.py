@@ -65,6 +65,13 @@ for _key, _ref in CARD_CATALOG.items():
         _role = "building"
     else:
         _role = "generic"
-    CARDS[_key] = Card(_ref.name, _ref.elixir, _role)
+    # Unknown non-spell cards still need a viable conservative sandbox profile;
+    # zero-HP placeholders vanished immediately and made matchup tests fake.
+    if _role == "building":
+        CARDS[_key] = Card(_ref.name, _ref.elixir, _role, 700, 55, 0, 4)
+    elif _role == "generic":
+        CARDS[_key] = Card(_ref.name, _ref.elixir, _role, 400, 55, 1, 1)
+    else:
+        CARDS[_key] = Card(_ref.name, _ref.elixir, _role)
 
 STARTER_DECK = ["knight","archers","giant","fireball","skeletons","musketeer","mini_pekka","zap"]
