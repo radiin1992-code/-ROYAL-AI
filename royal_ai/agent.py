@@ -37,13 +37,18 @@ class StrategyAgent:
             lane: sum(u.hp * 0.025 + u.damage * 1.3 for u in allies if u.lane == lane)
             for lane in LANES
         }
-        attack_lane = min(
-            LANES,
-            key=lambda lane: (
+        attack_scores = {
+            lane: (
                 state.towers[("red" if side == "blue" else "blue", lane)].hp
                 - lane_pressure[lane] * 5
-            ),
-        )
+            )
+            for lane in LANES
+        }
+        if abs(attack_scores["left"] - attack_scores["right"]) < 1e-6:
+            # Alternate equal-value pushes instead of always choosing left.
+            attack_lane = LANES[player.played % 2]
+        else:
+            attack_lane = min(LANES, key=lambda lane: attack_scores[lane])
 
         affordable = [
             (name, CARDS[name]) for name in player.hand
