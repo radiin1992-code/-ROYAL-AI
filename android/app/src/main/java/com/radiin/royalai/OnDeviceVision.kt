@@ -173,8 +173,10 @@ class OnDeviceVision(private val context: Context) {
 
     private fun classifyHand(frame: Bitmap, model: Interpreter): List<String?> {
         val shape = model.getInputTensor(0).shape()
-        val h = shape[1]
-        val w = shape[2]
+        require(shape.size == 4 && shape[0] == 1)
+        val channelsFirst = shape[1] == 3
+        val h = if (channelsFirst) shape[2] else shape[1]
+        val w = if (channelsFirst) shape[3] else shape[2]
         require(h > 0 && w > 0 && model.getOutputTensor(0).shape().last() == handNames.size)
         val output = Array(1) { FloatArray(handNames.size) }
         val slots = ArrayList<String?>()
@@ -185,7 +187,7 @@ class OnDeviceVision(private val context: Context) {
             val bottom = (frame.height * 0.945f).toInt().coerceIn(top + 1, frame.height)
             val crop = Bitmap.createBitmap(frame, left, top, right - left, bottom - top)
             try {
-                model.run(imageTensor(crop, w, h, false), output)
+                model.run(imageTensor(crop, w, h, channelsFirst), output)
                 val best = output[0].indices.maxByOrNull { output[0][it] } ?: return emptyList()
                 val confidence = softmaxProbability(output[0], best)
                 slots.add(if (confidence >= HAND_CONFIDENCE) canonicalKey(handNames[best]) else null)
