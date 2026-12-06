@@ -6,6 +6,25 @@ import shutil
 import yaml
 
 
+def resolve_split(data_path, value, dataset_root):
+    raw = Path(str(value))
+    if raw.is_absolute():
+        candidates = [raw]
+    else:
+        without_parent = Path(*[part for part in raw.parts if part != ".."])
+        candidates = [
+            dataset_root / raw,
+            dataset_root / without_parent,
+            data_path.parent / raw,
+        ]
+    for candidate in candidates:
+        candidate = candidate.resolve()
+        if candidate.exists():
+            return candidate
+    attempted = ", ".join(str(p.resolve()) for p in candidates)
+    raise SystemExit(f"Missing dataset image directory for '{value}'. Checked: {attempted}")
+
+
 def validate_dataset(path):
     data_path = Path(path).resolve()
     if not data_path.is_file():
@@ -16,13 +35,30 @@ def validate_dataset(path):
         names = [names[k] for k in sorted(names, key=lambda x: int(x))]
     if not isinstance(names, list) or len(names) < 100:
         raise SystemExit("Expected a complete arena class list (at least 100 classes).")
+
+    dataset_root = data_path.parent
+    configured_root = data.get("path")
+    if configured_root:
+        configured = Path(str(configured_root))
+        if configured.is_absolute() and configured.exists():
+            dataset_root = configured
+        elif (data_path.parent / configured).exists():
+            dataset_root = (data_path.parent / configured).resolve()
+
     for key in ("train", "val"):
-        image_path = Path(data[key])
-        if not image_path.is_absolute():
-            image_path = (data_path.parent / image_path).resolve()
-        if not image_path.exists():
-            raise SystemExit(f"Missing {key} image path: {image_path}")
-    return names
+        if key not in data:
+            raise SystemExit(f"Dataset YAML is missing required '{key}' entry.")
+        data[key] = str(resolve_split(data_path, data[key], dataset_root))
+
+    if data.get("test"):
+        data["test"] = str(resolve_split(data_path, data["test"], dataset_root))
+    data["path"] = str(dataset_root)
+
+    normalized_yaml = data_path.parent / "royal_ai_normalized_data.yaml"
+    normalized_yaml.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    print("Resolved training data:", data["train"])
+    print("Resolved validation data:", data["val"])
+    return names, normalized_yaml
 
 
 def main():
@@ -36,12 +72,12 @@ def main():
     parser.add_argument("--android-assets", default="android/app/src/main/assets")
     args = parser.parse_args()
 
-    names = validate_dataset(args.data)
+    names, normalized_data = validate_dataset(args.data)
     from ultralytics import YOLO
 
     model = YOLO("yolo11n.pt")
     result = model.train(
-        data=str(Path(args.data).resolve()),
+        data=str(normalized_data),
         epochs=args.epochs,
         imgsz=args.imgsz,
         batch=args.batch,
@@ -56,7 +92,7 @@ def main():
     if not best.is_file():
         raise SystemExit("Training finished without best.pt")
     trained = YOLO(str(best))
-    metrics = trained.val(data=str(Path(args.data).resolve()), imgsz=args.imgsz, device=args.device)
+    metrics = trained.val(data=str(normalized_data), imgsz=args.imgsz, device=args.device)
     export_path = trained.export(format="tflite", imgsz=args.imgsz, int8=False)
     output = Path(args.output).resolve()
     output.mkdir(parents=True, exist_ok=True)
