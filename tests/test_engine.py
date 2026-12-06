@@ -6,7 +6,8 @@ from royal_ai.match import simulate
 from royal_ai.agent import StrategyAgent
 from royal_ai.opponent import OpponentCycle
 from royal_ai.planner import target_for_action
-from royal_ai.observer import ScreenshotObserver
+from royal_ai.observer import ScreenshotObserver, Observation, Detection
+from royal_ai.advisor import ScreenshotAdvisor
 import numpy as np
 
 class Tests(unittest.TestCase):
@@ -34,6 +35,16 @@ class Tests(unittest.TestCase):
   self.assertEqual(observation.height,1024)
   self.assertIsNotNone(observation.elixir)
   self.assertTrue(observation.warnings)
+ def test_screenshot_advisor_connects_perception_to_action(self):
+  class FakeObserver:
+   layout=type("Layout",(),{"arena":(0.04,0.12,0.96,0.82)})()
+   def observe(self, _):
+    return Observation(width=576,height=1024,elixir=5,own_hand=["giant"],
+      visible_units=[Detection("hog_rider",0.95,(250,180,300,230))])
+  advice=ScreenshotAdvisor(observer=FakeObserver()).analyze("frame")
+  self.assertEqual(advice.action.card,"giant")
+  self.assertEqual(advice.action.kind,"play")
+  self.assertIsNotNone(advice.target)
  def test_screen_target(self):
   target=target_for_action(Action("play","giant","right","back"));self.assertEqual(target.lane,"right");self.assertEqual(target.x,.73);self.assertEqual(target.y,.82)
 if __name__=="__main__":unittest.main()
