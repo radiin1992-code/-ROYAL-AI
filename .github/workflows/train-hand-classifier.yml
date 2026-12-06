@@ -1,6 +1,11 @@
 name: Train hand-card classifier candidate
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "training/train_hand_classifier.py"
+      - ".github/workflows/train-hand-classifier.yml"
   workflow_dispatch:
     inputs:
       epochs:
