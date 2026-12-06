@@ -1,0 +1,61 @@
+name: Train battlefield detector candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      epochs:
+        description: Training epochs
+        required: true
+        default: "25"
+      image_size:
+        description: Training image size
+        required: true
+        default: "416"
+
+permissions:
+  contents: read
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+          cache-dependency-path: training/requirements.txt
+      - name: Install training dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r training/requirements.txt roboflow
+      - name: Download CC BY 4.0 Clash Royale battlefield dataset
+        env:
+          ROBOFLOW_API_KEY: ${{ secrets.ROBOFLOW_API_KEY }}
+        run: |
+          test -n "$ROBOFLOW_API_KEY" || { echo "::error::Add ROBOFLOW_API_KEY in repository Actions secrets."; exit 1; }
+          python - <<'PY'
+          import os
+          from roboflow import Roboflow
+          rf = Roboflow(api_key=os.environ["ROBOFLOW_API_KEY"])
+          project = rf.workspace("bobwatson").project("clash-royale-cylln-88wu8-yeqpq")
+          dataset = project.version(1).download("yolov11", location="datasets/battlefield")
+          print("Dataset downloaded:", dataset.location)
+          PY
+      - name: Train and export candidate model
+        run: |
+          python training/train_detector.py \
+            --data datasets/battlefield/data.yaml \
+            --output models/battlefield_candidate \
+            --epochs "${{ inputs.epochs }}" \
+            --imgsz "${{ inputs.image_size }}" \
+            --batch 4 --device cpu \
+            --android-assets /tmp/royal-ai-assets
+      - name: Upload candidate and validation metrics
+        uses: actions/upload-artifact@v4
+        with:
+          name: royal-ai-battlefield-detector-candidate
+          path: |
+            models/battlefield_candidate/
+          if-no-files-found: error
