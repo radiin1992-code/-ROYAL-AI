@@ -11,6 +11,7 @@ class OpponentMemory:
         self.elixir_estimate = None
         self.elixir_uncertainty = 2.0
         self.match_id = None
+        self.next_index = 0
         self.load()
 
     def load(self):
@@ -21,6 +22,7 @@ class OpponentMemory:
             self.elixir_estimate = data.get("elixir_estimate")
             self.elixir_uncertainty = float(data.get("elixir_uncertainty", 2.0))
             self.match_id = data.get("match_id")
+            self.next_index = int(data.get("next_index", max((p.get("index", -1) for p in self.plays), default=-1) + 1))
         except (OSError, ValueError, TypeError):
             pass
 
@@ -33,6 +35,7 @@ class OpponentMemory:
                 "elixir_estimate": self.elixir_estimate,
                 "elixir_uncertainty": self.elixir_uncertainty,
                 "match_id": self.match_id,
+                "next_index": self.next_index,
             }
             temp = self.path.with_suffix(".tmp")
             temp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -47,6 +50,7 @@ class OpponentMemory:
         self.elixir_estimate = 5.0
         self.elixir_uncertainty = 2.0
         self.match_id = match_id
+        self.next_index = 0
         self.save()
 
     @staticmethod
@@ -98,8 +102,9 @@ class OpponentMemory:
             "time_remaining": time_remaining,
             "cost": cost,
             "confidence": round(float(confidence), 3),
-            "index": len(self.plays),
+            "index": self.next_index,
         })
+        self.next_index += 1
         self.plays = self.plays[-100:]
         self.save()
 
