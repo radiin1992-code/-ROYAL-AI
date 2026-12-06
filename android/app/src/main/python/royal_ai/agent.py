@@ -12,7 +12,7 @@ LANES = ("left", "right")
 
 class StrategyAgent:
     def choose(self, state, side="blue", opponent_elixir=None, opponent_uncertainty=3.0,
-               opponent_unavailable_cards=()):
+               opponent_unavailable_cards=(), opponent_probable_hand=()):
         player = state.players[side]
         enemies = [u for u in state.units if u.side != side]
         allies = [u for u in state.units if u.side == side]
@@ -47,7 +47,8 @@ class StrategyAgent:
 
         affordable = [
             (name, CARDS[name]) for name in player.hand
-            if name in CARDS and CARDS[name].cost <= player.elixir
+            if name in CARDS and CARDS[name].role != "unsupported_spell"
+            and CARDS[name].cost <= player.elixir
         ]
         if not affordable:
             return Action("wait")
@@ -71,6 +72,16 @@ class StrategyAgent:
                 score = 0.0
                 placement = "middle"
 
+                if card.role == "win_condition" and opponent_probable_hand:
+                    likely_counters = {
+                        "hog_rider": {"cannon", "tesla", "bomb_tower", "inferno_tower", "tombstone"},
+                        "giant": {"inferno_tower", "inferno_dragon", "pekka", "mini_pekka"},
+                        "golem": {"inferno_tower", "inferno_dragon", "pekka", "mini_pekka"},
+                        "balloon": {"musketeer", "archers", "tesla", "hunter", "electro_wizard"},
+                        "mega_knight": {"pekka", "mini_pekka", "inferno_tower", "inferno_dragon"},
+                    }
+                    if likely_counters.get(name, set()).intersection(opponent_probable_hand):
+                        score -= 9.0
                 if card.role == "spell":
                     if len(foes) >= 2:
                         score += sum(min(card.damage, u.hp) for u in foes) * 0.075
@@ -88,6 +99,8 @@ class StrategyAgent:
                     # Explicit matchup knowledge rewards a real counter for the
                     # exact observed threat (e.g. Mini P.E.K.K.A vs Mega Knight).
                     score += sum(counter_value(u.name, name) for u in foes)
+                    if card.role == "generic":
+                        score += min(danger[lane], 60) * 0.18 - 8
                     if card.role == "tank_killer" and any(u.hp > 450 for u in foes):
                         score += 28
                     if card.role in ("splash", "air_splash") and len(foes) >= 2:
@@ -108,6 +121,9 @@ class StrategyAgent:
                     elif card.role == "tank_killer":
                         score -= 4
                         placement = "middle"
+                    elif card.role == "generic":
+                        score += max(-4, 7 - card.cost * 1.4)
+                        placement = "back" if card.cost >= 4 else "middle"
                     else:
                         placement = "bridge" if card.cost <= 2 else "middle"
 
