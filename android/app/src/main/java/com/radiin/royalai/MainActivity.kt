@@ -81,13 +81,13 @@ class MainActivity : Activity() {
         val enabled = RoyalAccessibilityService.running && modelsReady
         status.text = when {
             enabled -> "Automation armed"
-            !modelsReady -> "SAFE MODE — trained vision models missing"
+            !modelsReady -> "SAFE MODE — live vision models missing"
             else -> "Automation stopped"
         }
         details.text = if (modelsReady) {
-            "Python strategy engine: embedded.\nTouch execution: guarded Android Accessibility gestures.\nVision assets: found. Model validation on real match footage is still required before live play."
+            "Python strategy engine: embedded.\nTouch execution: guarded Android Accessibility gestures.\nVision assets: found. Recognition accuracy must still be validated on real match footage before live play."
         } else {
-            "Python strategy engine: embedded.\nTouch execution: locked.\nVision models: NOT INSTALLED.\nARM is disabled so the app cannot send accidental touches. A valid detector, hand-card model, and matching class manifests are required."
+            "Python strategy engine: embedded.\nTouch execution: locked.\nLive vision: NOT READY.\nARM stays disabled to prevent unreliable placements. The app still needs a validated arena detector, hand-card recognizer, and matching class manifests from real match footage. Public card artwork alone is not enough."
         }
     }
 }
