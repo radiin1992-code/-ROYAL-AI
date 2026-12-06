@@ -62,7 +62,9 @@ jobs:
             --output models/hand_classifier_candidate \
             --epochs "$EPOCHS" \
             --imgsz "$IMAGE_SIZE" \
-            --batch 32 --device cpu
+            --batch 32 --device cpu \
+            --max-train-per-class 160 \
+            --max-eval-per-class 40
       - name: Upload hand classifier candidate and metrics
         uses: actions/upload-artifact@v4
         with:
