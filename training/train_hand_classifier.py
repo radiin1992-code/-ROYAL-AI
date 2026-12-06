@@ -27,7 +27,6 @@ def canonical_key(value):
 def normalize_dataset(source, destination):
     source = Path(source).resolve()
     destination = Path(destination).resolve()
-    splits = ("train", "valid", "val")
     train_name = "train"
     val_name = "valid" if (source / "valid").is_dir() else "val"
     if not (source / train_name).is_dir() or not (source / val_name).is_dir():
@@ -134,7 +133,6 @@ def main():
     shutil.rmtree(normalized_root)
     print(f"Exported {output / 'royal_ai_hand_classifier.tflite'}")
     print(json.dumps(report, ensure_ascii=False))
-
 
 
 if __name__ == "__main__":
