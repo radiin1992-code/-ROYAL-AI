@@ -1,5 +1,6 @@
+"""Simplified deterministic combat engine for local policy evaluation only."""
 from .cards import CARDS
-from .models import Action,Unit
+from .models import Action, Unit
 
 PLACEMENT_PROGRESS = {
     "back": 0.05,
@@ -8,67 +9,115 @@ PLACEMENT_PROGRESS = {
     "defensive": 0.18,
     "spell_cluster": 0.0,
 }
+ARENA_LENGTH_TILES = 32.0
+NORMAL_ELIXIR_SECONDS = 2.8
+DOUBLE_ELIXIR_SECONDS = 1.4
+UNIT_SPEED_SCALE = 0.012
+
+
+def _world_position(unit):
+    """Convert side-relative progress into a shared left-to-right arena axis."""
+    return unit.progress if unit.side == "blue" else 1.0 - unit.progress
+
 
 class BattleEngine:
- """Deterministic local sandbox; never connects to or controls the official game."""
- def apply(self,state,side,action):
-  if state.winner or side not in state.players:return False
-  p=state.players[side]
-  if action.kind=="wait":return True
-  if action.kind!="play" or action.card not in p.hand or action.card not in CARDS or action.lane not in ("left","right"):return False
-  if action.placement not in PLACEMENT_PROGRESS:return False
-  c=CARDS[action.card]
-  if p.elixir<c.cost:return False
-  p.elixir-=c.cost;p.hand.remove(action.card)
-  if p.draw_pile:p.hand.append(p.draw_pile.pop(0))
-  p.played+=1
-  if c.role=="spell":
-   targets=[u for u in state.units if u.side!=side and u.lane==action.lane]
-   for u in targets:u.hp-=c.damage
-   state.log.append(f"{side}: {c.name} hit {len(targets)} target(s) in {action.lane}")
-  else:
-   progress=PLACEMENT_PROGRESS[action.placement]
-   state.units.append(Unit(c.name,side,action.lane,c.hp,c.hp,c.damage,c.speed,c.range,c.role,c.splash,c.air,progress,0))
-   state.log.append(f"{side}: {c.name} deployed {action.placement} in {action.lane}")
-  state.units=[u for u in state.units if u.hp>0]
-  return True
+    """Sandbox only; never connects to or controls the official game."""
 
- def tick(self,state,seconds=1):
-  for _ in range(max(0,seconds)):
-   if state.winner:return
-   state.time_left=max(0,state.time_left-1)
-   for p in state.players.values():p.elixir=min(10,p.elixir+(.2 if state.time_left<60 else .1))
-   # Troops advance, fight opposing troops, then attack the enemy tower.
-   for side in ("blue","red"):
-    enemy="red" if side=="blue" else "blue"
-    for lane in ("left","right"):
-     own=[u for u in state.units if u.side==side and u.lane==lane]
-     foes=[u for u in state.units if u.side==enemy and u.lane==lane]
-     for u in own:
-      u.cooldown=max(0,u.cooldown-1)
-      if foes:
-       target=min(foes,key=lambda x:abs(x.progress-u.progress))
-       if u.cooldown<=0:
-        target.hp-=u.damage*(2 if u.splash and len(foes)>1 else 1)
-        u.cooldown=1
-      else:
-       if u.progress<1:u.progress=min(1,u.progress+u.speed*.08)
-       else:
-        tower=state.towers[(enemy,lane)]
-        tower.hp=max(0,tower.hp-u.damage)
-   # Crown towers defend against troops that have reached their lane.
-   for side in ("blue","red"):
-    enemy="red" if side=="blue" else "blue"
-    for lane in ("left","right"):
-     tower=state.towers[(side,lane)]
-     tower.cooldown=max(0,tower.cooldown-1)
-     threats=[u for u in state.units if u.side==enemy and u.lane==lane and u.progress>=0.65]
-     if threats and tower.cooldown<=0:
-      target=max(threats,key=lambda u:u.damage)
-      target.hp-=tower.damage
-      tower.cooldown=1
-   state.units=[u for u in state.units if u.hp>0]
-   blue=sum(t.hp for (s,_),t in state.towers.items() if s=="blue")
-   red=sum(t.hp for (s,_),t in state.towers.items() if s=="red")
-   if blue<=0 or red<=0:state.winner="red" if blue<=0 else "blue"
-   elif state.time_left==0:state.winner="blue" if blue>red else "red" if red>blue else "draw"
+    def apply(self, state, side, action):
+        if state.winner or side not in state.players:
+            return False
+        player = state.players[side]
+        if action.kind == "wait":
+            return True
+        if (action.kind != "play" or action.card not in player.hand
+                or action.card not in CARDS or action.lane not in ("left", "right")
+                or action.placement not in PLACEMENT_PROGRESS):
+            return False
+        card = CARDS[action.card]
+        if card.role == "unsupported_spell" or player.elixir < card.cost:
+            return False
+        player.elixir -= card.cost
+        player.hand.remove(action.card)
+        if player.draw_pile:
+            player.hand.append(player.draw_pile.pop(0))
+        player.played += 1
+
+        if card.role == "spell":
+            targets = [
+                unit for unit in state.units
+                if unit.side != side and unit.lane == action.lane
+            ]
+            for unit in targets:
+                unit.hp -= card.damage
+            state.log.append(f"{side}: {card.name} hit {len(targets)} target(s) in {action.lane}")
+        else:
+            progress = PLACEMENT_PROGRESS[action.placement]
+            state.units.append(Unit(
+                card.name, side, action.lane, card.hp, card.hp, card.damage,
+                card.speed, card.range, card.role, card.splash, card.air, progress, 0,
+            ))
+            state.log.append(f"{side}: {card.name} deployed {action.placement} in {action.lane}")
+        state.units = [unit for unit in state.units if unit.hp > 0]
+        return True
+
+    def tick(self, state, seconds=1):
+        for _ in range(max(0, int(seconds))):
+            if state.winner:
+                return
+            state.time_left = max(0, state.time_left - 1)
+            regen = (1.0 / DOUBLE_ELIXIR_SECONDS if state.time_left <= 60
+                     else 1.0 / NORMAL_ELIXIR_SECONDS)
+            for player in state.players.values():
+                player.elixir = min(10.0, player.elixir + regen)
+
+            # Troops engage only enemies in the same lane and within a
+            # simplified normalized attack range. Otherwise they advance.
+            for side in ("blue", "red"):
+                enemy = "red" if side == "blue" else "blue"
+                for lane in ("left", "right"):
+                    own = [u for u in state.units if u.side == side and u.lane == lane]
+                    foes = [u for u in state.units if u.side == enemy and u.lane == lane]
+                    for unit in own:
+                        unit.cooldown = max(0, unit.cooldown - 1)
+                        world = _world_position(unit)
+                        reach = max(0.035, unit.attack_range / ARENA_LENGTH_TILES)
+                        targets = [
+                            foe for foe in foes
+                            if abs(world - _world_position(foe)) <= reach
+                        ]
+                        if targets and unit.cooldown <= 0:
+                            target = min(targets, key=lambda foe: abs(world - _world_position(foe)))
+                            damage = unit.damage
+                            if unit.splash and len(targets) > 1:
+                                damage *= min(3, len(targets))
+                            target.hp -= damage
+                            unit.cooldown = 1
+                        elif not targets and unit.speed > 0 and unit.progress < 1:
+                            unit.progress = min(1.0, unit.progress + unit.speed * UNIT_SPEED_SCALE)
+
+            # Princess towers defend their own side and can hit either air or
+            # ground in this abstract engine.
+            for side in ("blue", "red"):
+                enemy = "red" if side == "blue" else "blue"
+                tower_world = 0.0 if side == "blue" else 1.0
+                for lane in ("left", "right"):
+                    tower = state.towers[(side, lane)]
+                    tower.cooldown = max(0, tower.cooldown - 1)
+                    threats = [
+                        unit for unit in state.units
+                        if unit.side == enemy and unit.lane == lane
+                        and abs(tower_world - _world_position(unit))
+                        <= tower.attack_range / ARENA_LENGTH_TILES
+                    ]
+                    if threats and tower.cooldown <= 0:
+                        target = max(threats, key=lambda unit: unit.damage)
+                        target.hp -= tower.damage
+                        tower.cooldown = 1
+
+            state.units = [unit for unit in state.units if unit.hp > 0]
+            blue_hp = sum(t.hp for (side, _), t in state.towers.items() if side == "blue")
+            red_hp = sum(t.hp for (side, _), t in state.towers.items() if side == "red")
+            if blue_hp <= 0 or red_hp <= 0:
+                state.winner = "red" if blue_hp <= 0 else "blue"
+            elif state.time_left == 0:
+                state.winner = "blue" if blue_hp > red_hp else "red" if red_hp > blue_hp else "draw"
