@@ -133,6 +133,11 @@ class OnDeviceVision(private val context: Context) {
                     put("side", side)
                     put("lane", lane)
                     put("progress", if (side == "blue") 1f - y else y)
+                    // Preserve exact normalized screen coordinates so the tactical
+                    // planner can place defenders relative to the live threat and
+                    // center spells on the detected cluster, not a fixed lane point.
+                    put("screen_x", d.cx.toDouble())
+                    put("screen_y", d.cy.toDouble())
                     put("confidence", d.confidence.toDouble())
                 })
             }
