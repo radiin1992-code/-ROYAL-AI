@@ -1,5 +1,5 @@
 import unittest
-from royal_ai.cards import STARTER_DECK
+from royal_ai.cards import STARTER_DECK, CARDS
 from royal_ai.engine import BattleEngine
 from royal_ai.models import Action,BattleState,PlayerState,Unit
 from royal_ai.match import simulate, run_policy_tournament, new_match, CycleOpponent
@@ -16,6 +16,17 @@ class Tests(unittest.TestCase):
  def test_valid_play(self):
   s=self.make();self.assertTrue(BattleEngine().apply(s,"blue",Action("play","knight","left")));self.assertEqual(s.players["blue"].elixir,2);self.assertEqual(len(s.units),1)
  def test_not_in_hand(self):self.assertFalse(BattleEngine().apply(self.make(),"blue",Action("play","wizard","left")))
+ def test_four_card_hand_cycles_after_each_play(self):
+  state=self.make();engine=BattleEngine();player=state.players["blue"]
+  for _ in range(12):
+   affordable=next((card for card in player.hand if CARDS[card].cost<=player.elixir),None)
+   if affordable is None:
+    engine.tick(state,10)
+    affordable=next(card for card in player.hand if CARDS[card].cost<=player.elixir)
+   self.assertTrue(engine.apply(state,"blue",Action("play",affordable,"left","back")))
+   self.assertEqual(len(player.hand),4)
+   self.assertEqual(len(player.draw_pile),4)
+  self.assertEqual(player.played,12)
  def test_unaffordable(self):
   s=self.make();s.players["blue"].elixir=0;self.assertFalse(BattleEngine().apply(s,"blue",Action("play","giant","left")))
  def test_invalid_placement(self):self.assertFalse(BattleEngine().apply(self.make(),"blue",Action("play","knight","left","invalid")))
