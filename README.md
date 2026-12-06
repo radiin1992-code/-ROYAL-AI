@@ -84,6 +84,28 @@ can be enabled.
 Card balance and abilities change over time. The card profile table is a
 simplified research abstraction, not a live authoritative game-stat feed.
 
+## Repeatable battlefield detector training
+
+A manual GitHub Actions workflow, **Train battlefield detector candidate**, now
+downloads the public Roboflow Clash Royale dataset by bobwatson (CC BY 4.0,
+145 classes, approximately 1.8k images), trains a YOLO11n candidate, evaluates
+it, and exports a TFLite candidate plus its class manifest and validation
+metrics as a workflow artifact.
+
+Before running it, add a Roboflow API key as the repository Actions secret
+`ROBOFLOW_API_KEY`. Then open Actions → Train battlefield detector candidate
+→ Run workflow. The default run uses 25 epochs, 416px images, and CPU training.
+The workflow is manual so it does not consume Actions minutes on every push.
+
+This produces a **candidate detector only**. It is not automatically copied
+into the Android app: dataset labels and runtime class mapping must first be
+checked against ROYAL AI's expected unit names, and the model must pass
+held-out match footage evaluation. It does not train the separate four-card
+hand classifier. The dataset publisher reports 145 classes and CC BY 4.0;
+its published model metrics are not a guarantee of accuracy on this app's
+screenshots. Attribution and license details are retained in the training
+workflow and source dataset page.
+
 ## Tests
 
 ```bash
