@@ -38,6 +38,8 @@ class RoyalAccessibilityService : AccessibilityService() {
     @Volatile private var pendingSlot: Int = -1
     @Volatile private var pendingAtMs: Long = 0L
     @Volatile private var lastGestureAtMs: Long = 0L
+    @Volatile private var lastFrameWidth: Int = 0
+    @Volatile private var lastFrameHeight: Int = 0
     private val vision by lazy { OnDeviceVision(applicationContext) }
 
     override fun onServiceConnected() {
@@ -113,10 +115,11 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                 val sameSlotStillHasCard = slots != null &&
                                                     pendingSlot in 0 until slots.length() &&
                                                     slots.optString(pendingSlot) == pending
-                                                if (!sameSlotStillHasCard || now - pendingAtMs > 5500L) {
-                                                    pendingCard = null
-                                                    pendingSlot = -1
-                                                }
+                                                // Never replay a card just because the hand image did
+                                                // not update. Wait for a positively observed slot change.
+                                                if (sameSlotStillHasCard) return@post
+                                                pendingCard = null
+                                                pendingSlot = -1
                                             }
                                             val command = state.optJSONObject("command")
                                             val action = state.optJSONObject("action")
@@ -148,6 +151,9 @@ class RoyalAccessibilityService : AccessibilityService() {
     }
 
     private fun analyzeFrame(bitmap: Bitmap): JSONObject? {
+        // Keep the exact screenshot geometry used by the vision crop/coordinates.
+        lastFrameWidth = bitmap.width
+        lastFrameHeight = bitmap.height
         // No move is possible until both trained models and tensor decoders exist.
         val state = vision.analyze(bitmap) ?: return null
         return try {
@@ -179,12 +185,27 @@ class RoyalAccessibilityService : AccessibilityService() {
             val metrics = resources.displayMetrics
             val width = metrics.widthPixels.toFloat()
             val height = metrics.heightPixels.toFloat()
-            // Match the exact calibrated card centers used by OnDeviceVision.
+            val frameWidth = lastFrameWidth
+            val frameHeight = lastFrameHeight
+            // Screenshot and touch coordinates must describe the same portrait
+            // display geometry. Refuse to act if Android reports a mismatch.
+            if (frameWidth < 300 || frameHeight < 500 ||
+                kotlin.math.abs(frameWidth.toFloat() / frameHeight -
+                    width / height) > 0.025f || width >= height) {
+                gestureBusy.set(false)
+                return
+            }
+            // These centers are shared with the hand-crop classifier.
             val handCenters = floatArrayOf(0.311f, 0.498f, 0.687f, 0.875f)
             val startX = width * handCenters[slot]
             val startY = height * 0.91f
             val endX = width * x.toFloat()
             val endY = height * y.toFloat()
+            // Do not drag into the card hand, HUD, or navigation edge.
+            if (endY > height * 0.84f || endY < height * 0.12f) {
+                gestureBusy.set(false)
+                return
+            }
             val path = Path().apply {
                 moveTo(startX, startY)
                 lineTo(endX, endY)
