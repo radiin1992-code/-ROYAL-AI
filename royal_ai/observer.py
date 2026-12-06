@@ -107,13 +107,19 @@ class ScreenshotObserver:
             slot = cv2.cvtColor(crop[:, int(index*w/slots):int((index+1)*w/slots)],
                                 cv2.COLOR_BGR2GRAY)
             best_name, best_score = None, -1.0
+            # Search a small scale range to tolerate device density and crop
+            # differences. Templates should still come from the same game UI.
             for name, template in templates.items():
                 th, tw = template.shape[:2]
-                if th > slot.shape[0] or tw > slot.shape[1]:
-                    continue
-                score = float(cv2.matchTemplate(slot, template, cv2.TM_CCOEFF_NORMED).max())
-                if score > best_score:
-                    best_name, best_score = name, score
+                for scale in (0.82, 0.90, 0.96, 1.0, 1.04, 1.10, 1.18):
+                    rw, rh = int(tw * scale), int(th * scale)
+                    if rw < 8 or rh < 8 or rw > slot.shape[1] or rh > slot.shape[0]:
+                        continue
+                    candidate = cv2.resize(template, (rw, rh), interpolation=cv2.INTER_AREA if scale < 1 else cv2.INTER_CUBIC)
+                    score_map = cv2.matchTemplate(slot, candidate, cv2.TM_CCOEFF_NORMED)
+                    score = float(cv2.minMaxLoc(score_map)[1])
+                    if score > best_score:
+                        best_name, best_score = name, score
             if best_name is not None and best_score >= self.confidence_threshold:
                 found.append(best_name)
             else:
@@ -130,18 +136,21 @@ class ScreenshotObserver:
         detections = []
         for name, template in self.unit_templates.items():
             th, tw = template.shape[:2]
-            if th > ah or tw > aw:
-                continue
-            response = cv2.matchTemplate(gray, template, cv2.TM_CCOEFF_NORMED)
-            for _ in range(8):
-                _, score, _, loc = cv2.minMaxLoc(response)
-                if score < self.confidence_threshold:
-                    break
-                x, y = loc
-                detections.append(Detection(name, float(score), (x, y, x+tw, y+th)))
-                x0, y0 = max(0, x-tw//2), max(0, y-th//2)
-                x1, y1 = min(response.shape[1], x+tw//2+1), min(response.shape[0], y+th//2+1)
-                response[y0:y1, x0:x1] = -1
+            for scale in (0.80, 0.90, 1.0, 1.10, 1.20):
+                rw, rh = int(tw * scale), int(th * scale)
+                if rw < 8 or rh < 8 or rw > aw or rh > ah:
+                    continue
+                candidate = cv2.resize(template, (rw, rh), interpolation=cv2.INTER_AREA if scale < 1 else cv2.INTER_CUBIC)
+                response = cv2.matchTemplate(gray, candidate, cv2.TM_CCOEFF_NORMED)
+                for _ in range(5):
+                    _, score, _, loc = cv2.minMaxLoc(response)
+                    if score < self.confidence_threshold:
+                        break
+                    x, y = loc
+                    detections.append(Detection(name, float(score), (x, y, x+rw, y+rh)))
+                    x0, y0 = max(0, x-rw//2), max(0, y-rh//2)
+                    x1, y1 = min(response.shape[1], x+rw//2+1), min(response.shape[0], y+rh//2+1)
+                    response[y0:y1, x0:x1] = -1
         xoff = int(self.layout.arena[0]*image.shape[1])
         yoff = int(self.layout.arena[1]*image.shape[0])
         return [Detection(d.label, d.confidence,
