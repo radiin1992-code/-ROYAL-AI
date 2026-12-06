@@ -34,9 +34,4 @@ chaquopy {
     defaultConfig {
         version = "3.10"
     }
-    sourceSets {
-        getByName("main") {
-            srcDir("../../")
-        }
-    }
 }
