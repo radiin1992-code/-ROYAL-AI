@@ -163,7 +163,7 @@ class StrategyAgent:
                 if card.cost > player.elixir - reserve and not (
                     lane == defend_lane and urgent
                 ):
-                    score -= 22
+                    continue
 
                 # Avoid spending a costly card when a cheaper available
                 # counter has nearly the same tactical value.
