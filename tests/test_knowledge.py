@@ -3,6 +3,8 @@ import unittest
 from pathlib import Path
 from royal_ai.knowledge import CARD_CATALOG, counter_value, tactical_advice
 from royal_ai.opponent_memory import OpponentMemory
+from royal_ai.agent import StrategyAgent
+from royal_ai.models import BattleState, PlayerState, Unit
 
 class KnowledgeTests(unittest.TestCase):
     def test_reference_catalog_contains_current_cards_and_tower_troops(self):
@@ -15,6 +17,16 @@ class KnowledgeTests(unittest.TestCase):
         self.assertGreater(counter_value("mega_knight", "inferno_tower"), 0)
         self.assertLess(counter_value("mega_knight", "skeleton_army"), 0)
         self.assertIn("splash", tactical_advice("mega_knight"))
+
+    def test_agent_prefers_real_mega_knight_counter_over_swarm(self):
+        state = BattleState(players={
+            "blue": PlayerState(7, ["skeleton_army", "mini_pekka"], []),
+            "red": PlayerState(0, [], []),
+        })
+        state.units.append(Unit("Mega Knight", "red", "left", 3900, 3900, 250, .8, 1.2, "tank", splash=True, progress=.72))
+        action = StrategyAgent().choose(state, "blue")
+        self.assertEqual(action.card, "mini_pekka")
+        self.assertEqual(action.placement, "defensive")
 
     def test_opponent_memory_persists_plays_cycle_and_elixir(self):
         with tempfile.TemporaryDirectory() as folder:
