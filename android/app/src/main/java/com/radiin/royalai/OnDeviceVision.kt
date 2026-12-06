@@ -40,6 +40,17 @@ class OnDeviceVision(private val context: Context) {
         private const val DETECTOR_CONFIDENCE = 0.38f
         private const val HAND_CONFIDENCE = 0.58f
         private const val NMS_IOU = 0.48f
+
+        fun hasRequiredAssets(context: Context): Boolean = try {
+            val detectorNames = JSONArray(context.assets.open(DETECTOR_CLASSES).bufferedReader().use { it.readText() })
+            val handNames = JSONArray(context.assets.open(HAND_CLASSES).bufferedReader().use { it.readText() })
+            require(detectorNames.length() >= 100 && handNames.length() >= 100)
+            context.assets.open(DETECTOR).use { require(it.read() >= 0) }
+            context.assets.open(HAND).use { require(it.read() >= 0) }
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private data class Detection(
