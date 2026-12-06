@@ -71,12 +71,23 @@ def normalize_dataset(source, destination):
     val_classes = sorted(p.name for p in (source / val_name).iterdir() if p.is_dir())
     if len(original_classes) < 100:
         raise SystemExit(f"Only {len(original_classes)} classes found; expected at least 100.")
-    if original_classes != val_classes:
-        raise SystemExit("Training and validation class folders do not match.")
+    # Roboflow folder exports may omit a rare class from validation/test when
+    # that split has no examples for it. Keep the training split as the single
+    # source of class-index truth and create empty folders for absent eval
+    # classes. A class present only in eval cannot be learned, so fail clearly.
+    extra_val = sorted(set(val_classes) - set(original_classes))
+    if extra_val:
+        raise SystemExit(
+            "Validation contains classes absent from training: " + ", ".join(extra_val)
+        )
+    test_classes = []
     if test_name:
         test_classes = sorted(p.name for p in (source / test_name).iterdir() if p.is_dir())
-        if original_classes != test_classes:
-            raise SystemExit("Training and test class folders do not match.")
+        extra_test = sorted(set(test_classes) - set(original_classes))
+        if extra_test:
+            raise SystemExit(
+                "Test contains classes absent from training: " + ", ".join(extra_test)
+            )
 
     catalog_path = Path(__file__).resolve().parents[1] / "assets" / "card_catalog.json"
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
@@ -108,12 +119,19 @@ def normalize_dataset(source, destination):
     if test_name:
         split_pairs.append(("test", test_name))
     for split, source_split in split_pairs:
+        present = set(
+            p.name for p in (source / source_split).iterdir() if p.is_dir()
+        )
         for original, key in normalized.items():
-            files = [p for p in (source / source_split / original).iterdir() if p.is_file()]
-            if not files:
-                raise SystemExit(f"Empty {source_split} class: {original}")
             target = destination / split / key
             target.mkdir(parents=True, exist_ok=True)
+            if original not in present:
+                if split == "train":
+                    raise SystemExit(f"Missing training class: {original}")
+                continue
+            files = [p for p in (source / source_split / original).iterdir() if p.is_file()]
+            if not files and split == "train":
+                raise SystemExit(f"Empty training class: {original}")
             for item in files:
                 shutil.copy2(item, target / item.name)
 
