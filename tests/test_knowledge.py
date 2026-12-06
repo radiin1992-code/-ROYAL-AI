@@ -28,6 +28,27 @@ class KnowledgeTests(unittest.TestCase):
         self.assertEqual(action.card, "mini_pekka")
         self.assertEqual(action.placement, "defensive")
 
+    def test_agent_uses_confirmed_low_elixir_window_to_pressure_opposite_lane(self):
+        state = BattleState(players={
+            "blue": PlayerState(5, ["giant"], []),
+            "red": PlayerState(0, [], []),
+        })
+        normal = StrategyAgent().choose(state, "blue")
+        pressure = StrategyAgent().choose(
+            state, "blue", opponent_elixir=1.0, opponent_uncertainty=0.2
+        )
+        self.assertEqual(normal.card, "giant")
+        self.assertEqual(normal.lane, "left")
+        self.assertEqual(pressure.lane, "right")
+
+    def test_unknown_opponent_elixir_is_not_assumed_empty(self):
+        state = BattleState(players={
+            "blue": PlayerState(5, ["giant"], []),
+            "red": PlayerState(0, [], []),
+        })
+        unknown = StrategyAgent().choose(state, "blue", opponent_elixir=None)
+        self.assertEqual(unknown.lane, "left")
+
     def test_opponent_memory_persists_plays_cycle_and_elixir(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "memory.json"
