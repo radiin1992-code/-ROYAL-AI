@@ -28,6 +28,7 @@ def normalize_dataset(source, destination):
     destination = Path(destination).resolve()
     train_name = "train"
     val_name = "valid" if (source / "valid").is_dir() else "val"
+    test_name = "test" if (source / "test").is_dir() else None
     if not (source / train_name).is_dir() or not (source / val_name).is_dir():
         raise SystemExit(
             "Expected Roboflow classification folders train/ and valid/ (or val/)."
@@ -39,6 +40,10 @@ def normalize_dataset(source, destination):
         raise SystemExit(f"Only {len(original_classes)} classes found; expected at least 100.")
     if original_classes != val_classes:
         raise SystemExit("Training and validation class folders do not match.")
+    if test_name:
+        test_classes = sorted(p.name for p in (source / test_name).iterdir() if p.is_dir())
+        if original_classes != test_classes:
+            raise SystemExit("Training and test class folders do not match.")
 
     normalized = {}
     for original in original_classes:
@@ -49,7 +54,10 @@ def normalize_dataset(source, destination):
 
     if destination.exists():
         shutil.rmtree(destination)
-    for split, source_split in (("train", train_name), ("val", val_name)):
+    split_pairs = [("train", train_name), ("val", val_name)]
+    if test_name:
+        split_pairs.append(("test", test_name))
+    for split, source_split in split_pairs:
         for original, key in normalized.items():
             files = [p for p in (source / source_split / original).iterdir() if p.is_file()]
             if not files:
@@ -64,6 +72,7 @@ def normalize_dataset(source, destination):
         "canonical_classes": sorted(normalized.values()),
         "train_images": sum(1 for p in (destination / "train").rglob("*") if p.is_file()),
         "val_images": sum(1 for p in (destination / "val").rglob("*") if p.is_file()),
+        "test_images": sum(1 for p in (destination / "test").rglob("*") if p.is_file()) if test_name else 0,
     }
 
 
@@ -109,7 +118,8 @@ def main():
         raise SystemExit("Training finished without best.pt")
 
     trained = YOLO(str(best))
-    metrics = trained.val(data=str(normalized_root), imgsz=args.imgsz, device=args.device)
+    metrics = trained.val(data=str(normalized_root), split="val", imgsz=args.imgsz, device=args.device)
+    test_metrics = trained.val(data=str(normalized_root), split="test", imgsz=args.imgsz, device=args.device) if (normalized_root / "test").is_dir() else metrics
     export_path = trained.export(format="tflite", imgsz=args.imgsz)
 
     output.mkdir(parents=True, exist_ok=True)
@@ -121,6 +131,7 @@ def main():
         "dataset": dataset_info,
         "class_count": len(classes),
         "validation": metrics.results_dict,
+        "test": test_metrics.results_dict,
         "model": "YOLO11n-cls",
         "image_size": args.imgsz,
         "epochs_requested": args.epochs,
