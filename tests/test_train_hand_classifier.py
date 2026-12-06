@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from training.train_hand_classifier import normalize_dataset
+from training.train_hand_classifier import canonical_key, normalize_dataset
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,8 +33,9 @@ class HandClassifierDatasetTests(unittest.TestCase):
             self.assertEqual(info["train_images"], 100)
             self.assertEqual(info["val_images"], 99)
             self.assertEqual(info["test_images"], 98)
-            self.assertTrue((output / "val" / normalized[-1]).is_dir())
-            self.assertTrue((output / "test" / normalized[-1]).is_dir())
+            missing_eval_key = canonical_key(classes[-1])
+            self.assertTrue((output / "val" / missing_eval_key).is_dir())
+            self.assertTrue((output / "test" / missing_eval_key).is_dir())
 
     def test_validation_class_not_present_in_training_fails_clearly(self):
         classes = self._catalogue_classes()
