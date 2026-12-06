@@ -2,6 +2,7 @@ package com.radiin.royalai
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.accessibilityservice.GestureDescription
 import android.graphics.Bitmap
 import android.graphics.Path
 import android.os.Build
@@ -10,7 +11,6 @@ import android.os.Looper
 import android.view.Display
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
-import android.accessibilityservice.GestureDescription
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
 import org.json.JSONObject
@@ -27,11 +27,12 @@ class RoyalAccessibilityService : AccessibilityService() {
         }
     }
 
-    private val handler = Handler(Looper.getMainLooper())
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
-    private val busy = AtomicBoolean(false)
-    private var lastPackage: String? = null
-    private var pythonReady = false
+    private val frameBusy = AtomicBoolean(false)
+    private val gestureBusy = AtomicBoolean(false)
+    @Volatile private var lastPackage: String? = null
+    @Volatile private var pythonReady = false
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -41,14 +42,13 @@ class RoyalAccessibilityService : AccessibilityService() {
         worker.execute {
             try {
                 if (!Python.isStarted()) Python.start(AndroidPlatform(applicationContext))
-                Python.getInstance().getModule("royal_ai.android_runtime")
-                    .callAttr("health_check")
+                Python.getInstance().getModule("royal_ai.android_runtime").callAttr("health_check")
                 pythonReady = true
             } catch (_: Exception) {
                 pythonReady = false
             }
         }
-        handler.post(loop)
+        mainHandler.post(loop)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -57,99 +57,123 @@ class RoyalAccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() {
         running = false
+        gestureBusy.set(false)
     }
 
     override fun onDestroy() {
         running = false
-        handler.removeCallbacksAndMessages(null)
+        mainHandler.removeCallbacksAndMessages(null)
         worker.shutdownNow()
         super.onDestroy()
     }
 
+    private fun isGameForeground(): Boolean {
+        val foreground = rootInActiveWindow?.packageName?.toString() ?: lastPackage
+        return foreground == GAME_PACKAGE
+    }
+
     private val loop = object : Runnable {
         override fun run() {
-            val activePackage = rootInActiveWindow?.packageName?.toString() ?: lastPackage
             if (running && pythonReady && Build.VERSION.SDK_INT >= 30 &&
-                activePackage == GAME_PACKAGE && busy.compareAndSet(false, true)) {
+                isGameForeground() && frameBusy.compareAndSet(false, true)) {
                 takeScreenshot(Display.DEFAULT_DISPLAY, worker, object : TakeScreenshotCallback {
                     override fun onSuccess(screenshot: ScreenshotResult) {
+                        var frame: Bitmap? = null
                         try {
-                            val hardwareBuffer = screenshot.hardwareBuffer
-                            val bitmap = try {
-                                Bitmap.wrapHardwareBuffer(hardwareBuffer, screenshot.colorSpace)
+                            val buffer = screenshot.hardwareBuffer
+                            try {
+                                frame = Bitmap.wrapHardwareBuffer(buffer, screenshot.colorSpace)
+                                    ?.copy(Bitmap.Config.ARGB_8888, false)
                             } finally {
-                                hardwareBuffer.close()
+                                buffer.close()
                             }
-                            if (bitmap == null) {
-                                busy.set(false)
+                            val copy = frame ?: run {
+                                frameBusy.set(false)
                                 return
                             }
-                            val copy = bitmap.copy(Bitmap.Config.ARGB_8888, false)
                             worker.execute {
                                 try {
                                     val command = analyzeFrame(copy)
-                                    val currentPackage = rootInActiveWindow?.packageName?.toString() ?: lastPackage
-                                    if (command != null && running && currentPackage == GAME_PACKAGE) {
-                                        performPlacement(command)
+                                    if (command != null) {
+                                        mainHandler.post {
+                                            if (running && isGameForeground()) performPlacement(command)
+                                        }
                                     }
                                 } finally {
                                     copy.recycle()
-                                    busy.set(false)
+                                    frameBusy.set(false)
                                 }
                             }
                         } catch (_: Exception) {
-                            busy.set(false)
+                            frame?.recycle()
+                            frameBusy.set(false)
                         }
                     }
 
                     override fun onFailure(errorCode: Int) {
-                        busy.set(false)
+                        frameBusy.set(false)
                     }
                 })
             }
-            handler.postDelayed(this, 1200)
+            mainHandler.postDelayed(this, 900)
         }
     }
 
     private fun analyzeFrame(bitmap: Bitmap): JSONObject? {
-        // The on-device detector is deliberately fail-closed until a validated
-        // model is packaged. The embedded Python strategy is already available.
-        val detector = OnDeviceVision(applicationContext)
-        val state = detector.analyze(bitmap) ?: return null
+        // No move is possible until both trained models and tensor decoders exist.
+        val state = OnDeviceVision(applicationContext).analyze(bitmap) ?: return null
         return try {
             val result = Python.getInstance()
                 .getModule("royal_ai.android_runtime")
                 .callAttr("analyze_state", state.toString())
                 .toString()
-            val response = JSONObject(result)
-            response.optJSONObject("command")
+            JSONObject(result).optJSONObject("command")
         } catch (_: Exception) {
             null
         }
     }
 
+    /** Dispatch a validated card drag on Android's main thread only. */
     private fun performPlacement(command: JSONObject) {
+        if (!running || !isGameForeground() || !gestureBusy.compareAndSet(false, true)) return
+
         val slot = command.optInt("slot", -1)
-        val targetX = command.optDouble("x", -1.0)
-        val targetY = command.optDouble("y", -1.0)
-        if (slot !in 0..3 || targetX !in 0.0..1.0 || targetY !in 0.0..1.0) return
-
-        val metrics = android.util.DisplayMetrics()
-        val wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        @Suppress("DEPRECATION")
-        wm.defaultDisplay.getRealMetrics(metrics)
-        val startX = metrics.widthPixels * ((slot + 0.5f) / 4f)
-        val startY = metrics.heightPixels * 0.91f
-        val endX = metrics.widthPixels * targetX.toFloat()
-        val endY = metrics.heightPixels * targetY.toFloat()
-
-        val path = Path().apply {
-            moveTo(startX, startY)
-            lineTo(endX, endY)
+        val x = command.optDouble("x", -1.0)
+        val y = command.optDouble("y", -1.0)
+        if (slot !in 0..3 || !x.isFinite() || !y.isFinite() ||
+            x !in 0.03..0.97 || y !in 0.12..0.82) {
+            gestureBusy.set(false)
+            return
         }
-        val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 80, 260))
-            .build()
-        dispatchGesture(gesture, null, null)
+
+        try {
+            val metrics = resources.displayMetrics
+            val width = metrics.widthPixels.toFloat()
+            val height = metrics.heightPixels.toFloat()
+            val startX = width * ((slot + 0.5f) / 4f)
+            val startY = height * 0.91f
+            val endX = width * x.toFloat()
+            val endY = height * y.toFloat()
+            val path = Path().apply {
+                moveTo(startX, startY)
+                lineTo(endX, endY)
+            }
+            val gesture = GestureDescription.Builder()
+                .addStroke(GestureDescription.StrokeDescription(path, 70, 300))
+                .build()
+
+            val accepted = dispatchGesture(gesture, object : GestureResultCallback() {
+                override fun onCompleted(gestureDescription: GestureDescription?) {
+                    gestureBusy.set(false)
+                }
+
+                override fun onCancelled(gestureDescription: GestureDescription?) {
+                    gestureBusy.set(false)
+                }
+            }, mainHandler)
+            if (!accepted) gestureBusy.set(false)
+        } catch (_: Exception) {
+            gestureBusy.set(false)
+        }
     }
 }
