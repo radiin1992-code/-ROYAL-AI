@@ -108,7 +108,7 @@ training workflow and source dataset page.
 ## Four-card hand recognition training
 
 A second workflow, **Train hand-card classifier candidate**, uses the public
-EVGENY Roboflow classification dataset (8,720 images, 109 classes, CC BY 4.0).
+EVGENY Roboflow classification dataset v12 (22,656 processed images, 109 classes, CC BY 4.0).
 It normalizes folder labels to the app's canonical card keys, checks that train
 and validation classes match, trains YOLO11n-cls, exports float32 TFLite, and
 stores validation metrics and a class manifest as an artifact. The workflow
