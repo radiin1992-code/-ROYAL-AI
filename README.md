@@ -22,7 +22,10 @@ adapter intentionally returns no action until a validated
 This is fail-closed behavior: it will not guess a card or drag a random slot.
 
 The Python engine can consume a structured state containing the four hand
-slots, elixir, timer, and detected arena units. The Android detector must
+slots, measured elixir, timer, and detected arena units. The hand crops use
+the four calibrated card centers instead of splitting the screen into equal
+quarters. The elixir value is measured from the pink meter pixels rather than
+relying on OCR for a tiny numeral. The Android detector must
 produce that state from the screenshot before the strategy can make a live
 decision. The app now contains a float32 TFLite YOLO decoder (YOLOv8/11 and
 YOLOv5-style output layouts), four-slot hand classifier preprocessing, NMS,
@@ -51,7 +54,12 @@ can be enabled.
 ## Strategy and memory
 
 - Card reference snapshot and matchup rules for major threats.
-- Opponent card-cycle and approximate elixir tracking.
+- Conservative fallback profiles for catalogued troop/building cards; unknown
+  spell effects are deliberately not auto-cast.
+- Opponent card-cycle and approximate elixir tracking from newly observed
+  deployments, with uncertainty retained when the hidden hand is unknown.
+- Opponent probable-hand/counter information is used only after eight distinct
+  opponent cards have been observed.
 - Conservative tactical scoring and lane placement.
 - Local sandbox simulator and automated Python regression tests.
 
