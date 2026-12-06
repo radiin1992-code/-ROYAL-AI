@@ -27,6 +27,7 @@ jobs:
         with:
           gradle-version: "8.9"
       - name: Locate latest successful model training runs
+        id: locate
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
