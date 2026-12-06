@@ -42,6 +42,8 @@ class RoyalAccessibilityService : AccessibilityService() {
     @Volatile private var lastGestureAtMs: Long = 0L
     @Volatile private var lastFrameWidth: Int = 0
     @Volatile private var lastFrameHeight: Int = 0
+    @Volatile private var basicNextSlot: Int = 0
+    @Volatile private var lastBasicPlacementAtMs: Long = 0L
     private val vision by lazy { OnDeviceVision(applicationContext) }
 
     override fun onServiceConnected() {
@@ -90,6 +92,31 @@ class RoyalAccessibilityService : AccessibilityService() {
             if (!running) {
                 pendingCard = null
                 preview.hide()
+            }
+            // Basic mode skips AI vision. Arm only after entering a live battle.
+            // It cycles hand slots and places cards at a conservative center point.
+            if (running && Build.VERSION.SDK_INT >= 30 && isGameForeground() &&
+                !OnDeviceVision.hasRequiredAssets(applicationContext)) {
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastBasicPlacementAtMs >= 5200L &&
+                    placementScheduled.compareAndSet(false, true)) {
+                    lastBasicPlacementAtMs = now
+                    val slot = basicNextSlot
+                    basicNextSlot = (basicNextSlot + 1) % 4
+                    val command = JSONObject().apply {
+                        put("slot", slot)
+                        put("card", "basic-slot-$slot")
+                        put("x", 0.50)
+                        put("y", 0.68)
+                    }
+                    mainHandler.postDelayed({
+                        try {
+                            if (running && isGameForeground()) performPlacement(command)
+                        } finally {
+                            placementScheduled.set(false)
+                        }
+                    }, 250L)
+                }
             }
             if (running && OnDeviceVision.hasRequiredAssets(applicationContext) &&
                 pythonReady && Build.VERSION.SDK_INT >= 30 &&
