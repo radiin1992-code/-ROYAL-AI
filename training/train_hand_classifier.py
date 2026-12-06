@@ -80,10 +80,16 @@ def normalize_dataset(source, destination):
 
     catalog_path = Path(__file__).resolve().parents[1] / "assets" / "card_catalog.json"
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
-    playable_keys = {
-        str(card["key"]) for card in catalog["cards"]
-        if card.get("playable_from_hand")
-    }
+    # The catalogue stores keys in kebab-case ("archer-queen") while the engine,
+    # the embedded Android package and the exported class list all use
+    # snake_case ("archer_queen"). Normalise both sides, otherwise every
+    # multi-word card is rejected as "not a playable card key".
+    playable_raw = [
+        str(card["key"]) for card in catalog["cards"] if card.get("playable_from_hand")
+    ]
+    playable_keys = {canonical_key(key) for key in playable_raw}
+    if len(playable_keys) != len(playable_raw):
+        raise SystemExit("Catalogue playable keys collide after normalisation.")
     normalized = {}
     for original in original_classes:
         key = canonical_key(original)
@@ -135,7 +141,6 @@ def main():
     classes, dataset_info = normalize_dataset(args.data, normalized_root)
 
     from ultralytics import YOLO
-
     model = YOLO("yolo11n-cls.pt")
     result = model.train(
         data=str(normalized_root),
