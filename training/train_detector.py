@@ -87,8 +87,8 @@ def main():
         device=args.device,
         project=args.output,
         name="train",
-        patience=20,
-        workers=4,
+        patience=5,
+        workers=2,
         cache=False,
     )
     best = Path(result.save_dir) / "weights" / "best.pt"
