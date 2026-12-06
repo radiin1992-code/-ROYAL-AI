@@ -15,3 +15,9 @@ class BattleState:
  def __post_init__(self):
   if not self.players:self.players={s:PlayerState() for s in ("blue","red")}
   if not self.towers:self.towers={(s,l):Tower(s,l) for s in ("blue","red") for l in ("left","right")}
+
+@dataclass(frozen=True)
+class Action:
+ kind:str
+ card:Optional[str]=None
+ lane:Optional[str]=None
