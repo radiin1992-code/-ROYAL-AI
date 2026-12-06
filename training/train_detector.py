@@ -256,7 +256,7 @@ def main():
         "image_size": args.imgsz,
         "epochs_requested": args.epochs,
         "source_dataset": str(Path(args.data).resolve()),
-        "note": "Candidate only; ally/enemy ownership is retained in class names. Validate on held-out Redmi Note 11 footage "
+        "note": "Candidate only; ally/enemy ownership is retained in class names. This run uses the final side-aware label map. Validate on held-out Redmi Note 11 footage "
                 "before enabling live gestures.",
     }
     (output / "validation.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
