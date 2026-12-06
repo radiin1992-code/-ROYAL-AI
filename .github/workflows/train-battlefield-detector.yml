@@ -64,8 +64,7 @@ jobs:
             --output models/battlefield_candidate \
             --epochs "$EPOCHS" \
             --imgsz "$IMAGE_SIZE" \
-            --batch 4 --device cpu \
-            --android-assets /tmp/royal-ai-assets
+            --batch 4 --device cpu 
       - name: Upload candidate and validation metrics
         uses: actions/upload-artifact@v4
         with:
