@@ -4,11 +4,13 @@ on:
     branches: [main]
     paths:
       - "android/**"
+      - "royal_ai/**"
       - ".github/workflows/android.yml"
   pull_request:
     branches: [main]
     paths:
       - "android/**"
+      - "royal_ai/**"
       - ".github/workflows/android.yml"
 jobs:
   build:
@@ -19,6 +21,9 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
