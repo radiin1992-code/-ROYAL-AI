@@ -7,6 +7,7 @@ on:
     paths:
       - "training/train_detector.py"
       - "training/requirements.txt"
+      - ".github/workflows/build-trained-android.yml"
       - ".github/workflows/train-battlefield-detector.yml"
   workflow_dispatch:
     inputs:
