@@ -1,4 +1,7 @@
-"""Train/export a small detector from a licensed YOLO-format dataset."""
+"""Train/export a small detector from a licensed YOLO-format dataset.
+
+Training is kept CPU-friendly for the phone-only development workflow.
+"""
 import argparse
 import json
 from pathlib import Path
