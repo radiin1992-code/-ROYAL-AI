@@ -1,8 +1,8 @@
 """Configurable screenshot perception for portrait Clash Royale captures.
 
 Card-face templates recognize the player's four visible hand slots.
-Unit templates recognize troop appearances in the arena; filenames should map
-to canonical card keys (for example assets/unit_templates/hog_rider.png).
+Unit templates recognize troop appearances in the arena. Template detections
+are visual matches only: team ownership is estimated later from screen position.
 OCR is optional and requires a separately installed Tesseract executable.
 """
 from dataclasses import dataclass, field
@@ -81,7 +81,19 @@ class ScreenshotObserver:
         mask = cv2.inRange(hsv, np.array([125, 45, 55]), np.array([179, 255, 255]))
         columns = (mask > 0).mean(axis=0)
         active = columns > 0.28
-        return max(0, min(10, int(round(float(active.mean()) * 10))))
+        # The bar is horizontal. Estimate the filled extent from the first
+        # column, and stop at the first sustained gap to avoid counting UI glow.
+        indices = np.flatnonzero(active)
+        if not len(indices):
+            return 0
+        start = int(indices[0])
+        end = start
+        for idx in indices[1:]:
+            if idx - end > max(2, int(crop.shape[1] * 0.025)):
+                break
+            end = int(idx)
+        extent = max(0.0, min(1.0, (end - start + 1) / max(1, crop.shape[1])))
+        return max(0, min(10, int(round(extent * 10))))
 
     def _match_slots(self, image, region, templates, slots=4):
         import cv2
@@ -164,18 +176,19 @@ class ScreenshotObserver:
         result.own_hand = self._match_slots(image, self.layout.hand, self.templates)
         result.visible_units = self._detect_units(image)
         result.timer_seconds = self._read_timer(image)
-        observed = []
-        for detection in result.visible_units:
-            if detection.label not in observed:
-                observed.append(detection.label)
-        result.opponent_cycle_estimate = observed[-8:]
-        result.opponent_last_card = observed[-1] if observed else None
         if not self.templates:
             result.warnings.append("Card templates missing: add card-face crops to assets/card_templates/.")
+        if len(result.own_hand) < 4:
+            result.warnings.append(
+                f"Only {len(result.own_hand)} hand card(s) recognized; verify templates and do not assume missing slots."
+            )
         if not self.unit_templates:
             result.warnings.append("Unit templates missing: add troop appearance crops to assets/unit_templates/.")
         if result.timer_seconds is None:
             result.warnings.append("Timer OCR unavailable or unreadable; install Tesseract and verify the timer crop.")
-        result.warnings.append("Opponent hand is hidden by the game UI; only observed troop history can be inferred.")
+        result.warnings.append(
+            "Opponent card cycle is not inferred from raw unit detections because ownership is not yet verified."
+        )
+        result.warnings.append("Opponent hand is hidden by the game UI; only confirmed observed plays can be tracked.")
         result.warnings.append("Tower health is not calibrated; no tower HP values are guessed.")
         return result
