@@ -52,11 +52,15 @@ jobs:
           PY
       - name: Train and export hand classifier candidate
         run: |
+          EPOCHS="${{ inputs.epochs }}"
+          IMAGE_SIZE="${{ inputs.image_size }}"
+          EPOCHS="${EPOCHS:-35}"
+          IMAGE_SIZE="${IMAGE_SIZE:-192}"
           python training/train_hand_classifier.py \
             --data datasets/hand_cards \
             --output models/hand_classifier_candidate \
-            --epochs "${{ inputs.epochs }}" \
-            --imgsz "${{ inputs.image_size }}" \
+            --epochs "$EPOCHS" \
+            --imgsz "$IMAGE_SIZE" \
             --batch 32 --device cpu
       - name: Upload hand classifier candidate and metrics
         uses: actions/upload-artifact@v4
