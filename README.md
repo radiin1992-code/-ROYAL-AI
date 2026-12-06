@@ -1,38 +1,31 @@
 # ROYAL AI
 
-Android-first, local Clash Royale-inspired strategy sandbox. This repository contains an independent battle simulator, tactical heuristic agent, and experimental screenshot advisor. It is not an official-game client or a trained competitive bot.
+An Android-friendly Clash Royale strategy research project with a local sandbox, tactical policy, card reference, matchup rules, and persistent opponent-history tools.
 
 ## Implemented
-- Local two-side battle state, elixir, hands, draw piles, troop deployments, towers, lane evaluation, card rotation, spells, and match termination.
-- Tactical defense, counter-role selection, lane pressure, elixir reserve, push support, and placement-zone recommendations.
-- AI-versus-AI sandbox and automated regression tests.
-- Optional portrait screenshot observer using OpenCV, configurable normalized regions, card-face template matching, troop appearance matching, and optional timer OCR.
-- Screenshot advisor that maps recognized cards and approximate troop positions to a proposed card and normalized placement.
-- Command-line screenshot analysis with human-readable or JSON output:
-  `python -m royal_ai.vision_cli path/to/screenshot.png`
-  `python -m royal_ai.vision_cli path/to/screenshot.png --json`
+- A local two-side simulator and AI-vs-AI match runner.
+- Tactical defense and lane selection, with explicit matchup bonuses for known threats.
+- A 127-entry card reference snapshot (123 standard cards and 4 tower troops), including card names, elixir costs, and broad card types.
+- Explicit matchup notes for Mega Knight, Hog Rider, Balloon, Golem, Sparky, Graveyard, Goblin Barrel, Lava Hound, Royal Giant, and P.E.K.K.A.
+- Persistent opponent play history, estimated elixir, and approximate 4-card return-cycle tracking in `royal_ai/opponent_memory.py`.
+- Screenshot advisor and JSON CLI output.
 
-## Required setup for screenshot analysis
-Install Python 3.10+ and OpenCV (`pip install opencv-python`). Add tightly cropped, game-resolution-matched card images to `assets/card_templates/` and troop images to `assets/unit_templates/`, using canonical card keys as filenames. Timer OCR additionally requires Tesseract and pytesseract. Template matching is sensitive to scaling, effects, animation, and overlapping units; inspect warnings and verify results.
+## Opponent memory
+Call `OpponentMemory.start_match()` at match start, then call `record_play(card_name, time_remaining, cost, confidence)` only when a card play is positively identified. The tracker estimates elixir regeneration, remembers recent cards, and estimates which cards have not yet cycled back. Its elixir estimate is approximate: it depends on correct match timing and confirmed card costs.
 
-## Important limitations
-The simulator uses illustrative card statistics and simplified combat rules, not official live-game data. Screenshot recognition is experimental and requires real templates and calibration. A single screenshot cannot reliably reveal hidden opponent cards, exact tower health, troop health, or animation state. The advisor does not tap, drag, inject input, connect to the official game, or play online matches. It provides analysis only; it is not a finished autonomous competitive player.
+## Card knowledge and limitations
+The card reference is a snapshot, not a live feed. Matchup rules are strategic heuristics, not guaranteed counters; levels, evolutions, tower troops, support cards, and balance changes matter. The local combat simulator still uses simplified illustrative stats and does not simulate all 127 cards, evolutions, heroes, abilities, or official interactions. Unknown cards must not be treated as known.
 
-## Run
+## Screenshot analysis
+Install OpenCV with `pip install opencv-python`, add cropped templates to `assets/card_templates/` and `assets/unit_templates/`, then run:
 ```bash
-python -m royal_ai
+python -m royal_ai.vision_cli path/to/screenshot.png --json
 python -m unittest discover -s tests -v
 ```
+Timer OCR is optional and requires Tesseract plus pytesseract.
 
-The simulator uses only the Python standard library. Screenshot analysis additionally requires OpenCV; OCR is optional.
+## Important
+The project does not connect to, tap, drag in, or autonomously operate the official Clash Royale client. Screenshot recognition needs real templates and calibration. A screenshot cannot reveal the opponent's hidden hand or exact elixir; the memory tracker only estimates from positively observed plays and elapsed time.
 
-## Structure
-- `royal_ai/models.py` — state and action models
-- `royal_ai/cards.py` — illustrative card catalogue
-- `royal_ai/engine.py` — sandbox combat and placement rules
-- `royal_ai/agent.py` — tactical decision policy
-- `royal_ai/observer.py` — screenshot perception
-- `royal_ai/advisor.py` — screenshot-to-advice pipeline
-- `royal_ai/vision_cli.py` — screenshot analysis command
-- `royal_ai/match.py` — AI-versus-AI match runner
-- `tests/` — automated tests
+## Sources
+Card names, types, and elixir-cost snapshot: RoyaleTools, “Clash Royale cards”, stats snapshot dated Dec 2, 2026: https://www.royaletools.com/cards. Unofficial fan reference; not endorsed by Supercell.
