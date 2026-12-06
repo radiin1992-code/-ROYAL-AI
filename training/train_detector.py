@@ -40,10 +40,17 @@ def canonical_classes(names):
             unmapped.append((index, raw))
             mapping.append(None)
             continue
-        # Side-prefixed dataset classes (ally_archer / enemy_archer) and
-        # alternate labels can describe the same card. Merge them to one
-        # canonical detector class; label files are remapped before training.
-        if key not in seen:
+        # Side-prefixed labels are intentionally merged; duplicate aliases
+        # on the same side remain an error to avoid silently hiding bad data.
+        if key in seen:
+            previous = str(names[seen[key]]).lower()
+            current = str(raw).lower()
+            sides = (previous.startswith("ally_") and current.startswith("enemy_")) or (
+                previous.startswith("enemy_") and current.startswith("ally_")
+            )
+            if not sides:
+                collisions.append((seen[key], index, raw, key))
+        else:
             seen[key] = index
         mapping.append(key)
     return mapping, unmapped, collisions
