@@ -21,6 +21,7 @@ UNIT_TO_CARD = {
     "skeleton_dragon": "skeleton_dragons", "skeleton_dragons": "skeleton_dragons",
     "mega_minion": "mega_minion",
     "elixir_golem_big": "elixir_golem",
+    "electrogiant": "electro_giant",
     "goblin": "goblins", "goblins": "goblins",
     "spear_goblin": "goblins", "minion": "minions",
     "minions": "minions", "bat": "bats", "bats": "bats",
