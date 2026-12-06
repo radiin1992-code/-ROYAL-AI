@@ -10,6 +10,10 @@ android {
     namespace = "com.radiin.royalai"
     compileSdk = 35
 
+    androidResources {
+        noCompress += "tflite"
+    }
+
     defaultConfig {
         applicationId = "com.radiin.royalai"
         minSdk = 30
