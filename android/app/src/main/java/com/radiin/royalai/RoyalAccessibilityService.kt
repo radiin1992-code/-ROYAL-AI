@@ -32,6 +32,8 @@ class RoyalAccessibilityService : AccessibilityService() {
     private val worker = Executors.newSingleThreadExecutor()
     private val frameBusy = AtomicBoolean(false)
     private val gestureBusy = AtomicBoolean(false)
+    private val placementScheduled = AtomicBoolean(false)
+    private val preview by lazy { PlacementPreviewOverlay(this) }
     @Volatile private var lastPackage: String? = null
     @Volatile private var pythonReady = false
     @Volatile private var pendingCard: String? = null
@@ -66,11 +68,13 @@ class RoyalAccessibilityService : AccessibilityService() {
     override fun onInterrupt() {
         running = false
         gestureBusy.set(false)
+        mainHandler.post { preview.hide() }
     }
 
     override fun onDestroy() {
         running = false
         mainHandler.removeCallbacksAndMessages(null)
+        try { preview.hide() } catch (_: Exception) { }
         worker.shutdownNow()
         try { vision.close() } catch (_: Exception) { }
         super.onDestroy()
@@ -83,7 +87,10 @@ class RoyalAccessibilityService : AccessibilityService() {
 
     private val loop = object : Runnable {
         override fun run() {
-            if (!running) pendingCard = null
+            if (!running) {
+                pendingCard = null
+                preview.hide()
+            }
             if (running && OnDeviceVision.hasRequiredAssets(applicationContext) &&
                 pythonReady && Build.VERSION.SDK_INT >= 30 &&
                 isGameForeground() && frameBusy.compareAndSet(false, true)) {
@@ -126,9 +133,31 @@ class RoyalAccessibilityService : AccessibilityService() {
                                             val command = state.optJSONObject("command")
                                             val action = state.optJSONObject("action")
                                             if (command != null && pendingCard == null &&
-                                                now - lastGestureAtMs >= 1200L) {
+                                                now - lastGestureAtMs >= 1200L &&
+                                                placementScheduled.compareAndSet(false, true)) {
                                                 command.put("card", action?.optString("card", "") ?: "")
-                                                performPlacement(command)
+                                                val x = command.optDouble("x", -1.0).toFloat()
+                                                val y = command.optDouble("y", -1.0).toFloat()
+                                                val card = command.optString("card", "card")
+                                                val lane = command.optString("lane", "lane")
+                                                val zone = command.optString("placement", "placement")
+                                                if (x in 0.03f..0.97f && y in 0.12f..0.82f) {
+                                                    preview.show(x, y, "PREVIEW • $card • $lane • $zone")
+                                                    // Give the player a short visual preview before the
+                                                    // guarded gesture. The overlay is non-touchable.
+                                                    mainHandler.postDelayed({
+                                                        preview.hide()
+                                                        try {
+                                                            if (running && isGameForeground() && pendingCard == null) {
+                                                                performPlacement(command)
+                                                            }
+                                                        } finally {
+                                                            placementScheduled.set(false)
+                                                        }
+                                                    }, 420L)
+                                                } else {
+                                                    placementScheduled.set(false)
+                                                }
                                             }
                                         }
                                     }
