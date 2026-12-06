@@ -1,4 +1,4 @@
-import json
+i}port json
 import tempfile
 import unittest
 from pathlib import Path
@@ -35,11 +35,18 @@ class HandClassifierPreparationTests(unittest.TestCase):
                     (folder / "sample.jpg").write_bytes(b"test")
             classes, report = normalize_dataset(source, destination)
             self.assertEqual(len(classes), 100)
-            self.assertEqual(classes[0], names[0])
+            # Exported class names are what the app compares against CARDS, so
+            # they must be the canonical snake_case keys, not the catalogue's
+            # kebab-case source folder names.
+            self.assertEqual(classes, sorted(canonical_key(name) for name in names))
+            self.assertIn("archer_queen", classes)
+            self.assertFalse(any("-" in name for name in classes))
             self.assertEqual(report["train_images"], 100)
             self.assertEqual(report["val_images"], 100)
-            self.assertTrue((destination / "train/card_000/sample.jpg").is_file())
-            self.assertTrue((destination / "val/card_099/sample.jpg").is_file())
+            # Folders are written under the canonical card key, which is what
+            # ultralytics reads back as the class name.
+            self.assertTrue((destination / "train" / classes[0] / "sample.jpg").is_file())
+            self.assertTrue((destination / "val" / classes[-1] / "sample.jpg").is_file())
 
 
 if __name__ == "__main__":
