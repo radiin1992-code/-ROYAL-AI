@@ -1,70 +1,140 @@
-"""Train/export a hand-card image classifier from labeled crop folders.
+"""Train/export a hand-card classifier from a Roboflow classification folder.
 
-Expected structure:
-  card_crops/train/<card-key>/*.jpg
-  card_crops/val/<card-key>/*.jpg
-Each folder name must match the canonical card key used by ROYAL AI.
+The dataset's class folders are normalized to ROYAL AI card keys. The
+validation split is kept separate and metrics are written beside the TFLite
+candidate. This produces a candidate model, not a guarantee of in-game
+accuracy: held-out device recordings are still required.
 """
 import argparse
 import json
+import re
+import shutil
 from pathlib import Path
+
+
+ALIASES = {
+    "lighhning": "lightning",
+    "royale_giant": "royal_giant",
+    "royal_egiant": "royal_giant",
+}
+
+
+def canonical_key(value):
+    key = re.sub(r"[^a-z0-9]+", "_", value.lower()).strip("_")
+    return ALIASES.get(key, key)
+
+
+def normalize_dataset(source, destination):
+    source = Path(source).resolve()
+    destination = Path(destination).resolve()
+    splits = ("train", "valid", "val")
+    train_name = "train"
+    val_name = "valid" if (source / "valid").is_dir() else "val"
+    if not (source / train_name).is_dir() or not (source / val_name).is_dir():
+        raise SystemExit(
+            "Expected Roboflow classification folders train/ and valid/ (or val/)."
+        )
+
+    original_classes = sorted(p.name for p in (source / train_name).iterdir() if p.is_dir())
+    val_classes = sorted(p.name for p in (source / val_name).iterdir() if p.is_dir())
+    if len(original_classes) < 100:
+        raise SystemExit(f"Only {len(original_classes)} classes found; expected at least 100.")
+    if original_classes != val_classes:
+        raise SystemExit("Training and validation class folders do not match.")
+
+    normalized = {}
+    for original in original_classes:
+        key = canonical_key(original)
+        if key in normalized.values():
+            raise SystemExit(f"Class normalization collision for '{original}' -> '{key}'.")
+        normalized[original] = key
+
+    if destination.exists():
+        shutil.rmtree(destination)
+    for split, source_split in (("train", train_name), ("val", val_name)):
+        for original, key in normalized.items():
+            files = [p for p in (source / source_split / original).iterdir() if p.is_file()]
+            if not files:
+                raise SystemExit(f"Empty {source_split} class: {original}")
+            target = destination / split / key
+            target.mkdir(parents=True, exist_ok=True)
+            for item in files:
+                shutil.copy2(item, target / item.name)
+
+    return [normalized[name] for name in original_classes], {
+        "source_classes": original_classes,
+        "canonical_classes": [normalized[name] for name in original_classes],
+        "train_images": sum(1 for p in (destination / "train").rglob("*") if p.is_file()),
+        "val_images": sum(1 for p in (destination / "val").rglob("*") if p.is_file()),
+    }
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", required=True)
-    parser.add_argument("--output", default="models/royal_ai_hand_classifier")
-    parser.add_argument("--epochs", type=int, default=80)
-    parser.add_argument("--imgsz", type=int, default=224)
+    parser.add_argument("--output", default="models/royal_ai_hand_candidate")
+    parser.add_argument("--epochs", type=int, default=35)
+    parser.add_argument("--imgsz", type=int, default=192)
+    parser.add_argument("--batch", type=int, default=32)
     parser.add_argument("--device", default="cpu")
-    parser.add_argument("--android-assets", default="android/app/src/main/assets")
     args = parser.parse_args()
 
-    root = Path(args.data).resolve()
-    for split in ("train", "val"):
-        if not (root / split).is_dir():
-            raise SystemExit(f"Missing crop split: {root / split}")
-    classes = sorted(p.name for p in (root / "train").iterdir() if p.is_dir())
-    val_classes = sorted(p.name for p in (root / "val").iterdir() if p.is_dir())
-    if len(classes) < 100:
-        raise SystemExit("Expected at least 100 card classes; full-card coverage is required.")
-    if classes != val_classes:
-        raise SystemExit("Train and validation class folders must match exactly.")
-    for split in ("train", "val"):
-        empty = [name for name in classes if not any((root / split / name).glob("*"))]
-        if empty:
-            raise SystemExit(f"Empty {split} classes: {', '.join(empty[:10])}")
+    output = Path(args.output).resolve()
+    normalized_root = output / "normalized_dataset"
+    classes, dataset_info = normalize_dataset(args.data, normalized_root)
 
     from ultralytics import YOLO
 
     model = YOLO("yolo11n-cls.pt")
     result = model.train(
-        data=str(root),
+        data=str(normalized_root),
         epochs=args.epochs,
         imgsz=args.imgsz,
+        batch=args.batch,
         device=args.device,
-        project=args.output,
-        name="train",
-        patience=15,
+        project=str(output / "runs"),
+        name="hand_classifier",
+        patience=10,
         workers=4,
+        cache=False,
+        fliplr=0.0,
+        flipud=0.0,
+        degrees=8.0,
+        translate=0.08,
+        scale=0.18,
+        hsv_h=0.015,
+        hsv_s=0.35,
+        hsv_v=0.25,
     )
     best = Path(result.save_dir) / "weights" / "best.pt"
     if not best.is_file():
         raise SystemExit("Training finished without best.pt")
+
     trained = YOLO(str(best))
-    trained.val(data=str(root), imgsz=args.imgsz, device=args.device)
+    metrics = trained.val(data=str(normalized_root), imgsz=args.imgsz, device=args.device)
     export_path = trained.export(format="tflite", imgsz=args.imgsz)
-    output = Path(args.output).resolve()
+
     output.mkdir(parents=True, exist_ok=True)
-    import shutil
     shutil.copy2(export_path, output / "royal_ai_hand_classifier.tflite")
-    manifest = output / "royal_ai_hand_classes.json"
-    manifest.write_text(json.dumps(classes, indent=2), encoding="utf-8")
-    android_assets = Path(args.android_assets).resolve()
-    android_assets.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(output / "royal_ai_hand_classifier.tflite", android_assets / "royal_ai_hand_classifier.tflite")
-    shutil.copy2(manifest, android_assets / "royal_ai_hand_classes.json")
+    (output / "royal_ai_hand_classes.json").write_text(
+        json.dumps(classes, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    report = {
+        "dataset": dataset_info,
+        "class_count": len(classes),
+        "validation": metrics.results_dict,
+        "model": "YOLO11n-cls",
+        "image_size": args.imgsz,
+        "epochs_requested": args.epochs,
+        "note": "Candidate only. Validate on unseen in-game hand crops before enabling live gestures.",
+    }
+    (output / "validation.json").write_text(
+        json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    shutil.rmtree(normalized_root)
     print(f"Exported {output / 'royal_ai_hand_classifier.tflite'}")
+    print(json.dumps(report, ensure_ascii=False))
+
 
 
 if __name__ == "__main__":
