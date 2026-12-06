@@ -168,8 +168,18 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                 val card = command.optString("card", "card")
                                                 val lane = command.optString("lane", "lane")
                                                 val zone = command.optString("placement", "placement")
+                                                val opponent = state.optJSONObject("opponent")
+                                                val recentEnemy = opponent?.optJSONArray("recently_played")
+                                                val enemySummary = if (recentEnemy == null || recentEnemy.length() == 0) {
+                                                    "enemy: observing"
+                                                } else {
+                                                    val from = (recentEnemy.length() - 3).coerceAtLeast(0)
+                                                    (from until recentEnemy.length()).joinToString(", ") {
+                                                        recentEnemy.optString(it)
+                                                    }.let { "enemy: $it" }
+                                                }
                                                 if (x in 0.03f..0.97f && y in 0.12f..0.82f) {
-                                                    preview.show(x, y, "PREVIEW • $card • $lane • $zone")
+                                                    preview.show(x, y, "AI • $card • $lane • $zone • $enemySummary")
                                                     // Give the player a short visual preview before the
                                                     // guarded gesture. The overlay is non-touchable.
                                                     mainHandler.postDelayed({
