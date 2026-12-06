@@ -15,6 +15,7 @@ permissions:
 
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -31,12 +32,17 @@ jobs:
         run: |
           DETECTOR_RUN="$(gh run list --workflow train-battlefield-detector.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
           HAND_RUN="$(gh run list --workflow train-hand-classifier.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
-          test -n "$DETECTOR_RUN" || { echo "::error::No successful battlefield detector training run exists yet."; exit 1; }
-          test -n "$HAND_RUN" || { echo "::error::No successful hand-card classifier training run exists yet."; exit 1; }
+          if [ -z "$DETECTOR_RUN" ] || [ -z "$HAND_RUN" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Both successful model runs are not available yet; the next successful training completion will retry packaging."
+            exit 0
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
           echo "DETECTOR_RUN=$DETECTOR_RUN" >> "$GITHUB_ENV"
           echo "HAND_RUN=$HAND_RUN" >> "$GITHUB_ENV"
           echo "Using detector run $DETECTOR_RUN and hand classifier run $HAND_RUN"
       - name: Download trained model artifacts
+        if: steps.locate.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -44,6 +50,7 @@ jobs:
           gh run download "$DETECTOR_RUN" --name royal-ai-battlefield-detector-candidate --dir /tmp/royal-ai-detector
           gh run download "$HAND_RUN" --name royal-ai-hand-classifier-candidate --dir /tmp/royal-ai-hand
       - name: Validate model files and class manifests
+        if: steps.locate.outputs.ready == 'true'
         run: |
           python - <<'PY'
           import json
@@ -78,6 +85,7 @@ jobs:
           print(f"Validation gates passed: detector mAP50={detector_map50}, hand top-1={hand_top1}")
           PY
       - name: Package trained models into Android app
+        if: steps.locate.outputs.ready == 'true'
         run: |
           mkdir -p android/app/src/main/assets
           cp /tmp/royal-ai-detector/royal_ai_detector.tflite android/app/src/main/assets/
@@ -86,6 +94,7 @@ jobs:
           cp /tmp/royal-ai-hand/royal_ai_hand_classes.json android/app/src/main/assets/
           gradle -p android assembleDebug
       - name: Upload trained-model APK
+        if: steps.locate.outputs.ready == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: royal-ai-trained-models-debug-apk
