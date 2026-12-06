@@ -9,6 +9,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.tensorflow.lite.DataType
 import org.tensorflow.lite.Interpreter
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -52,6 +56,7 @@ class OnDeviceVision(private val context: Context) {
     private var handClassifier: Interpreter? = null
     private var detectorNames: List<String> = emptyList()
     private var handNames: List<String> = emptyList()
+    private val textRecognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
 
     @Synchronized
     fun close() {
@@ -90,12 +95,14 @@ class OnDeviceVision(private val context: Context) {
                     put("confidence", d.confidence.toDouble())
                 })
             }
+            val hud = readHud(frame) ?: return null
             JSONObject().apply {
                 put("hand_slots", JSONArray(handSlots))
                 put("units", units)
-                // HUD parsing is a separate signal. Do not invent elixir/time.
                 put("player_side", "blue")
-                put("vision_confidence", detections.maxOf { it.confidence }.toDouble())
+                put("elixir", hud.first)
+                put("timer_seconds", hud.second)
+                put("vision_confidence", detections.maxOfOrNull { it.confidence }?.toDouble() ?: 0.0)
             }
         } catch (_: Exception) {
             null
@@ -132,6 +139,36 @@ class OnDeviceVision(private val context: Context) {
     private fun validateFloatModel(model: Interpreter) {
         require(model.getInputTensor(0).dataType() == DataType.FLOAT32)
         require(model.getOutputTensor(0).dataType() == DataType.FLOAT32)
+    }
+
+
+    /** Accept OCR only when both the match clock and elixir value are legible. */
+    private fun readHud(frame: Bitmap): Pair<Int, Int>? {
+        val result = Tasks.await(textRecognizer.process(InputImage.fromBitmap(frame, 0)))
+        var seconds: Int? = null
+        var elixir: Int? = null
+        val timerPattern = Regex("\\b([0-2]?\\d):([0-5]\\d)\\b")
+        for (block in result.textBlocks) {
+            for (line in block.lines) {
+                val box = line.boundingBox ?: continue
+                val value = line.text.trim()
+                val timer = timerPattern.find(value)
+                if (timer != null &&
+                    box.centerX() in (frame.width * 0.30f).toInt()..(frame.width * 0.70f).toInt() &&
+                    box.centerY() < (frame.height * 0.25f).toInt()) {
+                    val mins = timer.groupValues[1].toIntOrNull()
+                    val secs = timer.groupValues[2].toIntOrNull()
+                    if (mins != null && secs != null) seconds = mins * 60 + secs
+                }
+                if (box.centerY() > (frame.height * 0.82f).toInt() &&
+                    box.centerX() < (frame.width * 0.30f).toInt()) {
+                    val number = value.replace(Regex("[^0-9]"), "").toIntOrNull()
+                    if (number != null && number in 0..10) elixir = number
+                }
+            }
+        }
+        if (seconds == null || elixir == null) return null
+        return Pair(elixir, seconds)
     }
 
     private fun classifyHand(frame: Bitmap, model: Interpreter): List<String?> {
