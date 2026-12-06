@@ -59,6 +59,29 @@ class OpponentCycleTests(unittest.TestCase):
         )
         self.assertEqual(state["recently_played"], [])
 
+    def test_strategy_uses_observed_enemy_threat_to_choose_a_counter(self):
+        from royal_ai.agent import StrategyAgent
+        from royal_ai.models import BattleState, PlayerState, Unit
+
+        state = BattleState(
+            players={
+                "blue": PlayerState(elixir=5, hand=["mini_pekka", "hog_rider"]),
+                "red": PlayerState(elixir=4, hand=[]),
+            },
+            units=[
+                Unit(
+                    name="mega_knight", side="red", lane="left",
+                    hp=1200, max_hp=2000, damage=200, speed=0.6,
+                    attack_range=1, role="tank", progress=0.72,
+                )
+            ],
+        )
+        action = StrategyAgent().choose(state, "blue")
+        self.assertEqual(action.kind, "play")
+        self.assertEqual(action.card, "mini_pekka")
+        self.assertEqual(action.lane, "left")
+        self.assertEqual(action.placement, "defensive")
+
 
 if __name__ == "__main__":
     unittest.main()
