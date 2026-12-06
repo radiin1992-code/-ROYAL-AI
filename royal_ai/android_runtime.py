@@ -39,7 +39,9 @@ def analyze_state(payload):
     for item in visible_units:
         name = str(item.get("name") or "")
         profile = CARDS.get(name)
-        if profile is None:
+        if profile is None or profile.role in ("spell", "unsupported_spell"):
+            # Spells remain visible to OpponentCycle above, but are effects,
+            # not persistent arena units for tactical simulation.
             continue
         state.units.append(Unit(
             name=name,
