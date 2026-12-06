@@ -1,19 +1,22 @@
-"""On-device ROYAL AI strategy entry point.
-
-This pure-Python module is packaged into Android with Chaquopy. Android vision
-passes structured battle-state JSON; the strategy does not need a local server.
-"""
+"""On-device strategy entry point; all state is kept locally in this process."""
 import json
 
 from .agent import StrategyAgent
 from .cards import CARDS
 from .models import BattleState, PlayerState, Unit
+from .opponent import OpponentCycle
 
 _AGENT = StrategyAgent()
+_OPPONENT = OpponentCycle()
 
 
 def health_check():
     return {"ok": True, "engine": "royal-ai-python", "cards": len(CARDS)}
+
+
+def reset_match():
+    _OPPONENT.reset()
+    return {"ok": True}
 
 
 def analyze_state(payload):
@@ -26,12 +29,14 @@ def analyze_state(payload):
 
     side = str(data.get("player_side") or "blue")
     opponent = "red" if side == "blue" else "blue"
+    visible_units = data.get("units") or []
+    opponent_state = _OPPONENT.update_frame(visible_units, int(data["timer_seconds"]))
     player = PlayerState(elixir=float(data["elixir"]), hand=hand, draw_pile=[])
-    enemy = PlayerState(elixir=0, hand=[], draw_pile=[])
+    enemy = PlayerState(elixir=opponent_state["elixir"], hand=opponent_state["probable_hand"], draw_pile=[])
     state = BattleState(time_left=int(data["timer_seconds"]),
                         players={side: player, opponent: enemy})
 
-    for item in data.get("units") or []:
+    for item in visible_units:
         name = str(item.get("name") or "")
         profile = CARDS.get(name)
         if profile is None:
@@ -53,12 +58,16 @@ def analyze_state(payload):
 
     action = _AGENT.choose(
         state, side,
-        opponent_elixir=data.get("opponent_elixir"),
-        opponent_uncertainty=float(data.get("opponent_uncertainty", 3.0)),
-        opponent_unavailable_cards=data.get("opponent_unavailable_cards") or (),
+        opponent_elixir=opponent_state["elixir"],
+        opponent_uncertainty=opponent_state["uncertainty"],
+        opponent_unavailable_cards=opponent_state["probable_hand"],
+        opponent_probable_hand=opponent_state["probable_hand"],
     )
     if action.kind != "play" or action.card not in slots:
-        return json.dumps({"ready": True, "reason": "wait", "command": None})
+        return json.dumps({
+            "ready": True, "reason": "wait", "command": None,
+            "opponent": opponent_state,
+        })
     slot = slots.index(action.card)
     x = 0.25 if action.lane == "left" else 0.75
     if action.placement == "back":
@@ -71,5 +80,6 @@ def analyze_state(payload):
         "ready": True,
         "reason": "strategy_decision",
         "action": {"card": action.card, "lane": action.lane, "placement": action.placement},
+        "opponent": opponent_state,
         "command": {"slot": slot, "x": x, "y": y},
     })
