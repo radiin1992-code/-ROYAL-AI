@@ -78,8 +78,14 @@ class OpponentMemory:
             gained = 0.0
             cursor = old
             while cursor > now:
-                boundary = 60 if cursor > 60 else 0
-                step = min(cursor - now, cursor - boundary) if boundary else cursor - now
+                # Split the interval at the 60s double-elixir boundary and at
+                # zero, where overtime elixir is faster again.
+                if cursor > 60:
+                    step = min(cursor - now, cursor - 60)
+                elif cursor > 0:
+                    step = min(cursor - now, cursor)
+                else:
+                    step = cursor - now
                 if step <= 0:
                     break
                 gained += step * self._regen_rate(cursor - 1)
