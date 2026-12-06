@@ -21,6 +21,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class RoyalAccessibilityService : AccessibilityService() {
     companion object {
         @Volatile var running: Boolean = false
+        @Volatile var serviceConnected: Boolean = false
         private const val GAME_PACKAGE = "com.supercell.clashroyale"
 
         fun setAutomationEnabled(enabled: Boolean) {
@@ -48,6 +49,7 @@ class RoyalAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        serviceConnected = true
         serviceInfo = serviceInfo.apply {
             flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
         }
@@ -74,6 +76,7 @@ class RoyalAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        serviceConnected = false
         running = false
         mainHandler.removeCallbacksAndMessages(null)
         try { preview.hide() } catch (_: Exception) { }
@@ -108,6 +111,7 @@ class RoyalAccessibilityService : AccessibilityService() {
                         put("card", "basic-slot-$slot")
                         put("x", 0.50)
                         put("y", 0.68)
+                        put("basic_mode", true)
                     }
                     mainHandler.postDelayed({
                         try {
@@ -253,13 +257,18 @@ class RoyalAccessibilityService : AccessibilityService() {
             val metrics = resources.displayMetrics
             val width = metrics.widthPixels.toFloat()
             val height = metrics.heightPixels.toFloat()
+            val basicMode = command.optBoolean("basic_mode", false)
             val frameWidth = lastFrameWidth
             val frameHeight = lastFrameHeight
-            // Screenshot and touch coordinates must describe the same portrait
-            // display geometry. Refuse to act if Android reports a mismatch.
-            if (frameWidth < 300 || frameHeight < 500 ||
+            // Vision-driven moves must match screenshot geometry. Basic mode has
+            // no screenshot pipeline, so use the live display dimensions directly.
+            if (!basicMode && (frameWidth < 300 || frameHeight < 500 ||
                 kotlin.math.abs(frameWidth.toFloat() / frameHeight -
-                    width / height) > 0.025f || width >= height) {
+                    width / height) > 0.025f || width >= height)) {
+                gestureBusy.set(false)
+                return
+            }
+            if (width <= 0f || height <= 0f || width >= height) {
                 gestureBusy.set(false)
                 return
             }
