@@ -6,6 +6,8 @@ from royal_ai.match import simulate
 from royal_ai.agent import StrategyAgent
 from royal_ai.opponent import OpponentCycle
 from royal_ai.planner import target_for_action
+from royal_ai.observer import ScreenshotObserver
+import numpy as np
 
 class Tests(unittest.TestCase):
  def make(self):
@@ -25,6 +27,13 @@ class Tests(unittest.TestCase):
  def test_match(self):self.assertLessEqual(simulate(20).time_left,180)
  def test_opponent_cycle_is_history_not_fake_hand(self):
   tracker=OpponentCycle();tracker.record_play("Hog Rider");data=tracker.estimate();self.assertEqual(data["recently_played"],["hog rider"]);self.assertEqual(data["confidence"],"observed-history-only")
+ def test_observer_returns_structured_portrait_observation(self):
+  image=np.zeros((1024,576,3),dtype=np.uint8)
+  observation=ScreenshotObserver(template_dir="missing_templates").observe(image)
+  self.assertEqual(observation.width,576)
+  self.assertEqual(observation.height,1024)
+  self.assertIsNotNone(observation.elixir)
+  self.assertTrue(observation.warnings)
  def test_screen_target(self):
   target=target_for_action(Action("play","giant","right","back"));self.assertEqual(target.lane,"right");self.assertEqual(target.x,.73);self.assertEqual(target.y,.82)
 if __name__=="__main__":unittest.main()
