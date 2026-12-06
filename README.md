@@ -24,7 +24,11 @@ This is fail-closed behavior: it will not guess a card or drag a random slot.
 The Python engine can consume a structured state containing the four hand
 slots, elixir, timer, and detected arena units. The Android detector must
 produce that state from the screenshot before the strategy can make a live
-decision.
+decision. The app now contains a float32 TFLite YOLO decoder (YOLOv8/11 and
+YOLOv5-style output layouts), four-slot hand classifier preprocessing, NMS,
+letterbox coordinate restoration, and on-device OCR for the match timer and
+elixir HUD. It refuses to act when either OCR value or model confidence is
+missing.
 
 ## Model training
 
@@ -68,4 +72,6 @@ python -m royal_ai
 - Android APK compilation runs in GitHub Actions.
 - The APK has not yet been installed or tested on a physical Redmi Note 11.
 - No trained all-card model is packaged, so the app is not yet a working
-  autonomous live-match player.
+  autonomous live-match player. The classifier and detector must still be
+  trained on the matching datasets, copied into Android assets, and evaluated
+  on Redmi Note 11 screenshots before any live gesture is enabled.
