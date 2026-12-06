@@ -46,6 +46,10 @@ class LiveRunner:
             return LiveResult(False, "no Android input controller is connected", advice)
         if observation.elixir is None or observation.timer_seconds is None:
             return LiveResult(False, "elixir or match timer is not reliable", advice)
+        if getattr(observation, "warnings", None):
+            critical = any("templates missing" in warning.lower() for warning in observation.warnings)
+            if critical:
+                return LiveResult(False, "required visual templates are missing", advice)
         slots = getattr(observation, "hand_slots", [])
         if len(slots) != 4 or action.card not in slots:
             return LiveResult(False, "card identity or hand slot is not confirmed", advice)
