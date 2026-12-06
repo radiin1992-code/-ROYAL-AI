@@ -35,6 +35,27 @@ class AndroidRuntimeTests(unittest.TestCase):
         runtime.reset_match()
         self.assertEqual(runtime._observe_hand_transition(initial), 0)
 
+    def test_new_match_timer_resets_player_and_opponent_memory(self):
+        from royal_ai import android_runtime as runtime
+        runtime.reset_match()
+        first = {
+            "hand_slots": ["knight", "archers", "fireball", "hog_rider"],
+            "elixir": 8, "timer_seconds": 100, "units": [],
+        }
+        runtime.analyze_state(first)
+        changed = ["knight", "archers", "fireball", "musketeer"]
+        runtime._observe_hand_transition(changed)
+        runtime._observe_hand_transition(changed)
+        self.assertEqual(runtime._PLAYER_PLAYS, 1)
+        self.assertEqual(runtime._OPPONENT.observed, [])
+        # A fresh 3:00 countdown after a lower timer must reset both trackers.
+        runtime.analyze_state({
+            "hand_slots": first["hand_slots"],
+            "elixir": 5, "timer_seconds": 180, "units": [],
+        })
+        self.assertEqual(runtime._PLAYER_PLAYS, 0)
+        self.assertEqual(runtime._OPPONENT.observed, [])
+
     def test_defense_target_tracks_advanced_enemy_position(self):
         from royal_ai.android_runtime import _placement_coordinates
         from royal_ai.models import Action
