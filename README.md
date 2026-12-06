@@ -11,6 +11,9 @@ Android-first, local Clash Royale-inspired strategy sandbox. This repository con
 - Spell discipline: avoids wasting spells on isolated low-value troops and prefers clustered or urgent targets.
 - Sandbox combat with troop movement, attacks, tower defense, spell damage, elixir regeneration, card rotation and match termination.
 - AI-versus-AI simulation and automated regression tests.
+- Optional portrait screenshot observer using OpenCV, with configurable normalized screen regions and card-face template matching.
+- Opponent card-cycle history based only on cards actually observed being played; hidden opponent hand is never fabricated.
+- Normalized placement planner that proposes lane and deployment-zone coordinates for review.
 
 ## Important limitations
 The card catalogue and statistics are illustrative abstractions, not official live-game data. Combat and placement are simplified strategy-model rules. This project does not yet include screen recognition, live match observation, official game networking, a graphical interface, a trained neural policy, or Android packaging. It does not read or control the official Clash Royale app and should not be described as a finished competitive live-game bot.
@@ -23,7 +26,7 @@ python -m royal_ai
 python -m unittest discover -s tests -v
 ```
 
-On Android, use a Python environment that supports Python 3.10+ and the standard library. No paid server or cloud runtime is needed for the sandbox.
+On Android, use a Python environment with Python 3.10+; screenshot observation additionally requires OpenCV (`pip install opencv-python`). The simulator itself uses only the standard library.
 
 ## Structure
 - `royal_ai/models.py` — state and action models
