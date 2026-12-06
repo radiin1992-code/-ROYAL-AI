@@ -16,6 +16,7 @@ _PLAYER_PLAYS = 0
 _LAST_HAND_SLOTS = None
 _PENDING_HAND_SLOTS = None
 _PENDING_HAND_STREAK = 0
+_LAST_TIMER_SECONDS = None
 
 
 def _observe_hand_transition(slots):
@@ -58,12 +59,13 @@ def health_check():
 
 def reset_match():
     global _PLAYER_PLAYS, _LAST_HAND_SLOTS
-    global _PENDING_HAND_SLOTS, _PENDING_HAND_STREAK
+    global _PENDING_HAND_SLOTS, _PENDING_HAND_STREAK, _LAST_TIMER_SECONDS
     _OPPONENT.reset()
     _PLAYER_PLAYS = 0
     _LAST_HAND_SLOTS = None
     _PENDING_HAND_SLOTS = None
     _PENDING_HAND_STREAK = 0
+    _LAST_TIMER_SECONDS = None
     return {"ok": True}
 
 
@@ -118,6 +120,16 @@ def _placement_coordinates(action, side, visible_units):
 
 def analyze_state(payload):
     data = json.loads(payload) if isinstance(payload, str) else dict(payload or {})
+    global _LAST_TIMER_SECONDS
+    timer_seconds = data.get("timer_seconds")
+    if timer_seconds is not None:
+        current_timer = int(timer_seconds)
+        # A countdown jump upward indicates a fresh match. Clear player hand
+        # history together with opponent cycle state so old match data cannot
+        # bias lane selection or card-cycle decisions in the next battle.
+        if _LAST_TIMER_SECONDS is not None and current_timer - _LAST_TIMER_SECONDS > 12:
+            reset_match()
+        _LAST_TIMER_SECONDS = current_timer
     slots = list(data.get("hand_slots") or [None, None, None, None])[:4]
     slots += [None] * (4 - len(slots))
     played_count = _observe_hand_transition(slots)
