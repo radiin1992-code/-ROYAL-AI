@@ -43,10 +43,18 @@ def analyze_state(payload):
             # Spells remain visible to OpponentCycle above, but are effects,
             # not persistent arena units for tactical simulation.
             continue
+        lane = str(item.get("lane") or "")
+        if lane not in ("left", "right"):
+            # An unlabelled lane would silently distort both defence and
+            # attack scoring, so drop the detection instead of guessing.
+            continue
+        side_of_unit = str(item.get("side") or opponent)
+        if side_of_unit not in ("blue", "red"):
+            side_of_unit = opponent
         state.units.append(Unit(
             name=name,
-            side=str(item.get("side") or opponent),
-            lane=str(item.get("lane") or "left"),
+            side=side_of_unit,
+            lane=lane,
             hp=float(item.get("hp", profile.hp)),
             max_hp=float(item.get("max_hp", profile.hp)),
             damage=float(item.get("damage", profile.damage)),
@@ -62,12 +70,16 @@ def analyze_state(payload):
         state, side,
         opponent_elixir=opponent_state["elixir"],
         opponent_uncertainty=opponent_state["uncertainty"],
-        opponent_unavailable_cards=opponent_state["probable_hand"],
+        # Cards the opponent just played are the ones that cannot answer us
+        # right now. The probable hand is the opposite set.
+        opponent_unavailable_cards=opponent_state["cards_not_yet_cycled_back"],
         opponent_probable_hand=opponent_state["probable_hand"],
     )
     if action.kind != "play" or action.card not in slots:
         return json.dumps({
             "ready": True, "reason": "wait", "command": None,
+            "action": {"card": action.card, "lane": action.lane,
+                       "placement": action.placement},
             "opponent": opponent_state,
         })
     slot = slots.index(action.card)
