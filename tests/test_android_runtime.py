@@ -20,6 +20,21 @@ class AndroidRuntimeTests(unittest.TestCase):
         self.assertIsNone(result["command"])
         self.assertFalse(result["ready"])
 
+
+    def test_player_play_count_requires_stable_single_slot_change(self):
+        from royal_ai import android_runtime as runtime
+        runtime.reset_match()
+        initial = ["knight", "archers", "fireball", "hog_rider"]
+        changed = ["knight", "archers", "fireball", "musketeer"]
+        self.assertEqual(runtime._observe_hand_transition(initial), 0)
+        self.assertEqual(runtime._observe_hand_transition(changed), 0)
+        self.assertEqual(runtime._observe_hand_transition(changed), 1)
+        # Multiple simultaneous changes are treated as recognition noise.
+        noisy = ["pekka", "archers", "fireball", "musketeer"]
+        self.assertEqual(runtime._observe_hand_transition(noisy), 1)
+        runtime.reset_match()
+        self.assertEqual(runtime._observe_hand_transition(initial), 0)
+
     def test_defense_target_tracks_advanced_enemy_position(self):
         from royal_ai.android_runtime import _placement_coordinates
         from royal_ai.models import Action
