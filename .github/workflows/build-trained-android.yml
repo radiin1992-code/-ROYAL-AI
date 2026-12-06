@@ -61,6 +61,21 @@ jobs:
               if not isinstance(names, list) or len(names) < minimum or len(set(names)) != len(names):
                   raise SystemExit(f"Invalid class manifest: {manifest}")
               print(f"Validated {model.name}: {model.stat().st_size} bytes, {len(names)} classes")
+
+          detector_report = json.loads(
+              Path("/tmp/royal-ai-detector/validation.json").read_text(encoding="utf-8")
+          )
+          hand_report = json.loads(
+              Path("/tmp/royal-ai-hand/validation.json").read_text(encoding="utf-8")
+          )
+          detector_map50 = detector_report.get("metrics/mAP50(B)")
+          hand_validation = hand_report.get("validation", {})
+          hand_top1 = hand_validation.get("metrics/accuracy_top1")
+          if detector_map50 is None or float(detector_map50) < 0.25:
+              raise SystemExit(f"Detector validation mAP50 is missing or below 0.25: {detector_map50}")
+          if hand_top1 is None or float(hand_top1) < 0.60:
+              raise SystemExit(f"Hand classifier top-1 accuracy is missing or below 0.60: {hand_top1}")
+          print(f"Validation gates passed: detector mAP50={detector_map50}, hand top-1={hand_top1}")
           PY
       - name: Package trained models into Android app
         run: |
