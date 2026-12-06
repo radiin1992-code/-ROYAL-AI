@@ -47,7 +47,8 @@ class StrategyAgent:
 
         affordable = [
             (name, CARDS[name]) for name in player.hand
-            if name in CARDS and CARDS[name].cost <= player.elixir
+            if name in CARDS and CARDS[name].role != "unsupported_spell"
+            and CARDS[name].cost <= player.elixir
         ]
         if not affordable:
             return Action("wait")
@@ -98,6 +99,8 @@ class StrategyAgent:
                     # Explicit matchup knowledge rewards a real counter for the
                     # exact observed threat (e.g. Mini P.E.K.K.A vs Mega Knight).
                     score += sum(counter_value(u.name, name) for u in foes)
+                    if card.role == "generic":
+                        score += min(danger[lane], 60) * 0.18 - 8
                     if card.role == "tank_killer" and any(u.hp > 450 for u in foes):
                         score += 28
                     if card.role in ("splash", "air_splash") and len(foes) >= 2:
@@ -118,6 +121,9 @@ class StrategyAgent:
                     elif card.role == "tank_killer":
                         score -= 4
                         placement = "middle"
+                    elif card.role == "generic":
+                        score += max(-4, 7 - card.cost * 1.4)
+                        placement = "back" if card.cost >= 4 else "middle"
                     else:
                         placement = "bridge" if card.cost <= 2 else "middle"
 
