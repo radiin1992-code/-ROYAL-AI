@@ -211,6 +211,25 @@ class RoyalAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun dispatchTap(
+        x: Float,
+        y: Float,
+        onCompleted: () -> Unit,
+        onCancelled: () -> Unit
+    ): Boolean {
+        val path = Path().apply {
+            moveTo(x, y)
+            lineTo(x + 1f, y + 1f)
+        }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, 85))
+            .build()
+        return dispatchGesture(gesture, object : GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) = onCompleted()
+            override fun onCancelled(gestureDescription: GestureDescription?) = onCancelled()
+        }, mainHandler)
+    }
+
     /** Dispatch a validated card drag on Android's main thread only. */
     private fun performPlacement(command: JSONObject) {
         if (!running || !isGameForeground() || !gestureBusy.compareAndSet(false, true)) return
@@ -255,33 +274,53 @@ class RoyalAccessibilityService : AccessibilityService() {
                 gestureBusy.set(false)
                 return
             }
-            val path = Path().apply {
-                moveTo(startX, startY)
-                lineTo(endX, endY)
-            }
-            val gesture = GestureDescription.Builder()
-                .addStroke(GestureDescription.StrokeDescription(path, 70, 300))
-                .build()
+            // Use the game's native tap-card, then tap-arena interaction.
+            // A long drag can be accepted by Android while the game misses the
+            // card-selection edge; two explicit taps make selection deterministic.
+            pendingCard = card
+            pendingSlot = slot
+            pendingAtMs = SystemClock.elapsedRealtime()
 
-            val accepted = dispatchGesture(gesture, object : GestureResultCallback() {
-                override fun onCompleted(gestureDescription: GestureDescription?) {
-                    gestureBusy.set(false)
-                }
-
-                override fun onCancelled(gestureDescription: GestureDescription?) {
-                    if (pendingCard == card) {
-                        pendingCard = null
-                        pendingSlot = -1
+            val selected = dispatchTap(startX, startY, onCompleted = {
+                mainHandler.postDelayed({
+                    if (!running || !isGameForeground()) {
+                        if (pendingCard == card) {
+                            pendingCard = null
+                            pendingSlot = -1
+                        }
+                        gestureBusy.set(false)
+                        return@postDelayed
                     }
-                    gestureBusy.set(false)
+                    val placed = dispatchTap(endX, endY, onCompleted = {
+                        lastGestureAtMs = SystemClock.elapsedRealtime()
+                        gestureBusy.set(false)
+                    }, onCancelled = {
+                        if (pendingCard == card) {
+                            pendingCard = null
+                            pendingSlot = -1
+                        }
+                        gestureBusy.set(false)
+                    })
+                    if (!placed) {
+                        if (pendingCard == card) {
+                            pendingCard = null
+                            pendingSlot = -1
+                        }
+                        gestureBusy.set(false)
+                    }
+                }, 120L)
+            }, onCancelled = {
+                if (pendingCard == card) {
+                    pendingCard = null
+                    pendingSlot = -1
                 }
-            }, mainHandler)
-            if (accepted) {
-                pendingCard = card
-                pendingSlot = slot
-                pendingAtMs = SystemClock.elapsedRealtime()
-                lastGestureAtMs = pendingAtMs
-            } else {
+                gestureBusy.set(false)
+            })
+            if (!selected) {
+                if (pendingCard == card) {
+                    pendingCard = null
+                    pendingSlot = -1
+                }
                 gestureBusy.set(false)
             }
         } catch (_: Exception) {
