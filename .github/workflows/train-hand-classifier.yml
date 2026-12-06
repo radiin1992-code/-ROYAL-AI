@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - "training/train_hand_classifier.py"
+      - "training/requirements.txt"
       - ".github/workflows/train-hand-classifier.yml"
   workflow_dispatch:
     inputs:
