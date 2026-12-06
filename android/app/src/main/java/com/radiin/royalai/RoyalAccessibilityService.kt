@@ -76,7 +76,8 @@ class RoyalAccessibilityService : AccessibilityService() {
 
     private val loop = object : Runnable {
         override fun run() {
-            if (running && pythonReady && Build.VERSION.SDK_INT >= 30 &&
+            if (running && OnDeviceVision.hasRequiredAssets(applicationContext) &&
+                pythonReady && Build.VERSION.SDK_INT >= 30 &&
                 isGameForeground() && frameBusy.compareAndSet(false, true)) {
                 takeScreenshot(Display.DEFAULT_DISPLAY, worker, object : TakeScreenshotCallback {
                     override fun onSuccess(screenshot: ScreenshotResult) {
