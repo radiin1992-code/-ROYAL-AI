@@ -11,7 +11,8 @@ Android-first, local Clash Royale-inspired strategy sandbox. This repository con
 - Spell discipline: avoids wasting spells on isolated low-value troops and prefers clustered or urgent targets.
 - Sandbox combat with troop movement, attacks, tower defense, spell damage, elixir regeneration, card rotation and match termination.
 - AI-versus-AI simulation and automated regression tests.
-- Optional portrait screenshot observer using OpenCV, with configurable normalized screen regions and card-face template matching.
+- Optional portrait screenshot observer using OpenCV, configurable normalized screen regions, card-face template matching, troop appearance matching, and optional timer OCR.
+- Screenshot advisor that turns recognized hand, elixir, and troop positions into a proposed tactical card and normalized placement.
 - Opponent card-cycle history based only on cards actually observed being played; hidden opponent hand is never fabricated.
 - Normalized placement planner that proposes lane and deployment-zone coordinates for review.
 
