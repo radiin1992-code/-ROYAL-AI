@@ -1,0 +1,72 @@
+name: Build Android APK with trained models
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Locate latest successful model training runs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          DETECTOR_RUN="$(gh run list --workflow train-battlefield-detector.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+          HAND_RUN="$(gh run list --workflow train-hand-classifier.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+          test -n "$DETECTOR_RUN" || { echo "::error::No successful battlefield detector training run exists yet."; exit 1; }
+          test -n "$HAND_RUN" || { echo "::error::No successful hand-card classifier training run exists yet."; exit 1; }
+          echo "DETECTOR_RUN=$DETECTOR_RUN" >> "$GITHUB_ENV"
+          echo "HAND_RUN=$HAND_RUN" >> "$GITHUB_ENV"
+          echo "Using detector run $DETECTOR_RUN and hand classifier run $HAND_RUN"
+      - name: Download trained model artifacts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p /tmp/royal-ai-detector /tmp/royal-ai-hand
+          gh run download "$DETECTOR_RUN" --name royal-ai-battlefield-detector-candidate --dir /tmp/royal-ai-detector
+          gh run download "$HAND_RUN" --name royal-ai-hand-classifier-candidate --dir /tmp/royal-ai-hand
+      - name: Validate model files and class manifests
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          checks = [
+              (Path("/tmp/royal-ai-detector/royal_ai_detector.tflite"),
+               Path("/tmp/royal-ai-detector/royal_ai_detector_classes.json"), 100),
+              (Path("/tmp/royal-ai-hand/royal_ai_hand_classifier.tflite"),
+               Path("/tmp/royal-ai-hand/royal_ai_hand_classes.json"), 100),
+          ]
+          for model, manifest, minimum in checks:
+              if not model.is_file() or model.stat().st_size < 100_000:
+                  raise SystemExit(f"Missing or suspiciously small model: {model}")
+              names = json.loads(manifest.read_text(encoding="utf-8"))
+              if not isinstance(names, list) or len(names) < minimum or len(set(names)) != len(names):
+                  raise SystemExit(f"Invalid class manifest: {manifest}")
+              print(f"Validated {model.name}: {model.stat().st_size} bytes, {len(names)} classes")
+          PY
+      - name: Package trained models into Android app
+        run: |
+          mkdir -p android/app/src/main/assets
+          cp /tmp/royal-ai-detector/royal_ai_detector.tflite android/app/src/main/assets/
+          cp /tmp/royal-ai-detector/royal_ai_detector_classes.json android/app/src/main/assets/
+          cp /tmp/royal-ai-hand/royal_ai_hand_classifier.tflite android/app/src/main/assets/
+          cp /tmp/royal-ai-hand/royal_ai_hand_classes.json android/app/src/main/assets/
+          gradle -p android assembleDebug
+      - name: Upload trained-model APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: royal-ai-trained-models-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
