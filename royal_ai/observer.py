@@ -23,6 +23,7 @@ class Observation:
     height: int
     elixir: Optional[int] = None
     own_hand: List[str] = field(default_factory=list)
+    hand_slots: List[Optional[str]] = field(default_factory=list)
     visible_units: List[Detection] = field(default_factory=list)
     towers: Dict[str, Optional[int]] = field(default_factory=dict)
     timer_seconds: Optional[int] = None
@@ -115,6 +116,8 @@ class ScreenshotObserver:
                     best_name, best_score = name, score
             if best_name is not None and best_score >= self.confidence_threshold:
                 found.append(best_name)
+            else:
+                found.append(None)
         return found
 
     def _detect_units(self, image):
@@ -173,7 +176,8 @@ class ScreenshotObserver:
             raise ValueError("Expected a portrait match screenshot")
         result = Observation(width=w, height=h)
         result.elixir = self._read_elixir(image)
-        result.own_hand = self._match_slots(image, self.layout.hand, self.templates)
+        result.hand_slots = self._match_slots(image, self.layout.hand, self.templates)
+        result.own_hand = [name for name in result.hand_slots if name is not None]
         result.visible_units = self._detect_units(image)
         result.timer_seconds = self._read_timer(image)
         if not self.templates:
