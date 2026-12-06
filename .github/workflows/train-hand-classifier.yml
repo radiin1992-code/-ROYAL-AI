@@ -7,6 +7,7 @@ on:
     paths:
       - "training/train_hand_classifier.py"
       - "training/requirements.txt"
+      - ".github/workflows/build-trained-android.yml"
       - ".github/workflows/train-hand-classifier.yml"
   workflow_dispatch:
     inputs:
