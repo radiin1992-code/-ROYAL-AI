@@ -56,7 +56,7 @@ def canonical_key(value):
     return ALIASES.get(key, key)
 
 
-def normalize_dataset(source, destination):
+def normalize_dataset(source, destination, max_train_per_class=160, max_eval_per_class=40):
     source = Path(source).resolve()
     destination = Path(destination).resolve()
     train_name = "train"
@@ -129,9 +129,16 @@ def normalize_dataset(source, destination):
                 if split == "train":
                     raise SystemExit(f"Missing training class: {original}")
                 continue
-            files = [p for p in (source / source_split / original).iterdir() if p.is_file()]
+            files = sorted(
+                p for p in (source / source_split / original).iterdir()
+                if p.is_file()
+            )
             if not files and split == "train":
                 raise SystemExit(f"Empty training class: {original}")
+            # Keep training balanced and CPU-bounded with deterministic sampling.
+            limit = max_train_per_class if split == "train" else max_eval_per_class
+            if limit > 0:
+                files = files[:limit]
             for item in files:
                 shutil.copy2(item, target / item.name)
 
@@ -152,11 +159,19 @@ def main():
     parser.add_argument("--imgsz", type=int, default=192)
     parser.add_argument("--batch", type=int, default=32)
     parser.add_argument("--device", default="cpu")
+    parser.add_argument("--max-train-per-class", type=int, default=160)
+    parser.add_argument("--max-eval-per-class", type=int, default=40)
     args = parser.parse_args()
+    if args.max_train_per_class < 0 or args.max_eval_per_class < 0:
+        raise SystemExit("Per-class limits must be zero (unlimited) or positive.")
 
     output = Path(args.output).resolve()
     normalized_root = output / "normalized_dataset"
-    classes, dataset_info = normalize_dataset(args.data, normalized_root)
+    classes, dataset_info = normalize_dataset(
+        args.data, normalized_root,
+        max_train_per_class=args.max_train_per_class,
+        max_eval_per_class=args.max_eval_per_class,
+    )
 
     from ultralytics import YOLO
     model = YOLO("yolo11n-cls.pt")
@@ -202,6 +217,8 @@ def main():
         "model": "YOLO11n-cls",
         "image_size": args.imgsz,
         "epochs_requested": args.epochs,
+        "max_train_per_class": args.max_train_per_class,
+        "max_eval_per_class": args.max_eval_per_class,
         "note": "Candidate only. Validate on unseen in-game hand crops before enabling live gestures.",
     }
     (output / "validation.json").write_text(
