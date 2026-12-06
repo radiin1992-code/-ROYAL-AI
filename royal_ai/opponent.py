@@ -104,6 +104,12 @@ UNIT_TO_CARD.update(UNIT_ALIASES)
 def canonical_card_for_unit(label):
     """Map a detector/template label to a catalogue card key, or None."""
     raw = str(label or "").strip().lower()
+    # Dataset labels include ally_/enemy_ prefixes; side is inferred from
+    # screen position at runtime, so both prefixes map to the same unit key.
+    for prefix in ("ally_", "enemy_"):
+        if raw.startswith(prefix):
+            raw = raw[len(prefix):]
+            break
     if not raw:
         return None
     candidates = (
