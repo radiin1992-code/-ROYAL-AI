@@ -26,7 +26,7 @@ class MainActivity : Activity() {
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         })
         root.addView(Button(this).apply {
-            text = "2. Start automation"
+            text = "2. Start"
             setOnClickListener {
                 RoyalAccessibilityService.setAutomationEnabled(true)
                 refresh()
@@ -40,7 +40,7 @@ class MainActivity : Activity() {
             }
         })
         root.addView(TextView(this).apply {
-            text = "The companion only sends gestures while Clash Royale is the active app.\n\nThe local ROYAL AI Python bridge must also be running at 127.0.0.1:8765. Add real card and troop image templates before arming. This app does not bypass game protections."
+            text = "The Python strategy engine is bundled inside this app. No separate Python bridge is required.\n\nLive decisions remain safely disabled until a validated on-device detection model is installed. Gestures are only considered while Clash Royale is the active app."
             textSize = 14f
             setPadding(0, 24, 0, 0)
         })
