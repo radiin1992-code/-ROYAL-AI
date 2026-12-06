@@ -11,7 +11,7 @@ on:
       epochs:
         description: Training epochs
         required: true
-        default: "12"
+        default: "4"
       image_size:
         description: Classifier image size
         required: true
@@ -57,7 +57,7 @@ jobs:
         run: |
           EPOCHS="${{ inputs.epochs }}"
           IMAGE_SIZE="${{ inputs.image_size }}"
-          EPOCHS="${EPOCHS:-12}"
+          EPOCHS="${EPOCHS:-4}"
           IMAGE_SIZE="${IMAGE_SIZE:-160}"
           python training/train_hand_classifier.py \
             --data datasets/hand_cards \
