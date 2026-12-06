@@ -163,7 +163,7 @@ class OnDeviceVision(private val context: Context) {
     private fun readHud(frame: Bitmap): Pair<Int, Int>? {
         val result = Tasks.await(textRecognizer.process(InputImage.fromBitmap(frame, 0)))
         var seconds: Int? = null
-        var elixir: Int? = null
+        val elixir = readElixirBar(frame)
         val timerPattern = Regex("\\b([0-2]?\\d):([0-5]\\d)\\b")
         for (block in result.textBlocks) {
             for (line in block.lines) {
@@ -177,15 +177,39 @@ class OnDeviceVision(private val context: Context) {
                     val secs = timer.groupValues[2].toIntOrNull()
                     if (mins != null && secs != null) seconds = mins * 60 + secs
                 }
-                if (box.centerY() > (frame.height * 0.82f).toInt() &&
-                    box.centerX() < (frame.width * 0.30f).toInt()) {
-                    val number = value.replace(Regex("[^0-9]"), "").toIntOrNull()
-                    if (number != null && number in 0..10) elixir = number
-                }
             }
         }
         if (seconds == null || elixir == null) return null
         return Pair(elixir, seconds)
+    }
+
+    /**
+     * Read the elixir meter by its pink filled segment. OCR is unreliable for
+     * this tiny HUD element; the bar is a direct visual measurement.
+     */
+    private fun readElixirBar(frame: Bitmap): Int? {
+        if (frame.width < 400 || frame.height < 700) return null
+        val y = (frame.height * 0.981f).toInt().coerceIn(2, frame.height - 3)
+        val x0 = (frame.width * 0.285f).toInt().coerceIn(0, frame.width - 1)
+        val x1 = (frame.width * 0.955f).toInt().coerceIn(x0 + 1, frame.width)
+        var valid = 0
+        var filled = 0
+        for (x in x0 until x1 step 2) {
+            for (dy in -2..2 step 2) {
+                val color = frame.getPixel(x, y + dy)
+                val r = Color.red(color)
+                val g = Color.green(color)
+                val b = Color.blue(color)
+                if (b > 65 && g < 150) {
+                    valid++
+                    if (r > 145 && b > 105 && r > g * 1.25f && b > g * 1.15f) filled++
+                }
+            }
+        }
+        if (valid < 80) return null
+        val ratio = filled.toFloat() / valid.toFloat()
+        if (!ratio.isFinite() || ratio !in 0f..1f) return null
+        return kotlin.math.round(ratio * 10f).toInt().coerceIn(0, 10)
     }
 
     private fun classifyHand(frame: Bitmap, model: Interpreter): List<String?> {
@@ -197,11 +221,14 @@ class OnDeviceVision(private val context: Context) {
         require(h > 0 && w > 0 && model.getOutputTensor(0).shape().last() == handNames.size)
         val output = Array(1) { FloatArray(handNames.size) }
         val slots = ArrayList<String?>()
+        // Calibrated to the four actual hand-card centers, not equal screen quarters.
+        // Reference geometry: x = 0.311, 0.498, 0.687, 0.875; y = 0.910.
+        val centers = floatArrayOf(0.311f, 0.498f, 0.687f, 0.875f)
         for (slot in 0..3) {
-            val left = (frame.width * slot / 4f).toInt().coerceIn(0, frame.width - 1)
-            val right = (frame.width * (slot + 1) / 4f).toInt().coerceIn(left + 1, frame.width)
-            val top = (frame.height * 0.775f).toInt().coerceIn(0, frame.height - 1)
-            val bottom = (frame.height * 0.945f).toInt().coerceIn(top + 1, frame.height)
+            val left = (frame.width * (centers[slot] - 0.080f)).toInt().coerceIn(0, frame.width - 1)
+            val right = (frame.width * (centers[slot] + 0.080f)).toInt().coerceIn(left + 1, frame.width)
+            val top = (frame.height * 0.865f).toInt().coerceIn(0, frame.height - 1)
+            val bottom = (frame.height * 0.955f).toInt().coerceIn(top + 1, frame.height)
             val crop = Bitmap.createBitmap(frame, left, top, right - left, bottom - top)
             try {
                 model.run(imageTensor(crop, w, h, channelsFirst), output)
