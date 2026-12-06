@@ -5,6 +5,7 @@ uses efficient counters, and avoids spending spells on low-value targets.
 """
 from .cards import CARDS
 from .models import Action
+from .knowledge import counter_value
 
 LANES = ("left", "right")
 
@@ -80,6 +81,9 @@ class StrategyAgent:
                         continue
                 elif lane == defend_lane and foes:
                     score += min(danger[lane], 100) * 0.48
+                    # Explicit matchup knowledge rewards a real counter for the
+                    # exact observed threat (e.g. Mini P.E.K.K.A vs Mega Knight).
+                    score += sum(counter_value(u.name, name) for u in foes)
                     if card.role == "tank_killer" and any(u.hp > 450 for u in foes):
                         score += 28
                     if card.role in ("splash", "air_splash") and len(foes) >= 2:
