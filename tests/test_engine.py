@@ -2,7 +2,7 @@ import unittest
 from royal_ai.cards import STARTER_DECK
 from royal_ai.engine import BattleEngine
 from royal_ai.models import Action,BattleState,PlayerState,Unit
-from royal_ai.match import simulate
+from royal_ai.match import simulate, run_policy_tournament, new_match, CycleOpponent
 from royal_ai.agent import StrategyAgent
 from royal_ai.opponent import OpponentCycle
 from royal_ai.planner import target_for_action
@@ -26,6 +26,45 @@ class Tests(unittest.TestCase):
  def test_defend_lane_under_pressure(self):
   s=BattleState(players={"blue":PlayerState(5,["mini_pekka"],[]),"red":PlayerState()});s.units.append(Unit("Giant","red","right",1500,1500,150,0.6,1,"win_condition",progress=.7));a=StrategyAgent().choose(s,"blue");self.assertEqual(a.lane,"right");self.assertEqual(a.placement,"defensive")
  def test_match(self):self.assertLessEqual(simulate(20).time_left,180)
+ def test_tournament_runs_all_archetypes_without_invalid_actions(self):
+  results=run_policy_tournament(rounds=1)
+  self.assertEqual({r["archetype"] for r in results},{"beatdown","cycle","air","bridge_spam","bait"})
+  self.assertEqual(len(results),5)
+  for result in results:
+   self.assertEqual(result["invalid_actions"],0)
+   self.assertGreater(result["seconds_played"],0)
+   self.assertIn(result["winner"],("blue","red","draw","time_limit"))
+ def test_match_accepts_different_valid_decks(self):
+  blue=["hog_rider","cannon","musketeer","fireball","skeletons","ice_spirit","the_log","ice_golem"]
+  red=["golem","baby_dragon","night_witch","tornado","lightning","barbarian_barrel","mega_minion","tombstone"]
+  state=simulate(15,blue,red,StrategyAgent(),CycleOpponent())
+  self.assertLessEqual(state.time_left,180)
+  self.assertFalse(any(line.startswith("INVALID_ACTION:") for line in state.log))
+ def test_elixir_regeneration_uses_normal_and_double_rates(self):
+  state=new_match()
+  engine=BattleEngine()
+  state.time_left=62
+  before=state.players["blue"].elixir
+  engine.tick(state,1)
+  normal=state.players["blue"].elixir-before
+  state.time_left=61
+  before=state.players["blue"].elixir
+  engine.tick(state,1)
+  double=state.players["blue"].elixir-before
+  self.assertAlmostEqual(normal,1/2.8,places=5)
+  self.assertAlmostEqual(double,1/1.4,places=5)
+ def test_agent_defends_balloon_with_air_targeting_counter(self):
+  state=BattleState(players={"blue":PlayerState(5,["musketeer","skeletons","zap","giant"],[]),"red":PlayerState()})
+  state.units.append(Unit("Balloon","red","right",1200,1200,180,.7,1,"win_condition",air=True,progress=.72))
+  action=StrategyAgent().choose(state,"blue")
+  self.assertEqual(action.card,"musketeer")
+  self.assertEqual(action.lane,"right")
+ def test_agent_uses_mini_pekka_against_mega_knight(self):
+  state=BattleState(players={"blue":PlayerState(5,["mini_pekka","skeletons","zap","giant"],[]),"red":PlayerState()})
+  state.units.append(Unit("mega_knight","red","left",2000,2000,220,.7,1,"win_condition",progress=.68))
+  action=StrategyAgent().choose(state,"blue")
+  self.assertEqual(action.card,"mini_pekka")
+  self.assertEqual(action.lane,"left")
  def test_opponent_cycle_is_history_not_fake_hand(self):
   tracker=OpponentCycle();tracker.record_play("Hog Rider");data=tracker.estimate();self.assertEqual(data["recently_played"],["hog rider"]);self.assertEqual(data["confidence"],"observed-history-only")
  def test_observer_returns_structured_portrait_observation(self):
