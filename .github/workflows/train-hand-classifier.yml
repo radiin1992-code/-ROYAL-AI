@@ -1,4 +1,5 @@
 name: Train hand-card classifier candidate
+# Keep model candidates tied to the same source revision for reproducible packaging.
 
 on:
   push:

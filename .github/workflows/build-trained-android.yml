@@ -38,10 +38,17 @@ jobs:
             echo "Both successful model runs are not available yet; the next successful training completion will retry packaging."
             exit 0
           fi
+          DETECTOR_SHA="$(gh run view "$DETECTOR_RUN" --json headSha --jq '.headSha')"
+          HAND_SHA="$(gh run view "$HAND_RUN" --json headSha --jq '.headSha')"
+          if [ "$DETECTOR_SHA" != "$HAND_SHA" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Model candidates come from different source revisions; refusing to mix them."
+            exit 0
+          fi
           echo "ready=true" >> "$GITHUB_OUTPUT"
           echo "DETECTOR_RUN=$DETECTOR_RUN" >> "$GITHUB_ENV"
           echo "HAND_RUN=$HAND_RUN" >> "$GITHUB_ENV"
-          echo "Using detector run $DETECTOR_RUN and hand classifier run $HAND_RUN"
+          echo "Using matching model runs from $DETECTOR_SHA"
       - name: Download trained model artifacts
         if: steps.locate.outputs.ready == 'true'
         env:

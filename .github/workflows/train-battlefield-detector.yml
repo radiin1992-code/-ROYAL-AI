@@ -1,4 +1,5 @@
 name: Train battlefield detector candidate
+# Keep model candidates tied to the same source revision for reproducible packaging.
 
 on:
   push:
