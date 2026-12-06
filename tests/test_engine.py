@@ -2,7 +2,7 @@ import unittest
 from royal_ai.cards import STARTER_DECK, CARDS
 from royal_ai.engine import BattleEngine
 from royal_ai.models import Action,BattleState,PlayerState,Unit
-from royal_ai.match import simulate, run_policy_tournament, new_match, CycleOpponent, PassiveOpponent
+from royal_ai.match import simulate, run_policy_tournament, new_match, CycleOpponent, PassiveOpponent, PassiveOpponent
 from royal_ai.agent import StrategyAgent
 from royal_ai.opponent import OpponentCycle
 from royal_ai.planner import target_for_action
@@ -45,6 +45,11 @@ class Tests(unittest.TestCase):
    self.assertEqual(result["invalid_actions"],0)
    self.assertGreater(result["seconds_played"],0)
    self.assertIn(result["winner"],("blue","red","draw","time_limit"))
+ def test_strategy_can_damage_an_undefended_tower(self):
+  state=simulate(180,blue_agent=StrategyAgent(),red_agent=PassiveOpponent())
+  red_tower_hp=sum(t.hp for (side,_),t in state.towers.items() if side=="red")
+  self.assertLess(red_tower_hp,3600)
+  self.assertFalse(any(line.startswith("INVALID_ACTION:") for line in state.log))
  def test_strategy_can_damage_an_undefended_tower(self):
   state=simulate(180,blue_agent=StrategyAgent(),red_agent=PassiveOpponent())
   red_tower_hp=sum(t.hp for (side,_),t in state.towers.items() if side=="red")
