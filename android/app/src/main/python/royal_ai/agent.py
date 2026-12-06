@@ -13,7 +13,7 @@ LANES = ("left", "right")
 AIR_UNITS = {
     "balloon", "lava_hound", "baby_dragon", "minions", "bats",
     "minion_horde", "mega_minion", "inferno_dragon", "electro_dragon",
-    "phoenix", "skeleton_dragons", "flying_machine",
+    "phoenix", "skeleton_dragons", "skeleton_barrel", "flying_machine",
 }
 
 
