@@ -90,7 +90,7 @@ class MainActivity : Activity() {
         details.text = when {
             !connected -> "Step 1: enable ROYAL AI under Android Accessibility settings."
             !visionReady -> "LIVE ADAPTIVE MODE requires both validated models: battlefield troop detector and four-slot card recognizer. Random card cycling has been removed so the app will not waste elixir or ignore enemy pushes. ARM unlocks automatically when the trained model package is installed."
-            else -> "LIVE AI: reads the battlefield and hand, tracks visible enemy deployments, estimates elixir/cycle, chooses a defensive or offensive response, and verifies the hand transition after a drag. Keep Clash Royale in portrait mode. Press STOP to halt."
+            else -> "LIVE AI: reads the battlefield and hand, tracks visible enemy deployments, estimates elixir/cycle, chooses a defensive or offensive response, and verifies the hand transition after tapping the card and then its placement point. Keep Clash Royale in portrait mode. Press STOP to halt."
         }
     }
 }
