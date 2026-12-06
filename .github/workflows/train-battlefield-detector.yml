@@ -12,11 +12,11 @@ on:
       epochs:
         description: Training epochs
         required: true
-        default: "5"
+        default: "30"
       image_size:
         description: Training image size
         required: true
-        default: "320"
+        default: "416"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

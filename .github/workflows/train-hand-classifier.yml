@@ -12,11 +12,11 @@ on:
       epochs:
         description: Training epochs
         required: true
-        default: "4"
+        default: "25"
       image_size:
         description: Classifier image size
         required: true
-        default: "160"
+        default: "192"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -63,7 +63,7 @@ jobs:
             --output models/hand_classifier_candidate \
             --epochs "$EPOCHS" \
             --imgsz "$IMAGE_SIZE" \
-            --batch 32 --device cpu \
+            --batch 16 --device cpu \
             --max-train-per-class 160 \
             --max-eval-per-class 40
       - name: Upload hand classifier candidate and metrics

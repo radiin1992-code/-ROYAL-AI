@@ -92,8 +92,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", required=True, help="Path to a YOLO data.yaml")
     parser.add_argument("--output", default="models/royal_ai_detector")
-    parser.add_argument("--epochs", type=int, default=40)
-    parser.add_argument("--imgsz", type=int, default=640)
+    parser.add_argument("--epochs", type=int, default=30)
+    parser.add_argument("--imgsz", type=int, default=416)
     parser.add_argument("--batch", type=int, default=16)
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--model", default="yolo11n.pt")
@@ -129,8 +129,8 @@ def main():
         device=args.device,
         project=str(output / "runs"),
         name="detector",
-        patience=15,
-        workers=4,
+        patience=10,
+        workers=2,
     )
     best = Path(result.save_dir) / "weights" / "best.pt"
     if not best.is_file():
