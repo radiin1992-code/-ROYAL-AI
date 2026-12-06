@@ -388,7 +388,8 @@ class OnDeviceVision(private val context: Context) {
     }
 
     private fun normalizeUnitName(raw: String): String {
-        val key = raw.removePrefix("ally_").removePrefix("enemy_")
+        var key = raw.removePrefix("ally_").removePrefix("enemy_")
+        key = key.removeSuffix("_evolution").removeSuffix("_hero")
         return when (key) {
             "hog" -> "hog_rider"
             "mini_pekka" -> "mini_pekka"
@@ -408,6 +409,10 @@ class OnDeviceVision(private val context: Context) {
             "wall_breaker" -> "wall_breakers"
             "rascal_boy", "rascal_girl" -> "rascals"
             "phoenix_big" -> "phoenix"
+            "elixir_golem_big", "elixir_golem_medium", "elixir_golem_blob" -> "elixir_golem"
+            "barbarian" -> "barbarians"
+            "mega_minion" -> "mega_minion"
+            "skeleton_dragon" -> "skeleton_dragons"
             "zappy" -> "zappies"
             else -> key
         }
