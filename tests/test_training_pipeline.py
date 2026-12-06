@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 from training.fetch_public_dataset import build_class_map, split_for
-from training.train_detector import canonical_classes
+from training.train_detector import canonical_classes, build_class_remap
 from tools.download_card_icons import canonical_key, plan, playable_keys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,6 +35,15 @@ class DetectorClassMappingTests(unittest.TestCase):
         _, _, collisions = canonical_classes(["hog", "hog-rider"])
         self.assertEqual(len(collisions), 1)
         self.assertEqual(collisions[0][3], "hog_rider")
+
+    def test_side_labels_merge_and_unknown_labels_are_dropped(self):
+        names, remap, unmapped, collisions = build_class_remap(
+            ["ally_knight", "enemy_knight", "not-a-card", "hog-rider", "enemy_hog"]
+        )
+        self.assertEqual(names, ["knight", "hog_rider"])
+        self.assertEqual(remap, {0: 0, 1: 0, 3: 1, 4: 1})
+        self.assertEqual(unmapped, [(2, "not-a-card")])
+        self.assertEqual(len(collisions), 2)
 
 
 class DatasetConverterTests(unittest.TestCase):

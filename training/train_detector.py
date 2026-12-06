@@ -47,6 +47,53 @@ def canonical_classes(names):
     return mapping, unmapped, collisions
 
 
+def build_class_remap(names):
+    """Merge ally/enemy labels into one card class and drop unsupported labels."""
+    mapping, unmapped, collisions = canonical_classes(names)
+    canonical_names = []
+    remap = {}
+    for old_index, key in enumerate(mapping):
+        if key is None:
+            continue
+        if key not in canonical_names:
+            canonical_names.append(key)
+        remap[old_index] = canonical_names.index(key)
+    return canonical_names, remap, unmapped, collisions
+
+
+def remap_yolo_labels(normalized_yaml, remap):
+    """Rewrite YOLO labels using canonical IDs; discard unknown detector classes."""
+    data = yaml.safe_load(Path(normalized_yaml).read_text(encoding="utf-8"))
+    total = 0
+    dropped = 0
+    for split in ("train", "val", "test"):
+        image_value = data.get(split)
+        if not image_value:
+            continue
+        image_dir = Path(str(image_value)).resolve()
+        label_dir = image_dir.parent / "labels" if image_dir.name == "images" else image_dir / "labels"
+        if not label_dir.is_dir():
+            raise SystemExit(f"Missing YOLO labels directory for {split}: {label_dir}")
+        for label_file in label_dir.rglob("*.txt"):
+            output = []
+            for line in label_file.read_text(encoding="utf-8").splitlines():
+                parts = line.split()
+                if len(parts) < 5:
+                    continue
+                try:
+                    old_index = int(parts[0])
+                except ValueError:
+                    continue
+                new_index = remap.get(old_index)
+                if new_index is None:
+                    dropped += 1
+                    continue
+                output.append(" ".join([str(new_index), *parts[1:]]))
+                total += 1
+            label_file.write_text("\n".join(output) + ("\n" if output else ""), encoding="utf-8")
+    print(f"Canonical YOLO labels: {total}; unsupported boxes dropped: {dropped}")
+
+
 def resolve_split(data_path, value, dataset_root):
     raw = Path(str(value))
     if raw.is_absolute():
@@ -77,8 +124,6 @@ def validate_dataset(path, classes=None):
     if not isinstance(names, list) or len(names) < 100:
         raise SystemExit("Expected a complete arena class list (at least 100 classes).")
     if classes is not None:
-        if len(classes) != len(names):
-            raise SystemExit("Mapped class list does not match the dataset class count.")
         names = list(classes)
     else:
         names = [str(name) for name in names]
@@ -128,18 +173,21 @@ def main():
     raw_names = yaml.safe_load(Path(args.data).read_text(encoding="utf-8")).get("names")
     if isinstance(raw_names, dict):
         raw_names = [raw_names[k] for k in sorted(raw_names, key=lambda x: int(x))]
-    mapping, unmapped, collisions = canonical_classes(list(raw_names or []))
-    if unmapped:
-        listing = ", ".join(f"{index}:{name}" for index, name in unmapped)
+    names, class_remap, unmapped, collisions = build_class_remap(list(raw_names or []))
+    if len(names) < 50:
         raise SystemExit(
-            "These dataset classes have no ROYAL AI card key: " + listing
-            + ". Add them to royal_ai/opponent.py before training."
+            f"Only {len(names)} supported battlefield classes remain after merging "
+            "ally/enemy labels; at least 50 are required."
         )
+    if unmapped:
+        print("Dropping unsupported detector labels:",
+              ", ".join(f"{index}:{name}" for index, name in unmapped))
     if collisions:
-        listing = ", ".join(f"{a} and {b} both map to {key}" for a, b, _, key in collisions)
-        raise SystemExit("Class name collisions after normalisation: " + listing)
+        print("Merging duplicate side-specific labels:",
+              ", ".join(f"{a}/{b}->{key}" for a, b, _, key in collisions))
 
-    names, normalized_data = validate_dataset(args.data, mapping)
+    names, normalized_data = validate_dataset(args.data, names)
+    remap_yolo_labels(normalized_data, class_remap)
     from ultralytics import YOLO
 
     model = YOLO(args.model)

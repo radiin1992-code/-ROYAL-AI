@@ -6,9 +6,9 @@ The ARM button is enabled only when all four assets exist in
 `app/src/main/assets/`:
 
 - `royal_ai_detector.tflite`
-- `royal_ai_detector_classes.json` (at least 100 classes)
+- `royal_ai_detector_classes.json` (at least 50 canonical battlefield classes)
 - `royal_ai_hand_classifier.tflite`
-- `royal_ai_hand_classes.json` (at least 100 classes)
+- `royal_ai_hand_classes.json` (at least 100 playable card classes)
 
 This presence check is not a model-quality check. A release candidate still
 requires:

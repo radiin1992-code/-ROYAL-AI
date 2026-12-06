@@ -47,7 +47,7 @@ class OnDeviceVision(private val context: Context) {
             val valid = try {
                 val detectorNames = JSONArray(context.assets.open(DETECTOR_CLASSES).bufferedReader().use { it.readText() })
                 val handNames = JSONArray(context.assets.open(HAND_CLASSES).bufferedReader().use { it.readText() })
-                require(detectorNames.length() >= 100 && handNames.length() >= 100)
+                require(detectorNames.length() >= 50 && handNames.length() >= 100)
                 val detector = Interpreter(mapAsset(context, DETECTOR), Interpreter.Options().setNumThreads(2))
                 val hand = Interpreter(mapAsset(context, HAND), Interpreter.Options().setNumThreads(2))
                 try {
@@ -160,7 +160,7 @@ class OnDeviceVision(private val context: Context) {
         close()
         detectorNames = readNames(DETECTOR_CLASSES)
         handNames = readNames(HAND_CLASSES)
-        require(detectorNames.size >= 100 && handNames.size >= 100)
+        require(detectorNames.size >= 50 && handNames.size >= 100)
         detector = Interpreter(loadAsset(DETECTOR), Interpreter.Options().setNumThreads(2))
         handClassifier = Interpreter(loadAsset(HAND), Interpreter.Options().setNumThreads(2))
         validateFloatModel(detector!!)
