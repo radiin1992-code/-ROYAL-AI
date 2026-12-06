@@ -100,11 +100,24 @@ The workflow is manual so it does not consume Actions minutes on every push.
 This produces a **candidate detector only**. It is not automatically copied
 into the Android app: dataset labels and runtime class mapping must first be
 checked against ROYAL AI's expected unit names, and the model must pass
-held-out match footage evaluation. It does not train the separate four-card
-hand classifier. The dataset publisher reports 145 classes and CC BY 4.0;
-its published model metrics are not a guarantee of accuracy on this app's
-screenshots. Attribution and license details are retained in the training
-workflow and source dataset page.
+held-out match footage evaluation. The dataset publisher reports 145 classes
+and CC BY 4.0; its published metrics are not a guarantee of accuracy on this
+app's screenshots. Attribution and license details are retained in the
+training workflow and source dataset page.
+
+## Four-card hand recognition training
+
+A second workflow, **Train hand-card classifier candidate**, uses the public
+EVGENY Roboflow classification dataset (8,720 images, 109 classes, CC BY 4.0).
+It normalizes folder labels to the app's canonical card keys, checks that train
+and validation classes match, trains YOLO11n-cls, exports float32 TFLite, and
+stores validation metrics and a class manifest as an artifact. The workflow
+starts when its training code changes or can be run manually from Actions.
+The dataset covers 109 classes, not all 123 playable catalog entries, so
+unrepresented cards remain unrecognized rather than guessed. Its source
+images are a useful training base but are not a substitute for held-out
+screenshots from the actual in-game hand on the target phone. The model stays
+an artifact candidate until that device validation is completed.
 
 ## Tests
 
