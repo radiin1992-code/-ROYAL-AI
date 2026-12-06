@@ -33,6 +33,7 @@ class RoyalAccessibilityService : AccessibilityService() {
     private val gestureBusy = AtomicBoolean(false)
     @Volatile private var lastPackage: String? = null
     @Volatile private var pythonReady = false
+    private val vision by lazy { OnDeviceVision(applicationContext) }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -64,6 +65,7 @@ class RoyalAccessibilityService : AccessibilityService() {
         running = false
         mainHandler.removeCallbacksAndMessages(null)
         worker.shutdownNow()
+        try { vision.close() } catch (_: Exception) { }
         super.onDestroy()
     }
 
@@ -121,7 +123,7 @@ class RoyalAccessibilityService : AccessibilityService() {
 
     private fun analyzeFrame(bitmap: Bitmap): JSONObject? {
         // No move is possible until both trained models and tensor decoders exist.
-        val state = OnDeviceVision(applicationContext).analyze(bitmap) ?: return null
+        val state = vision.analyze(bitmap) ?: return null
         return try {
             val result = Python.getInstance()
                 .getModule("royal_ai.android_runtime")
