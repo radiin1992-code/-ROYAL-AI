@@ -101,6 +101,34 @@ UNIT_ALIASES = {
 }
 UNIT_TO_CARD.update(UNIT_ALIASES)
 
+# Compact Roboflow labels used by the battlefield dataset.
+UNIT_TO_CARD.update({
+    "arrow": "arrows",
+    "battleram": "battle_ram",
+    "bombtower": "bomb_tower",
+    "elixirpump": "elixir_collector",
+    "goblindrill": "goblin_drill",
+    "golem_mini": "elixir_golem",
+    "infernodragon": "inferno_dragon",
+    "log": "the_log",
+    "mightyminer": "mighty_miner",
+    "motherwitch": "mother_witch",
+    "royale_giant": "royal_giant",
+    "royalghost": "royal_ghost",
+    "skeletonking": "skeleton_king",
+    "tesla_hidden": "tesla",
+    "wallbreaker": "wall_breakers",
+    "zappy": "zappies",
+    "goldenknight": "golden_knight",
+    "goblinbarrel": "goblin_barrel",
+    "elixirgolem": "elixir_golem",
+    "ramrider": "ram_rider",
+    "rascalboy": "rascals",
+    "rascalgirl": "rascals",
+})
+
+
+
 
 def canonical_card_for_unit(label):
     """Map a detector/template label to a catalogue card key, or None."""

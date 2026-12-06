@@ -1,4 +1,5 @@
 name: Build Android APK with trained models
+# Packages only matching detector and hand-classifier candidates that pass validation.
 # Shared revision trigger for both model candidate workflows.
 
 on:

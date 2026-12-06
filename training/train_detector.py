@@ -1,5 +1,7 @@
 """Train/export a small detector from a licensed YOLO-format dataset.
 
+Compact dataset labels are normalized and unsupported visual classes are filtered before training.
+
 Training is kept CPU-friendly for the phone-only development workflow.
 
 Class names are normalised with ``royal_ai.opponent.canonical_card_for_unit`` so

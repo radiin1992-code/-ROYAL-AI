@@ -15,6 +15,21 @@ class OpponentCycleTests(unittest.TestCase):
         self.assertEqual(canonical_card_for_unit("enemy_electrogiant"), "electro_giant")
         self.assertEqual(canonical_card_for_unit("ally_mini_pekka"), "mini_pekka")
 
+    def test_compact_dataset_labels_normalize_to_real_cards(self):
+        cases = {
+            "ally_arrow": "arrows",
+            "enemy_battleram": "battle_ram",
+            "ally_bombtower": "bomb_tower",
+            "enemy_infernodragon": "inferno_dragon",
+            "ally_royale_giant": "royal_giant",
+            "enemy_skeletonking": "skeleton_king",
+            "ally_tesla_hidden": "tesla",
+            "enemy_rascalboy": "rascals",
+        }
+        for label, expected in cases.items():
+            with self.subTest(label=label):
+                self.assertEqual(canonical_card_for_unit(label), expected)
+
     def test_only_opponent_deployments_enter_enemy_cycle(self):
         state = self.tracker.update_frame(
             [self.unit("hog_rider", side="blue")], 180
