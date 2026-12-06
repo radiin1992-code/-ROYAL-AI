@@ -1,0 +1,35 @@
+import tempfile
+import unittest
+from pathlib import Path
+from royal_ai.knowledge import CARD_CATALOG, counter_value, tactical_advice
+from royal_ai.opponent_memory import OpponentMemory
+
+class KnowledgeTests(unittest.TestCase):
+    def test_reference_catalog_contains_current_cards_and_tower_troops(self):
+        self.assertGreaterEqual(len(CARD_CATALOG), 120)
+        self.assertEqual(CARD_CATALOG["mega_knight"].elixir, 7)
+        self.assertEqual(CARD_CATALOG["tower_princess"].kind, "tower_troop")
+
+    def test_mega_knight_counter_preferences(self):
+        self.assertGreater(counter_value("mega_knight", "mini_pekka"), 0)
+        self.assertGreater(counter_value("mega_knight", "inferno_tower"), 0)
+        self.assertLess(counter_value("mega_knight", "skeleton_army"), 0)
+        self.assertIn("splash", tactical_advice("mega_knight"))
+
+    def test_opponent_memory_persists_plays_cycle_and_elixir(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "memory.json"
+            memory = OpponentMemory(path)
+            memory.start_match("test-match")
+            memory.update_clock(150)
+            memory.record_play("mega_knight", 150, cost=7)
+            self.assertIn("mega_knight", memory.unavailable_cards())
+            self.assertEqual(memory.estimate()["recently_played"], ["mega_knight"])
+            loaded = OpponentMemory(path)
+            self.assertEqual(loaded.estimate()["recently_played"], ["mega_knight"])
+            for card in ("zap", "hog_rider", "fireball", "knight"):
+                loaded.record_play(card, 149, cost=2)
+            self.assertNotIn("mega_knight", loaded.unavailable_cards())
+
+if __name__ == "__main__":
+    unittest.main()
