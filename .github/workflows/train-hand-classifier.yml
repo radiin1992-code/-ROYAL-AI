@@ -58,7 +58,7 @@ jobs:
         run: |
           EPOCHS="${{ inputs.epochs }}"
           IMAGE_SIZE="${{ inputs.image_size }}"
-          EPOCHS="${EPOCHS:-4}"
+          EPOCHS="${EPOCHS:-8}"
           IMAGE_SIZE="${IMAGE_SIZE:-160}"
           python training/train_hand_classifier.py \
             --data datasets/hand_cards \

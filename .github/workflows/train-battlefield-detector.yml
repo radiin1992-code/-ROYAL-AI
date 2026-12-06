@@ -57,7 +57,7 @@ jobs:
           TRAIN_EPOCHS: ${{ inputs.epochs }}
           TRAIN_IMAGE_SIZE: ${{ inputs.image_size }}
         run: |
-          EPOCHS="${TRAIN_EPOCHS:-5}"
+          EPOCHS="${TRAIN_EPOCHS:-20}"
           IMAGE_SIZE="${TRAIN_IMAGE_SIZE:-320}"
           python training/train_detector.py \
             --data datasets/battlefield/data.yaml \

@@ -148,6 +148,9 @@ def validate_dataset(path, classes=None):
         data["test"] = str(resolve_split(data_path, data["test"], dataset_root))
     data["path"] = str(dataset_root)
     data["names"] = names
+    # The Roboflow export's nc still counts side-specific labels. We merged
+    # ally/enemy classes above, so Ultralytics must receive the reduced count.
+    data["nc"] = len(names)
 
     normalized_yaml = data_path.parent / "royal_ai_normalized_data.yaml"
     normalized_yaml.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
