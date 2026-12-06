@@ -1,0 +1,139 @@
+"""Tactical policy for the local sandbox.
+
+The policy evaluates the complete visible board, protects endangered towers,
+uses efficient counters, and avoids spending spells on low-value targets.
+"""
+from .cards import CARDS
+from .models import Action
+from .knowledge import counter_value
+
+LANES = ("left", "right")
+
+
+class StrategyAgent:
+    def choose(self, state, side="blue", opponent_elixir=None, opponent_uncertainty=3.0,
+               opponent_unavailable_cards=()):
+        player = state.players[side]
+        enemies = [u for u in state.units if u.side != side]
+        allies = [u for u in state.units if u.side == side]
+        towers = {lane: state.towers[(side, lane)] for lane in LANES}
+
+        # Estimate incoming danger separately for each lane.
+        danger = {}
+        for lane in LANES:
+            incoming = [u for u in enemies if u.lane == lane]
+            tower = towers[lane]
+            danger[lane] = sum(
+                (u.damage * 2.4 + u.hp * 0.035) *
+                (1.0 + max(0.0, u.progress - 0.35))
+                for u in incoming
+            )
+            if tower.hp < 650:
+                danger[lane] *= 1.35
+        defend_lane = max(LANES, key=lambda lane: danger[lane])
+
+        # Prefer building a push behind surviving friendly troops.
+        lane_pressure = {
+            lane: sum(u.hp * 0.025 + u.damage * 1.3 for u in allies if u.lane == lane)
+            for lane in LANES
+        }
+        attack_lane = min(
+            LANES,
+            key=lambda lane: (
+                state.towers[("red" if side == "blue" else "blue", lane)].hp
+                - lane_pressure[lane] * 5
+            ),
+        )
+
+        affordable = [
+            (name, CARDS[name]) for name in player.hand
+            if name in CARDS and CARDS[name].cost <= player.elixir
+        ]
+        if not affordable:
+            return Action("wait")
+
+        # A spell is only worthwhile when it hits a meaningful cluster or
+        # prevents an imminent high-damage connection.
+        enemy_by_lane = {
+            lane: [u for u in enemies if u.lane == lane]
+            for lane in LANES
+        }
+        best = None
+        best_score = -1e9
+        opponent_low = (opponent_elixir is not None and
+                        opponent_elixir + max(0.0, opponent_uncertainty) <= 2.5)
+        opponent_cycle = {str(card).lower().replace(" ", "_") for card in opponent_unavailable_cards}
+        for name, card in affordable:
+            for lane in LANES:
+                foes = enemy_by_lane[lane]
+                urgent = danger[lane] > 0 and lane == defend_lane
+                support = [u for u in allies if u.lane == lane]
+                score = 0.0
+                placement = "middle"
+
+                if card.role == "spell":
+                    if len(foes) >= 2:
+                        score += sum(min(card.damage, u.hp) for u in foes) * 0.075
+                        score += 12 * (len(foes) - 1)
+                        placement = "spell_cluster"
+                    elif len(foes) == 1 and urgent:
+                        foe = foes[0]
+                        if foe.damage >= 100 or foe.progress >= 0.78:
+                            score += min(card.damage, foe.hp) * 0.065 + 15
+                            placement = "spell_cluster"
+                    else:
+                        continue
+                elif lane == defend_lane and foes:
+                    score += min(danger[lane], 100) * 0.48
+                    # Explicit matchup knowledge rewards a real counter for the
+                    # exact observed threat (e.g. Mini P.E.K.K.A vs Mega Knight).
+                    score += sum(counter_value(u.name, name) for u in foes)
+                    if card.role == "tank_killer" and any(u.hp > 450 for u in foes):
+                        score += 28
+                    if card.role in ("splash", "air_splash") and len(foes) >= 2:
+                        score += 24
+                    if card.role == "building":
+                        score += 18 if any(u.role == "win_condition" for u in foes) else 5
+                    placement = "defensive"
+                else:
+                    if lane != attack_lane:
+                        score -= 8
+                    score += 18 + min(lane_pressure[lane], 35) * 0.35
+                    if card.role == "win_condition":
+                        score += 28
+                        placement = "back"
+                    elif card.role in ("ranged", "splash", "air_splash"):
+                        score += 12 if support else 4
+                        placement = "back" if support else "middle"
+                    elif card.role == "tank_killer":
+                        score -= 4
+                        placement = "middle"
+                    else:
+                        placement = "bridge" if card.cost <= 2 else "middle"
+
+                # Exploit a confirmed low-elixir window only when our own tower
+                # is safe. Unknown opponent elixir is never treated as zero.
+                if opponent_low and not urgent and lane != defend_lane:
+                    score += 12 if card.role == "win_condition" else 6
+                # A card still outside the opponent cycle cannot be their
+                # immediate response; this is a small, uncertainty-aware bonus.
+                if opponent_low and name in opponent_cycle:
+                    score += 2
+
+                # Preserve enough elixir to answer an active dangerous push.
+                reserve = 2.0 if max(danger.values()) > 35 else 0.0
+                if card.cost > player.elixir - reserve and not (
+                    lane == defend_lane and urgent
+                ):
+                    score -= 22
+
+                # Avoid spending a costly card when a cheaper available
+                # counter has nearly the same tactical value.
+                score -= card.cost * 2.1
+                if card.cost <= 2:
+                    score += 2
+                if score > best_score:
+                    best_score = score
+                    best = Action("play", name, lane, placement)
+
+        return best if best is not None and best_score > 1 else Action("wait")
