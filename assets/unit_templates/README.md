@@ -1,10 +1,10 @@
-# Unit appearance templates
+# Unit template assets
 
-Place tightly cropped screenshots of troop appearances here, one image per card.
-Use canonical card keys as filenames, for example `hog_rider.png`,
-`mini_pekka.png`, and `baby_dragon.png`.
+Add clean crops of troop appearances from actual match screenshots. File names should match canonical card IDs, for example `mega_knight.png` or `hog_rider.png`.
 
-Templates should be cropped from the arena (not the hand), at a similar scale
-to the screenshots being analyzed. Template matching is sensitive to animation,
-effects, skins, resolution, and overlapping troops; validate detections before
-using recommendations.
+Use:
+```bash
+python tools/collect_template.py screenshot.png mega_knight --box x1,y1,x2,y2 --kind unit
+```
+
+Prefer multiple examples for different animations, facing directions, levels, and visual effects. Current matching is multi-scale OpenCV template matching; it is not a trained detector and may miss or confuse troops when they overlap or are covered by effects.
