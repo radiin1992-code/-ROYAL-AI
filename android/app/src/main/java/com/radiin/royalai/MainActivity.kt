@@ -11,39 +11,51 @@ import android.widget.TextView
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
+    private lateinit var details: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_HORIZONTAL
             setPadding(28, 36, 28, 36)
         }
-        status = TextView(this).apply { textSize = 16f }
+        val title = TextView(this).apply {
+            text = "ROYAL AI"
+            textSize = 28f
+            gravity = Gravity.CENTER
+        }
+        status = TextView(this).apply {
+            textSize = 16f
+            gravity = Gravity.CENTER
+            setPadding(0, 20, 0, 16)
+        }
+        root.addView(title)
         root.addView(status)
         root.addView(Button(this).apply {
-            text = "1. Enable Accessibility service"
+            text = "1. Enable Accessibility"
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         })
         root.addView(Button(this).apply {
-            text = "2. Start"
+            text = "2. ARM"
             setOnClickListener {
                 RoyalAccessibilityService.setAutomationEnabled(true)
                 refresh()
             }
         })
         root.addView(Button(this).apply {
-            text = "STOP immediately"
+            text = "STOP"
             setOnClickListener {
                 RoyalAccessibilityService.setAutomationEnabled(false)
                 refresh()
             }
         })
-        root.addView(TextView(this).apply {
-            text = "The Python strategy engine is bundled inside this app. No separate Python bridge is required.\n\nLive decisions remain safely disabled until a validated on-device detection model is installed. Gestures are only considered while Clash Royale is the active app."
+        details = TextView(this).apply {
             textSize = 14f
             setPadding(0, 24, 0, 0)
-        })
+            text = "Python strategy engine: embedded.\nTouch execution: guarded Android Accessibility gestures.\nVision models: not installed yet; automatic match play remains disabled until detection is trained and validated."
+        }
+        root.addView(details)
         setContentView(root)
         refresh()
     }
@@ -54,6 +66,7 @@ class MainActivity : Activity() {
     }
 
     private fun refresh() {
-        status.text = if (RoyalAccessibilityService.running) "Automation: ARMED" else "Automation: STOPPED"
+        val enabled = RoyalAccessibilityService.running
+        status.text = if (enabled) "Automation armed" else "Automation stopped"
     }
 }
