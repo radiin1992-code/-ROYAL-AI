@@ -85,10 +85,16 @@ class OnDeviceVision(private val context: Context) {
                 val y = d.cy
                 // Ignore detections outside the arena; side is estimated from half.
                 if (y < 0.08f || y > 0.82f) continue
-                val side = if (y > 0.48f) "blue" else "red"
+                val rawName = canonicalKey(d.name)
+                val side = when {
+                    rawName.startsWith("ally_") -> "blue"
+                    rawName.startsWith("enemy_") -> "red"
+                    else -> if (y > 0.48f) "blue" else "red"
+                }
                 val lane = if (d.cx < 0.5f) "left" else "right"
+                val normalizedName = normalizeUnitName(rawName)
                 units.put(JSONObject().apply {
-                    put("name", canonicalKey(d.name))
+                    put("name", normalizedName)
                     put("side", side)
                     put("lane", lane)
                     put("progress", if (side == "blue") 1f - y else y)
@@ -317,6 +323,20 @@ class OnDeviceVision(private val context: Context) {
         val rawTotal = values.sum()
         if (rawTotal in 0.90f..1.10f && values.all { it in 0f..1f }) return values[index]
         return (kotlin.math.exp((values[index] - maxValue).toDouble()) / total).toFloat()
+    }
+
+    private fun normalizeUnitName(raw: String): String {
+        val key = raw.removePrefix("ally_").removePrefix("enemy_")
+        return when (key) {
+            "hog" -> "hog_rider"
+            "mini_pekka" -> "mini_pekka"
+            "bombtower" -> "bomb_tower"
+            "infernotower" -> "inferno_tower"
+            "goblinbarrel" -> "goblin_barrel"
+            "royalghost" -> "royal_ghost"
+            "spear_goblin" -> "spear_goblins"
+            else -> key
+        }
     }
 
     private fun canonicalKey(raw: String): String =
