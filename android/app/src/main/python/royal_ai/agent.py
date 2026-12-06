@@ -9,6 +9,13 @@ from .knowledge import counter_value
 
 LANES = ("left", "right")
 
+# Flying troops must not be answered with ground-only units/buildings.
+AIR_UNITS = {
+    "balloon", "lava_hound", "baby_dragon", "minions", "bats",
+    "minion_horde", "mega_minion", "inferno_dragon", "electro_dragon",
+    "phoenix", "skeleton_dragons", "flying_machine",
+}
+
 
 class StrategyAgent:
     def choose(self, state, side="blue", opponent_elixir=None, opponent_uncertainty=3.0,
@@ -72,6 +79,10 @@ class StrategyAgent:
         for name, card in affordable:
             for lane in LANES:
                 foes = enemy_by_lane[lane]
+                # Never deploy a ground-only answer against an air-only push.
+                # Card.air describes whether the card can target flying troops.
+                if any(u.name in AIR_UNITS for u in foes) and not card.air:
+                    continue
                 urgent = danger[lane] > 0 and lane == defend_lane
                 support = [u for u in allies if u.lane == lane]
                 score = 0.0
