@@ -112,7 +112,7 @@ class OnDeviceVision(private val context: Context) {
             if (frame.width < 300 || frame.height < 500) return null
 
             val handSlots = classifyHand(frame, hand)
-            if (handSlots.size != 4 || handSlots.any { it == null }) return null
+            if (handSlots.size != 4 || handSlots.none { it != null }) return null
 
             val detections = detectArena(frame, det)
             val units = JSONArray()
