@@ -47,6 +47,7 @@ class OnDeviceVision(private val context: Context) {
     }
 
     private data class Letterbox(val bitmap: Bitmap, val scale: Float, val padX: Float, val padY: Float)
+    private data class Geometry(val scale: Float, val padX: Float, val padY: Float)
     private var detector: Interpreter? = null
     private var handClassifier: Interpreter? = null
     private var detectorNames: List<String> = emptyList()
@@ -89,8 +90,6 @@ class OnDeviceVision(private val context: Context) {
                     put("confidence", d.confidence.toDouble())
                 })
             }
-            if (units.length() == 0) return null
-
             JSONObject().apply {
                 put("hand_slots", JSONArray(handSlots))
                 put("units", units)
@@ -214,10 +213,9 @@ class OnDeviceVision(private val context: Context) {
         return nonMaximumSuppression(candidates).take(80)
     }
 
-    private fun letterboxGeometry(sw: Int, sh: Int, tw: Int, th: Int): Letterbox {
+    private fun letterboxGeometry(sw: Int, sh: Int, tw: Int, th: Int): Geometry {
         val scale = min(tw.toFloat() / sw, th.toFloat() / sh)
-        return Letterbox(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888), scale,
-            (tw - sw * scale) / 2f, (th - sh * scale) / 2f)
+        return Geometry(scale, (tw - sw * scale) / 2f, (th - sh * scale) / 2f)
     }
 
     private fun letterbox(source: Bitmap, tw: Int, th: Int): Letterbox {
@@ -236,8 +234,10 @@ class OnDeviceVision(private val context: Context) {
     }
 
     private fun imageTensor(bitmap: Bitmap, width: Int, height: Int, channelsFirst: Boolean): ByteBuffer {
+        val resized = if (bitmap.width == width && bitmap.height == height) bitmap else Bitmap.createScaledBitmap(bitmap, width, height, true)
         val pixels = IntArray(width * height)
-        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+        resized.getPixels(pixels, 0, width, 0, 0, width, height)
+        if (resized !== bitmap) resized.recycle()
         val buffer = ByteBuffer.allocateDirect(width * height * 3 * 4).order(ByteOrder.nativeOrder())
         if (channelsFirst) {
             for (c in 0..2) for (pixel in pixels) {
@@ -275,6 +275,8 @@ class OnDeviceVision(private val context: Context) {
         val maxValue = values.maxOrNull() ?: return 0f
         var total = 0.0
         for (value in values) total += kotlin.math.exp((value - maxValue).toDouble())
+        val rawTotal = values.sum()
+        if (rawTotal in 0.90f..1.10f && values.all { it in 0f..1f }) return values[index]
         return (kotlin.math.exp((values[index] - maxValue).toDouble()) / total).toFloat()
     }
 
