@@ -28,14 +28,14 @@ class MainActivity : Activity() {
         root.addView(Button(this).apply {
             text = "2. Start automation"
             setOnClickListener {
-                RoyalAccessibilityService.running = true
+                RoyalAccessibilityService.setAutomationEnabled(true)
                 refresh()
             }
         })
         root.addView(Button(this).apply {
             text = "STOP immediately"
             setOnClickListener {
-                RoyalAccessibilityService.running = false
+                RoyalAccessibilityService.setAutomationEnabled(false)
                 refresh()
             }
         })
