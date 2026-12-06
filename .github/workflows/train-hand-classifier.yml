@@ -1,0 +1,59 @@
+name: Train hand-card classifier candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      epochs:
+        description: Training epochs
+        required: true
+        default: "35"
+      image_size:
+        description: Classifier image size
+        required: true
+        default: "192"
+
+permissions:
+  contents: read
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+          cache-dependency-path: training/requirements.txt
+      - name: Install training dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r training/requirements.txt roboflow
+      - name: Download CC BY 4.0 Clash Royale card classification dataset
+        env:
+          ROBOFLOW_API_KEY: ${{ secrets.ROBOFLOW_API_KEY }}
+        run: |
+          test -n "$ROBOFLOW_API_KEY" || { echo "::error::Add ROBOFLOW_API_KEY in repository Actions secrets."; exit 1; }
+          python - <<'PY'
+          import os
+          from roboflow import Roboflow
+          rf = Roboflow(api_key=os.environ["ROBOFLOW_API_KEY"])
+          project = rf.workspace("evgeny-9crvq").project("cards-clash-royale")
+          dataset = project.version(2).download("folder", location="datasets/hand_cards")
+          print("Classification dataset downloaded:", dataset.location)
+          PY
+      - name: Train and export hand classifier candidate
+        run: |
+          python training/train_hand_classifier.py \
+            --data datasets/hand_cards \
+            --output models/hand_classifier_candidate \
+            --epochs "${{ inputs.epochs }}" \
+            --imgsz "${{ inputs.image_size }}" \
+            --batch 32 --device cpu
+      - name: Upload hand classifier candidate and metrics
+        uses: actions/upload-artifact@v4
+        with:
+          name: royal-ai-hand-classifier-candidate
+          path: models/hand_classifier_candidate/
+          if-no-files-found: error
