@@ -124,7 +124,7 @@ class OpponentCycle:
                 continue
             raw = str(unit.get("name", "")).lower()
             card = UNIT_TO_CARD.get(raw)
-            if not card or card not in CARDS:
+            if not card or (card not in CARDS and card not in CARD_CATALOG):
                 continue
             lane = str(unit.get("lane", "left"))
             progress = float(unit.get("progress", 0.5))
