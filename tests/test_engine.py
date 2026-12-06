@@ -2,7 +2,7 @@ import unittest
 from royal_ai.cards import STARTER_DECK, CARDS
 from royal_ai.engine import BattleEngine
 from royal_ai.models import Action,BattleState,PlayerState,Unit
-from royal_ai.match import simulate, run_policy_tournament, new_match, CycleOpponent, PassiveOpponent, PassiveOpponent
+from royal_ai.match import simulate, run_policy_tournament, new_match, CycleOpponent, PassiveOpponent
 from royal_ai.agent import StrategyAgent
 from royal_ai.opponent import OpponentCycle
 from royal_ai.planner import target_for_action
