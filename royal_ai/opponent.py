@@ -118,7 +118,9 @@ class OpponentCycle:
                     if delta > 4:
                         self.uncertainty = min(4.0, self.uncertainty + 0.12 * (delta - 4))
                     else:
-                        self.uncertainty = max(1.0, self.uncertainty - 0.03)
+                        # Time alone must not create false confidence: an
+                        # opponent card may have been missed between frames.
+                        self.uncertainty = min(4.0, self.uncertainty + 0.01 * delta)
             self.last_time_left = current
 
         now = float(180 - int(time_left)) if time_left is not None else 0.0
@@ -166,9 +168,10 @@ class OpponentCycle:
         return self.estimate()
 
     def estimate(self):
-        deck = list(dict.fromkeys(self.observed))
+        all_seen = list(dict.fromkeys(self.observed))
+        deck = all_seen[:self.deck_size]
         probable_hand = []
-        if len(deck) >= self.deck_size:
+        if len(all_seen) >= self.deck_size:
             recent = list(self.observed)[-4:]
             probable_hand = [c for c in deck if c not in recent]
         return {
