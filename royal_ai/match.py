@@ -55,11 +55,15 @@ class CycleOpponent:
         if max(threat.values()) > 0:
             placement = "defensive"
         else:
-            lane = min(
-                lanes,
-                key=lambda item: state.towers[("blue" if side == "red" else "red", item)].hp
-                - sum(u.hp for u in own_units if u.lane == item) * 0.1,
-            )
+            attack_scores = {
+                item: state.towers[("blue" if side == "red" else "red", item)].hp
+                - sum(u.hp for u in own_units if u.lane == item) * 0.1
+                for item in lanes
+            }
+            if abs(attack_scores["left"] - attack_scores["right"]) < 1e-6:
+                lane = lanes[player.played % 2]
+            else:
+                lane = min(lanes, key=lambda item: attack_scores[item])
             placement = "back"
         name, card = max(
             affordable,
