@@ -69,8 +69,8 @@ jobs:
               Path("/tmp/royal-ai-hand/validation.json").read_text(encoding="utf-8")
           )
           detector_map50 = detector_report.get("metrics/mAP50(B)")
-          hand_validation = hand_report.get("validation", {})
-          hand_top1 = hand_validation.get("metrics/accuracy_top1")
+          hand_test = hand_report.get("test") or hand_report.get("validation", {})
+          hand_top1 = hand_test.get("metrics/accuracy_top1")
           if detector_map50 is None or float(detector_map50) < 0.25:
               raise SystemExit(f"Detector validation mAP50 is missing or below 0.25: {detector_map50}")
           if hand_top1 is None or float(hand_top1) < 0.60:
