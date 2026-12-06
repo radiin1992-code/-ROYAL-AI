@@ -7,8 +7,6 @@ on:
     paths:
       - "training/train_detector.py"
       - "training/requirements.txt"
-      - ".github/workflows/build-trained-android.yml"
-      - ".github/workflows/train-battlefield-detector.yml"
   workflow_dispatch:
     inputs:
       epochs:
@@ -22,7 +20,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: read
