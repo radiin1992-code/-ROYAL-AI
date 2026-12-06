@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -19,7 +20,14 @@ class HandClassifierPreparationTests(unittest.TestCase):
             root = Path(temp)
             source = root / "source"
             destination = root / "normalized"
-            names = [f"card {i:03d}" for i in range(100)]
+            catalog = json.loads(
+                (Path(__file__).resolve().parents[1] / "assets/card_catalog.json")
+                .read_text(encoding="utf-8")
+            )
+            names = sorted(
+                card["key"] for card in catalog["cards"]
+                if card.get("playable_from_hand")
+            )[:100]
             for split in ("train", "valid", "test"):
                 for name in names:
                     folder = source / split / name
@@ -27,7 +35,7 @@ class HandClassifierPreparationTests(unittest.TestCase):
                     (folder / "sample.jpg").write_bytes(b"test")
             classes, report = normalize_dataset(source, destination)
             self.assertEqual(len(classes), 100)
-            self.assertEqual(classes[0], "card_000")
+            self.assertEqual(classes[0], names[0])
             self.assertEqual(report["train_images"], 100)
             self.assertEqual(report["val_images"], 100)
             self.assertTrue((destination / "train/card_000/sample.jpg").is_file())
