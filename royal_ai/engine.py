@@ -97,8 +97,16 @@ class BattleEngine:
                                 damage *= min(3, len(targets))
                             target.hp -= damage
                             unit.cooldown = 1
-                        elif not targets and unit.speed > 0 and unit.progress < 1:
-                            unit.progress = min(1.0, unit.progress + unit.speed * UNIT_SPEED_SCALE)
+                        elif not targets:
+                            enemy_tower_world = 1.0 if side == "blue" else 0.0
+                            tower = state.towers[(enemy, lane)]
+                            tower_reach = max(0.035, unit.attack_range / ARENA_LENGTH_TILES)
+                            if (abs(enemy_tower_world - world) <= tower_reach
+                                    and unit.cooldown <= 0):
+                                tower.hp = max(0.0, tower.hp - unit.damage)
+                                unit.cooldown = 1
+                            elif unit.speed > 0 and unit.progress < 1:
+                                unit.progress = min(1.0, unit.progress + unit.speed * UNIT_SPEED_SCALE)
 
             # Princess towers defend their own side and can hit either air or
             # ground in this abstract engine.
