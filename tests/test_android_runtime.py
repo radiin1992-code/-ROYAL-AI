@@ -54,7 +54,7 @@ class AndroidRuntimeTests(unittest.TestCase):
             "elixir": 5, "timer_seconds": 180, "units": [],
         })
         self.assertEqual(runtime._PLAYER_PLAYS, 0)
-        self.assertEqual(runtime._OPPONENT.observed, [])
+        self.assertEqual(len(runtime._OPPONENT.observed), 0)
 
     def test_defense_target_tracks_advanced_enemy_position(self):
         from royal_ai.android_runtime import _placement_coordinates
