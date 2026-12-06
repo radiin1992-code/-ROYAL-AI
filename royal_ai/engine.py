@@ -38,8 +38,13 @@ class BattleEngine:
             return False
         player.elixir -= card.cost
         player.hand.remove(action.card)
-        if player.draw_pile:
+        # Clash Royale keeps a four-card hand: draw the next card, then put
+        # the played card at the back of the cycle.
+        if not player.draw_pile:
+            player.draw_pile.append(action.card)
+        else:
             player.hand.append(player.draw_pile.pop(0))
+            player.draw_pile.append(action.card)
         player.played += 1
 
         if card.role == "spell":
