@@ -40,16 +40,42 @@ class OnDeviceVision(private val context: Context) {
         private const val DETECTOR_CONFIDENCE = 0.38f
         private const val HAND_CONFIDENCE = 0.58f
         private const val NMS_IOU = 0.48f
+        @Volatile private var assetCheckCache: Boolean? = null
 
-        fun hasRequiredAssets(context: Context): Boolean = try {
-            val detectorNames = JSONArray(context.assets.open(DETECTOR_CLASSES).bufferedReader().use { it.readText() })
-            val handNames = JSONArray(context.assets.open(HAND_CLASSES).bufferedReader().use { it.readText() })
-            require(detectorNames.length() >= 100 && handNames.length() >= 100)
-            context.assets.open(DETECTOR).use { require(it.read() >= 0) }
-            context.assets.open(HAND).use { require(it.read() >= 0) }
-            true
-        } catch (_: Exception) {
-            false
+        fun hasRequiredAssets(context: Context): Boolean {
+            assetCheckCache?.let { return it }
+            val valid = try {
+                val detectorNames = JSONArray(context.assets.open(DETECTOR_CLASSES).bufferedReader().use { it.readText() })
+                val handNames = JSONArray(context.assets.open(HAND_CLASSES).bufferedReader().use { it.readText() })
+                require(detectorNames.length() >= 100 && handNames.length() >= 100)
+                val detector = Interpreter(mapAsset(context, DETECTOR), Interpreter.Options().setNumThreads(2))
+                val hand = Interpreter(mapAsset(context, HAND), Interpreter.Options().setNumThreads(2))
+                try {
+                    require(detector.getInputTensor(0).dataType() == DataType.FLOAT32)
+                    require(detector.getOutputTensor(0).dataType() == DataType.FLOAT32)
+                    require(detector.getInputTensor(0).shape().size == 4)
+                    require(detector.getOutputTensor(0).shape().size == 3)
+                    require(hand.getInputTensor(0).dataType() == DataType.FLOAT32)
+                    require(hand.getOutputTensor(0).dataType() == DataType.FLOAT32)
+                    require(hand.getInputTensor(0).shape().size == 4)
+                    require(hand.getOutputTensor(0).shape().last() == handNames.length())
+                } finally {
+                    detector.close()
+                    hand.close()
+                }
+                true
+            } catch (_: Exception) {
+                false
+            }
+            assetCheckCache = valid
+            return valid
+        }
+
+        private fun mapAsset(context: Context, name: String): MappedByteBuffer {
+            val afd = context.assets.openFd(name)
+            FileInputStream(afd.fileDescriptor).use { stream ->
+                return stream.channel.map(FileChannel.MapMode.READ_ONLY, afd.startOffset, afd.declaredLength)
+            }
         }
     }
 
@@ -89,8 +115,6 @@ class OnDeviceVision(private val context: Context) {
             if (handSlots.size != 4 || handSlots.any { it == null }) return null
 
             val detections = detectArena(frame, det)
-            if (detections.isEmpty()) return null
-
             val units = JSONArray()
             for (d in detections) {
                 val y = d.cy
@@ -372,7 +396,19 @@ class OnDeviceVision(private val context: Context) {
             "infernotower" -> "inferno_tower"
             "goblinbarrel" -> "goblin_barrel"
             "royalghost" -> "royal_ghost"
+            "archer" -> "archers"
+            "goblin" -> "goblins"
             "spear_goblin" -> "spear_goblins"
+            "minion" -> "minions"
+            "bat" -> "bats"
+            "skeleton" -> "skeletons"
+            "royal_hog" -> "royal_hogs"
+            "guard" -> "guards"
+            "elite_barbarian" -> "elite_barbarians"
+            "wall_breaker" -> "wall_breakers"
+            "rascal_boy", "rascal_girl" -> "rascals"
+            "phoenix_big" -> "phoenix"
+            "zappy" -> "zappies"
             else -> key
         }
     }
