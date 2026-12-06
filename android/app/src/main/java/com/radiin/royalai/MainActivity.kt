@@ -38,15 +38,18 @@ class MainActivity : Activity() {
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         })
         armButton = Button(this).apply {
-            text = "2. ARM BASIC AUTO-PLAY"
+            text = "2. ARM LIVE AI"
             setOnClickListener {
                 if (!RoyalAccessibilityService.serviceConnected) {
                     Toast.makeText(this@MainActivity, "اول Accessibility را برای ROYAL AI فعال کن", Toast.LENGTH_LONG).show()
                     startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                } else if (!OnDeviceVision.hasRequiredAssets(this@MainActivity)) {
+                    Toast.makeText(this@MainActivity, "مدل تشخیص کارت و نیرو هنوز آماده نیست؛ اجرای تصادفی غیرفعال است", Toast.LENGTH_LONG).show()
+                    refresh()
                 } else {
                     RoyalAccessibilityService.setAutomationEnabled(true)
                     refresh()
-                    Toast.makeText(this@MainActivity, "ARM فعال شد؛ وارد نبرد Clash Royale شو", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, "LIVE AI فعال شد؛ وارد نبرد Clash Royale شو", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -76,16 +79,18 @@ class MainActivity : Activity() {
     private fun refresh() {
         val enabled = RoyalAccessibilityService.running
         val connected = RoyalAccessibilityService.serviceConnected
-        armButton.isEnabled = connected
+        val visionReady = OnDeviceVision.hasRequiredAssets(this)
+        armButton.isEnabled = connected && visionReady
         status.text = when {
-            enabled -> "ARM ACTIVE"
-            connected -> "Accessibility ready — press ARM"
-            else -> "Accessibility service is OFF"
+            enabled -> "LIVE AI ACTIVE"
+            !connected -> "Accessibility service is OFF"
+            !visionReady -> "AI models are not installed yet"
+            else -> "Live vision ready — press ARM"
         }
-        details.text = if (connected) {
-            "VERSION 1 BASIC MODE: after ARM is active and Clash Royale is open, it tries to drag one of the four hand slots onto the center of your side every 5.2 seconds. It does not read elixir or identify cards. Keep the game in portrait mode. Press STOP to halt."
-        } else {
-            "Step 1: tap Enable Accessibility and switch ROYAL AI on. Return here; ARM will become available. Then open Clash Royale, enter a battle, and press ARM."
+        details.text = when {
+            !connected -> "Step 1: enable ROYAL AI under Android Accessibility settings."
+            !visionReady -> "LIVE ADAPTIVE MODE requires both validated models: battlefield troop detector and four-slot card recognizer. Random card cycling has been removed so the app will not waste elixir or ignore enemy pushes. ARM unlocks automatically when the trained model package is installed."
+            else -> "LIVE AI: reads the battlefield and hand, tracks visible enemy deployments, estimates elixir/cycle, chooses a defensive or offensive response, and verifies the hand transition after a drag. Keep Clash Royale in portrait mode. Press STOP to halt."
         }
     }
 }
