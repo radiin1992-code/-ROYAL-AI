@@ -28,9 +28,11 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
-    dependencies {
-        implementation("org.tensorflow:tensorflow-lite:2.17.0")
-    }
+}
+
+dependencies {
+    implementation("org.tensorflow:tensorflow-lite:2.17.0")
+    implementation("com.google.mlkit:text-recognition:16.0.1")
 }
 
 chaquopy {
