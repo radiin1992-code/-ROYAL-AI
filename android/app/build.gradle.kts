@@ -35,3 +35,18 @@ chaquopy {
         version = "3.10"
     }
 }
+
+val generateLauncherIcon by tasks.registering {
+    val encodedIcon = layout.projectDirectory.file("src/main/launcher/royal_ai_icon.webp.base64")
+    val generatedRes = layout.buildDirectory.dir("generated/res/launcherIcon")
+    inputs.file(encodedIcon)
+    outputs.dir(generatedRes)
+    doLast {
+        val iconFile = generatedRes.get().file("drawable-nodpi/royal_ai_icon.webp").asFile
+        iconFile.parentFile.mkdirs()
+        iconFile.writeBytes(java.util.Base64.getDecoder().decode(encodedIcon.asFile.readText().trim()))
+    }
+}
+
+android.sourceSets.getByName("main").res.srcDir(layout.buildDirectory.dir("generated/res/launcherIcon"))
+tasks.named("preBuild").configure { dependsOn(generateLauncherIcon) }
