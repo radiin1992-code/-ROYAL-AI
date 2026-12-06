@@ -106,7 +106,7 @@ class ScreenshotObserver:
         for index in range(slots):
             slot = cv2.cvtColor(crop[:, int(index*w/slots):int((index+1)*w/slots)],
                                 cv2.COLOR_BGR2GRAY)
-            best_name, best_score = None, -1.0
+            best_name, best_score, second_score = None, -1.0, -1.0
             # Search a small scale range to tolerate device density and crop
             # differences. Templates should still come from the same game UI.
             for name, template in templates.items():
@@ -119,8 +119,13 @@ class ScreenshotObserver:
                     score_map = cv2.matchTemplate(slot, candidate, cv2.TM_CCOEFF_NORMED)
                     score = float(cv2.minMaxLoc(score_map)[1])
                     if score > best_score:
+                        second_score = best_score
                         best_name, best_score = name, score
-            if best_name is not None and best_score >= self.confidence_threshold:
+                    elif score > second_score:
+                        second_score = score
+            # Reject close matches rather than guessing between similar card art.
+            if (best_name is not None and best_score >= self.confidence_threshold
+                    and best_score - second_score >= 0.035):
                 found.append(best_name)
             else:
                 found.append(None)
