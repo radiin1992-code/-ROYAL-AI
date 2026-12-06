@@ -12,6 +12,7 @@ import android.widget.TextView
 class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var details: TextView
+    private lateinit var armButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,13 +37,18 @@ class MainActivity : Activity() {
             text = "1. Enable Accessibility"
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         })
-        root.addView(Button(this).apply {
+        armButton = Button(this).apply {
             text = "2. ARM"
             setOnClickListener {
-                RoyalAccessibilityService.setAutomationEnabled(true)
+                if (OnDeviceVision.hasRequiredAssets(this@MainActivity)) {
+                    RoyalAccessibilityService.setAutomationEnabled(true)
+                } else {
+                    RoyalAccessibilityService.setAutomationEnabled(false)
+                }
                 refresh()
             }
-        })
+        }
+        root.addView(armButton)
         root.addView(Button(this).apply {
             text = "STOP"
             setOnClickListener {
@@ -66,7 +72,22 @@ class MainActivity : Activity() {
     }
 
     private fun refresh() {
-        val enabled = RoyalAccessibilityService.running
-        status.text = if (enabled) "Automation armed" else "Automation stopped"
+        val modelsReady = OnDeviceVision.hasRequiredAssets(this)
+        if (!modelsReady && RoyalAccessibilityService.running) {
+            RoyalAccessibilityService.setAutomationEnabled(false)
+        }
+        armButton.isEnabled = modelsReady
+        armButton.text = if (modelsReady) "2. ARM" else "2. ARM (models missing)"
+        val enabled = RoyalAccessibilityService.running && modelsReady
+        status.text = when {
+            enabled -> "Automation armed"
+            !modelsReady -> "SAFE MODE — trained vision models missing"
+            else -> "Automation stopped"
+        }
+        details.text = if (modelsReady) {
+            "Python strategy engine: embedded.\\nTouch execution: guarded Android Accessibility gestures.\\nVision assets: found. Model validation on real match footage is still required before live play."
+        } else {
+            "Python strategy engine: embedded.\\nTouch execution: locked.\\nVision models: NOT INSTALLED.\\nARM is disabled so the app cannot send accidental touches. A valid detector, hand-card model, and matching class manifests are required."
+        }
     }
 }
