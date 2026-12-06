@@ -9,13 +9,61 @@ from .opponent import OpponentCycle
 _AGENT = StrategyAgent()
 _OPPONENT = OpponentCycle()
 
+# Track confirmed one-slot hand transitions so the policy can alternate
+# equal-value lanes. A card is counted only after the new hand is stable across
+# two screenshots; incomplete/noisy recognition never advances the counter.
+_PLAYER_PLAYS = 0
+_LAST_HAND_SLOTS = None
+_PENDING_HAND_SLOTS = None
+_PENDING_HAND_STREAK = 0
+
+
+def _observe_hand_transition(slots):
+    global _PLAYER_PLAYS, _LAST_HAND_SLOTS
+    global _PENDING_HAND_SLOTS, _PENDING_HAND_STREAK
+    current = tuple(str(card) if card else None for card in slots[:4])
+    if len(current) != 4 or any(card is None for card in current):
+        _PENDING_HAND_SLOTS = None
+        _PENDING_HAND_STREAK = 0
+        return _PLAYER_PLAYS
+    if _LAST_HAND_SLOTS is None:
+        _LAST_HAND_SLOTS = current
+        return _PLAYER_PLAYS
+    if current == _LAST_HAND_SLOTS:
+        _PENDING_HAND_SLOTS = None
+        _PENDING_HAND_STREAK = 0
+        return _PLAYER_PLAYS
+    changed = sum(a != b for a, b in zip(_LAST_HAND_SLOTS, current))
+    if changed != 1:
+        # Do not infer a play from a broad classifier mismatch or animation.
+        _PENDING_HAND_SLOTS = None
+        _PENDING_HAND_STREAK = 0
+        return _PLAYER_PLAYS
+    if current == _PENDING_HAND_SLOTS:
+        _PENDING_HAND_STREAK += 1
+    else:
+        _PENDING_HAND_SLOTS = current
+        _PENDING_HAND_STREAK = 1
+    if _PENDING_HAND_STREAK >= 2:
+        _PLAYER_PLAYS += 1
+        _LAST_HAND_SLOTS = current
+        _PENDING_HAND_SLOTS = None
+        _PENDING_HAND_STREAK = 0
+    return _PLAYER_PLAYS
+
 
 def health_check():
     return {"ok": True, "engine": "royal-ai-python", "cards": len(CARDS)}
 
 
 def reset_match():
+    global _PLAYER_PLAYS, _LAST_HAND_SLOTS
+    global _PENDING_HAND_SLOTS, _PENDING_HAND_STREAK
     _OPPONENT.reset()
+    _PLAYER_PLAYS = 0
+    _LAST_HAND_SLOTS = None
+    _PENDING_HAND_SLOTS = None
+    _PENDING_HAND_STREAK = 0
     return {"ok": True}
 
 
@@ -72,6 +120,7 @@ def analyze_state(payload):
     data = json.loads(payload) if isinstance(payload, str) else dict(payload or {})
     slots = list(data.get("hand_slots") or [None, None, None, None])[:4]
     slots += [None] * (4 - len(slots))
+    played_count = _observe_hand_transition(slots)
     hand = [str(name) for name in slots if name and str(name) in CARDS]
     if data.get("elixir") is None or data.get("timer_seconds") is None or not hand:
         return json.dumps({"ready": False, "reason": "vision_not_confident", "command": None})
@@ -80,7 +129,7 @@ def analyze_state(payload):
     opponent = "red" if side == "blue" else "blue"
     visible_units = data.get("units") or []
     opponent_state = _OPPONENT.update_frame(visible_units, int(data["timer_seconds"]))
-    player = PlayerState(elixir=float(data["elixir"]), hand=hand, draw_pile=[])
+    player = PlayerState(elixir=float(data["elixir"]), hand=hand, draw_pile=[], played=played_count)
     enemy = PlayerState(elixir=opponent_state["elixir"], hand=opponent_state["probable_hand"], draw_pile=[])
     state = BattleState(time_left=int(data["timer_seconds"]),
                         players={side: player, opponent: enemy})
