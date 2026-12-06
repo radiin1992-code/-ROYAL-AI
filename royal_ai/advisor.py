@@ -92,7 +92,13 @@ class ScreenshotAdvisor:
                 splash=card.splash, air=card.air, progress=progress
             ))
 
-        action = self.agent.choose(state, self.player_side)
+        memory = self.opponent_memory.estimate()
+        action = self.agent.choose(
+            state, self.player_side,
+            opponent_elixir=memory["opponent_elixir_estimate"],
+            opponent_uncertainty=memory["elixir_uncertainty"],
+            opponent_unavailable_cards=memory["cards_not_yet_cycled_back"],
+        )
         target = target_for_action(action)
         if not player.hand:
             explanation = "No hand cards were confidently recognized; no card recommendation was made."
