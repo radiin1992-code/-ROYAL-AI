@@ -155,6 +155,8 @@ def main():
         workers=2,
         cache=False,
         fraction=args.fraction,
+        seed=42,
+        deterministic=True,
     )
     best = Path(result.save_dir) / "weights" / "best.pt"
     if not best.is_file():
