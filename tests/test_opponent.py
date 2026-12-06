@@ -1,0 +1,64 @@
+import unittest
+
+from royal_ai.opponent import OpponentCycle, canonical_card_for_unit
+
+
+class OpponentCycleTests(unittest.TestCase):
+    def setUp(self):
+        self.tracker = OpponentCycle()
+
+    def unit(self, name, side="red", lane="left", progress=0.45):
+        return {"name": name, "side": side, "lane": lane, "progress": progress}
+
+    def test_detector_labels_map_to_opponent_card_names(self):
+        self.assertEqual(canonical_card_for_unit("enemy_hog_rider"), "hog_rider")
+        self.assertEqual(canonical_card_for_unit("enemy_electrogiant"), "electro_giant")
+        self.assertEqual(canonical_card_for_unit("ally_mini_pekka"), "mini_pekka")
+
+    def test_only_opponent_deployments_enter_enemy_cycle(self):
+        state = self.tracker.update_frame(
+            [self.unit("hog_rider", side="blue")], 180
+        )
+        self.assertEqual(state["recently_played"], [])
+        self.assertEqual(state["known_deck"], [])
+
+        state = self.tracker.update_frame([self.unit("hog_rider")], 179)
+        self.assertEqual(state["recently_played"], ["hog rider"])
+        self.assertEqual(state["known_deck"], ["hog_rider"])
+
+    def test_same_visible_troop_is_not_counted_each_frame(self):
+        self.tracker.update_frame([self.unit("hog_rider", progress=0.40)], 180)
+        state = self.tracker.update_frame(
+            [self.unit("hog_rider", progress=0.46)], 179
+        )
+        self.assertEqual(state["play_counts"], {"hog_rider": 1})
+        self.assertEqual(len(self.tracker.observed), 1)
+
+    def test_eight_distinct_reveals_produce_cycle_estimate_not_guesswork(self):
+        cards = [
+            "hog_rider", "musketeer", "valkyrie", "giant",
+            "wizard", "balloon", "miner", "fireball",
+        ]
+        for index, card in enumerate(cards):
+            self.tracker.update_frame(
+                [self.unit(card, lane="left" if index % 2 == 0 else "right",
+                           progress=0.25 + index * 0.06)],
+                180 - index,
+            )
+
+        state = self.tracker.estimate()
+        self.assertEqual(state["known_deck"], cards)
+        self.assertEqual(set(state["probable_hand"]), set(cards[:4]))
+        self.assertEqual(state["confidence"], "observed-history-only")
+        self.assertEqual(state["next_cycle_card"], cards[4])
+
+    def test_unmapped_or_unlocated_detections_are_not_invented_as_cards(self):
+        state = self.tracker.update_frame(
+            [self.unit("unknown_unit"), self.unit("hog_rider", lane="center")],
+            180,
+        )
+        self.assertEqual(state["recently_played"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()
