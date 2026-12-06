@@ -142,9 +142,20 @@ python -m royal_ai
 
 ## Current verification
 
-- Python regression tests run in GitHub Actions.
+- Python regression tests run in GitHub Actions (55 tests, including the
+  perception tests below).
 - Android APK compilation runs in GitHub Actions.
 - The APK has not yet been installed or tested on a physical Redmi Note 11.
+- Screenshot geometry is now shared between the Python observer and the Kotlin
+  classifier: hand slots are cropped at the calibrated card centers
+  (0.311 / 0.498 / 0.687 / 0.875) instead of equal quarters of the hand bar,
+  and the elixir crop covers the whole meter (0.285–0.955 screen width).
+- Every troop and building in the card catalogue now maps to a canonical arena
+  unit key, so detected `hog` / `mortar` / `skeleton_dragons` etc. reach the
+  strategy and the opponent cycle instead of being silently dropped.
+- `tests/test_vision_pipeline.py` checks the hand-slot crops, the elixir meter
+  measurement and the unit-label mapping on generated frames. These are
+  geometry and plumbing checks, not accuracy measurements on real gameplay.
 - No trained all-card model is packaged, so the app is not yet a working
   autonomous live-match player. The classifier and detector must still be
   trained on the matching datasets, copied into Android assets, and evaluated
