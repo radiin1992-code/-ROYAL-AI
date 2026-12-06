@@ -1,7 +1,9 @@
-"""Optional screenshot observer for portrait Clash Royale captures.
+"""Configurable screenshot perception for portrait Clash Royale captures.
 
-Requires OpenCV (cv2). OCR is optional and used only when Tesseract is installed.
-All coordinates are normalized so the parser works across screen resolutions.
+Card-face templates recognize the player's four visible hand slots.
+Unit templates recognize troop appearances in the arena; filenames should map
+to canonical card keys (for example assets/unit_templates/hog_rider.png).
+OCR is optional and requires a separately installed Tesseract executable.
 """
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -31,7 +33,6 @@ class Observation:
 
 @dataclass
 class Layout:
-    # Normalized regions for a portrait 9:16 match screenshot.
     hand: Tuple[float, float, float, float] = (0.06, 0.83, 0.94, 0.98)
     elixir: Tuple[float, float, float, float] = (0.28, 0.965, 0.72, 0.995)
     arena: Tuple[float, float, float, float] = (0.04, 0.12, 0.96, 0.82)
@@ -39,29 +40,36 @@ class Layout:
 
 
 class ScreenshotObserver:
-    def __init__(self, template_dir="assets/card_templates", layout=None):
+    def __init__(self, template_dir="assets/card_templates",
+                 unit_template_dir="assets/unit_templates", layout=None,
+                 confidence_threshold=0.72):
         self.template_dir = Path(template_dir)
+        self.unit_template_dir = Path(unit_template_dir)
         self.layout = layout or Layout()
-        self.templates = {}
-        self._load_templates()
+        self.confidence_threshold = confidence_threshold
+        self.templates = self._load_templates(self.template_dir)
+        self.unit_templates = self._load_templates(self.unit_template_dir)
 
-    def _load_templates(self):
+    @staticmethod
+    def _load_templates(folder):
         try:
             import cv2
         except ImportError:
-            return
-        if not self.template_dir.exists():
-            return
-        for path in self.template_dir.glob("*.*"):
-            image = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
-            if image is not None:
-                self.templates[path.stem.lower()] = image
+            return {}
+        templates = {}
+        if folder.exists():
+            for path in folder.glob("*.*"):
+                image = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
+                if image is not None and image.size:
+                    templates[path.stem.lower()] = image
+        return templates
 
     @staticmethod
     def _crop(image, region):
         h, w = image.shape[:2]
         x1, y1, x2, y2 = region
-        return image[int(y1*h):int(y2*h), int(x1*w):int(x2*w)]
+        return image[max(0, int(y1*h)):min(h, int(y2*h)),
+                     max(0, int(x1*w)):min(w, int(x2*w))]
 
     def _read_elixir(self, image):
         import cv2
@@ -70,38 +78,75 @@ class ScreenshotObserver:
         if crop.size == 0:
             return None
         hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
-        # Elixir is represented by the filled purple/pink portion of the bar.
         mask = cv2.inRange(hsv, np.array([125, 45, 55]), np.array([179, 255, 255]))
         columns = (mask > 0).mean(axis=0)
         active = columns > 0.28
-        if not active.any():
-            return 0
-        filled = int(active.sum() / max(1, len(active)) * 10 + 0.5)
-        return max(0, min(10, filled))
+        return max(0, min(10, int(round(float(active.mean()) * 10))))
 
-    def _match_cards(self, image):
+    def _match_slots(self, image, region, templates, slots=4):
         import cv2
-        hand = self._crop(image, self.layout.hand)
-        if hand.size == 0 or not self.templates:
+        crop = self._crop(image, region)
+        if crop.size == 0 or not templates:
             return []
-        h, w = hand.shape[:2]
-        names = []
-        # Four equally spaced card slots; templates should be cropped card faces.
-        for index in range(4):
-            x1, x2 = int(index*w/4), int((index+1)*w/4)
-            slot = hand[:, x1:x2]
-            gray = cv2.cvtColor(slot, cv2.COLOR_BGR2GRAY)
-            best = (None, 0.0)
-            for name, template in self.templates.items():
+        h, w = crop.shape[:2]
+        found = []
+        for index in range(slots):
+            slot = cv2.cvtColor(crop[:, int(index*w/slots):int((index+1)*w/slots)],
+                                cv2.COLOR_BGR2GRAY)
+            best_name, best_score = None, -1.0
+            for name, template in templates.items():
                 th, tw = template.shape[:2]
-                if th > gray.shape[0] or tw > gray.shape[1]:
+                if th > slot.shape[0] or tw > slot.shape[1]:
                     continue
-                score = cv2.matchTemplate(gray, template, cv2.TM_CCOEFF_NORMED).max()
-                if float(score) > best[1]:
-                    best = (name, float(score))
-            if best[0] and best[1] >= 0.68:
-                names.append(best[0])
-        return names
+                score = float(cv2.matchTemplate(slot, template, cv2.TM_CCOEFF_NORMED).max())
+                if score > best_score:
+                    best_name, best_score = name, score
+            if best_name is not None and best_score >= self.confidence_threshold:
+                found.append(best_name)
+        return found
+
+    def _detect_units(self, image):
+        import cv2
+        arena = self._crop(image, self.layout.arena)
+        if arena.size == 0 or not self.unit_templates:
+            return []
+        gray = cv2.cvtColor(arena, cv2.COLOR_BGR2GRAY)
+        ah, aw = arena.shape[:2]
+        detections = []
+        for name, template in self.unit_templates.items():
+            th, tw = template.shape[:2]
+            if th > ah or tw > aw:
+                continue
+            response = cv2.matchTemplate(gray, template, cv2.TM_CCOEFF_NORMED)
+            for _ in range(8):
+                _, score, _, loc = cv2.minMaxLoc(response)
+                if score < self.confidence_threshold:
+                    break
+                x, y = loc
+                detections.append(Detection(name, float(score), (x, y, x+tw, y+th)))
+                x0, y0 = max(0, x-tw//2), max(0, y-th//2)
+                x1, y1 = min(response.shape[1], x+tw//2+1), min(response.shape[0], y+th//2+1)
+                response[y0:y1, x0:x1] = -1
+        xoff = int(self.layout.arena[0]*image.shape[1])
+        yoff = int(self.layout.arena[1]*image.shape[0])
+        return [Detection(d.label, d.confidence,
+                          (d.box[0]+xoff, d.box[1]+yoff, d.box[2]+xoff, d.box[3]+yoff))
+                for d in detections]
+
+    def _read_timer(self, image):
+        crop = self._crop(image, self.layout.timer)
+        if crop.size == 0:
+            return None
+        try:
+            import cv2, pytesseract, re
+            gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+            text = pytesseract.image_to_string(gray, config="--psm 7")
+            match = re.search(r"(\d{1,2})\s*[:.]\s*(\d{2})", text)
+            if match:
+                return int(match.group(1))*60 + int(match.group(2))
+        except Exception:
+            return None
+        return None
 
     def observe(self, source):
         try:
@@ -116,14 +161,21 @@ class ScreenshotObserver:
             raise ValueError("Expected a portrait match screenshot")
         result = Observation(width=w, height=h)
         result.elixir = self._read_elixir(image)
-        result.own_hand = self._match_cards(image)
+        result.own_hand = self._match_slots(image, self.layout.hand, self.templates)
+        result.visible_units = self._detect_units(image)
+        result.timer_seconds = self._read_timer(image)
+        observed = []
+        for detection in result.visible_units:
+            if detection.label not in observed:
+                observed.append(detection.label)
+        result.opponent_cycle_estimate = observed[-8:]
+        result.opponent_last_card = observed[-1] if observed else None
         if not self.templates:
-            result.warnings.append(
-                "No card templates loaded; add one clean card-face image per card "
-                "to assets/card_templates before relying on hand recognition."
-            )
-        result.warnings.append(
-            "Opponent hand is hidden by the game UI; its cycle must be inferred "
-            "from observed plays and remains uncertain."
-        )
+            result.warnings.append("Card templates missing: add card-face crops to assets/card_templates/.")
+        if not self.unit_templates:
+            result.warnings.append("Unit templates missing: add troop appearance crops to assets/unit_templates/.")
+        if result.timer_seconds is None:
+            result.warnings.append("Timer OCR unavailable or unreadable; install Tesseract and verify the timer crop.")
+        result.warnings.append("Opponent hand is hidden by the game UI; only observed troop history can be inferred.")
+        result.warnings.append("Tower health is not calibrated; no tower HP values are guessed.")
         return result
