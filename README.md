@@ -28,6 +28,19 @@ The Android app's Start button arms the Python bridge; STOP disarms it. Build th
 ## Visual recognition data
 The observer now performs multi-scale template matching and rejects close/ambiguous card matches rather than guessing. Use `tools/collect_template.py` to create labeled crops from clean game screenshots. The repository does not include real card/unit image datasets yet, so recognition will intentionally refuse to play until templates are added and calibrated.
 
+## Android Accessibility companion
+An Android companion source project now lives under `android/`. It requests the system Accessibility permission, captures screenshots using the Android Accessibility screenshot API, and can dispatch a card drag gesture. It only sends input while the active app is Clash Royale and has explicit Start/STOP controls.
+
+The companion communicates with a loopback-only Python bridge:
+```bash
+python -m pip install opencv-python-headless
+python -m royal_ai.http_bridge
+```
+The Android app's Start button arms the Python bridge; STOP disarms it. Build the APK with the GitHub Actions workflow named **Android companion build** and download its artifact from the workflow run.
+
+## Visual recognition data
+The observer now performs multi-scale template matching and rejects close/ambiguous card matches rather than guessing. Use `tools/collect_template.py` to create labeled crops from clean game screenshots. The repository does not include real card/unit image datasets yet, so recognition will intentionally refuse to play until templates are added and calibrated.
+
 ## Current live automation status — important
 The repository now contains Android AccessibilityService source and a local bridge, but these have not yet been built and device-tested. The Android app requires a separate Python bridge process running on the same phone; the source is not a self-contained APK with the strategy engine embedded. No claim is made that the bot can autonomously play live matches reliably or that it is perfect.
 
