@@ -12,11 +12,15 @@ from .knowledge import CARD_CATALOG
 # Detected battlefield unit -> card key in royal_ai.cards.
 UNIT_TO_CARD = {
     "archer": "archers", "archers": "archers",
+    "barbarian": "barbarians", "barbarians": "barbarians",
     "knight": "knight", "giant": "giant", "hog": "hog_rider",
     "hog_rider": "hog_rider", "mini_pekka": "mini_pekka",
     "musketeer": "musketeer", "valkyrie": "valkyrie",
     "bomber": "bomber", "baby_dragon": "baby_dragon",
     "skeleton": "skeletons", "skeletons": "skeletons",
+    "skeleton_dragon": "skeleton_dragons", "skeleton_dragons": "skeleton_dragons",
+    "mega_minion": "mega_minion",
+    "elixir_golem_big": "elixir_golem",
     "goblin": "goblins", "goblins": "goblins",
     "spear_goblin": "goblins", "minion": "minions",
     "minions": "minions", "bat": "bats", "bats": "bats",
@@ -44,7 +48,7 @@ UNIT_TO_CARD = {
     "little_prince": "little_prince", "magic_archer": "magic_archer",
     "mighty_miner": "mighty_miner", "monk": "monk",
     "mother_witch": "mother_witch", "night_witch": "night_witch",
-    "phoenix": "phoenix", "royal_ghost": "royal_ghost",
+    "phoenix": "phoenix", "phoenix_big": "phoenix", "royal_ghost": "royal_ghost",
     "skeleton_dragons": "baby_dragon", "skeleton_barrel": "skeleton_barrel",
     "zappies": "zappies", "goblin_demolisher": "goblin_demolisher",
     "goblin_machine": "goblin_machine", "berserker": "berserker",
@@ -56,7 +60,9 @@ UNIT_TO_CARD = {
     "barbarian_barrel": "barbarian_barrel", "giant_snowball": "giant_snowball",
     "graveyard": "graveyard", "rage": "rage", "clone": "clone",
     "royal_delivery": "royal_delivery", "goblin_curse": "goblin_curse",
-    "vines": "vines",
+    "vines": "vines", "spear_goblins": "spear_goblins",
+    "wall_breakers": "wall_breakers", "rascals": "rascals",
+    "elixir_golem": "elixir_golem", "barbarians": "barbarians",
 }
 
 
