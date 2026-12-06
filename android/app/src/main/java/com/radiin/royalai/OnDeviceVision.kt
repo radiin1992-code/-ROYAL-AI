@@ -2,29 +2,282 @@ package com.radiin.royalai
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import org.json.JSONArray
 import org.json.JSONObject
+import org.tensorflow.lite.DataType
+import org.tensorflow.lite.Interpreter
+import java.io.FileInputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.MappedByteBuffer
+import java.nio.channels.FileChannel
+import kotlin.math.max
+import kotlin.math.min
 
 /**
- * Fail-closed vision adapter.
+ * Local-only TFLite perception pipeline.
  *
- * Both trained model artifacts and their matching decoders are required.
- * No valid all-card weights are packaged yet, so this adapter emits no state.
+ * Expected detector: Ultralytics YOLO detection export, float32 input [1,3,H,W]
+ * or [1,H,W,3], output [1,4+C,N] / [1,N,4+C] (YOLOv8/11) or
+ * [1,N,5+C] (YOLOv5-style objectness).
+ * Expected hand model: float32 image classifier [1,C].
+ *
+ * Missing, quantized, malformed, or low-confidence models fail closed.
  */
 class OnDeviceVision(private val context: Context) {
-    fun analyze(frame: Bitmap): JSONObject? {
-        val detectorPresent = assetExists("royal_ai_detector.tflite")
-        val handClassifierPresent = assetExists("royal_ai_hand_classifier.tflite")
-        if (!detectorPresent || !handClassifierPresent) return null
-        // Model metadata and tensor decoders must be validated alongside the
-        // actual trained weights. Unknown tensor layouts are never guessed.
-        return null
+    companion object {
+        private const val DETECTOR = "royal_ai_detector.tflite"
+        private const val HAND = "royal_ai_hand_classifier.tflite"
+        private const val DETECTOR_CLASSES = "royal_ai_detector_classes.json"
+        private const val HAND_CLASSES = "royal_ai_hand_classes.json"
+        private const val DETECTOR_CONFIDENCE = 0.38f
+        private const val HAND_CONFIDENCE = 0.58f
+        private const val NMS_IOU = 0.48f
     }
 
-    private fun assetExists(name: String): Boolean {
+    private data class Detection(
+        val name: String, val confidence: Float,
+        val left: Float, val top: Float, val right: Float, val bottom: Float
+    ) {
+        val cx get() = (left + right) / 2f
+        val cy get() = (top + bottom) / 2f
+    }
+
+    private data class Letterbox(val bitmap: Bitmap, val scale: Float, val padX: Float, val padY: Float)
+    private var detector: Interpreter? = null
+    private var handClassifier: Interpreter? = null
+    private var detectorNames: List<String> = emptyList()
+    private var handNames: List<String> = emptyList()
+
+    @Synchronized
+    fun close() {
+        detector?.close()
+        handClassifier?.close()
+        detector = null
+        handClassifier = null
+    }
+
+    @Synchronized
+    fun analyze(frame: Bitmap): JSONObject? {
         return try {
-            context.assets.open(name).use { true }
+            ensureModels()
+            val det = detector ?: return null
+            val hand = handClassifier ?: return null
+            if (frame.width < 300 || frame.height < 500) return null
+
+            val handSlots = classifyHand(frame, hand)
+            if (handSlots.size != 4 || handSlots.any { it == null }) return null
+
+            val detections = detectArena(frame, det)
+            if (detections.isEmpty()) return null
+
+            val units = JSONArray()
+            for (d in detections) {
+                val y = d.cy
+                // Ignore detections outside the arena; side is estimated from half.
+                if (y < 0.08f || y > 0.82f) continue
+                val side = if (y > 0.48f) "blue" else "red"
+                val lane = if (d.cx < 0.5f) "left" else "right"
+                units.put(JSONObject().apply {
+                    put("name", canonicalKey(d.name))
+                    put("side", side)
+                    put("lane", lane)
+                    put("progress", if (side == "blue") 1f - y else y)
+                    put("confidence", d.confidence.toDouble())
+                })
+            }
+            if (units.length() == 0) return null
+
+            JSONObject().apply {
+                put("hand_slots", JSONArray(handSlots))
+                put("units", units)
+                // HUD parsing is a separate signal. Do not invent elixir/time.
+                put("player_side", "blue")
+                put("vision_confidence", detections.maxOf { it.confidence }.toDouble())
+            }
         } catch (_: Exception) {
-            false
+            null
         }
     }
+
+    private fun ensureModels() {
+        if (detector != null && handClassifier != null) return
+        close()
+        detectorNames = readNames(DETECTOR_CLASSES)
+        handNames = readNames(HAND_CLASSES)
+        require(detectorNames.size >= 100 && handNames.size >= 100)
+        detector = Interpreter(loadAsset(DETECTOR), Interpreter.Options().setNumThreads(2))
+        handClassifier = Interpreter(loadAsset(HAND), Interpreter.Options().setNumThreads(2))
+        validateFloatModel(detector!!)
+        validateFloatModel(handClassifier!!)
+        require(detector!!.getInputTensor(0).shape().size == 4)
+        require(handClassifier!!.getInputTensor(0).shape().size == 4)
+    }
+
+    private fun readNames(asset: String): List<String> {
+        val text = context.assets.open(asset).bufferedReader().use { it.readText() }
+        val json = JSONArray(text)
+        return (0 until json.length()).map { json.getString(it) }
+    }
+
+    private fun loadAsset(name: String): MappedByteBuffer {
+        val afd = context.assets.openFd(name)
+        FileInputStream(afd.fileDescriptor).use { stream ->
+            return stream.channel.map(FileChannel.MapMode.READ_ONLY, afd.startOffset, afd.declaredLength)
+        }
+    }
+
+    private fun validateFloatModel(model: Interpreter) {
+        require(model.getInputTensor(0).dataType() == DataType.FLOAT32)
+        require(model.getOutputTensor(0).dataType() == DataType.FLOAT32)
+    }
+
+    private fun classifyHand(frame: Bitmap, model: Interpreter): List<String?> {
+        val shape = model.getInputTensor(0).shape()
+        val h = shape[1]
+        val w = shape[2]
+        require(h > 0 && w > 0 && model.getOutputTensor(0).shape().last() == handNames.size)
+        val output = Array(1) { FloatArray(handNames.size) }
+        val slots = ArrayList<String?>()
+        for (slot in 0..3) {
+            val left = (frame.width * slot / 4f).toInt().coerceIn(0, frame.width - 1)
+            val right = (frame.width * (slot + 1) / 4f).toInt().coerceIn(left + 1, frame.width)
+            val top = (frame.height * 0.775f).toInt().coerceIn(0, frame.height - 1)
+            val bottom = (frame.height * 0.945f).toInt().coerceIn(top + 1, frame.height)
+            val crop = Bitmap.createBitmap(frame, left, top, right - left, bottom - top)
+            try {
+                model.run(imageTensor(crop, w, h, false), output)
+                val best = output[0].indices.maxByOrNull { output[0][it] } ?: return emptyList()
+                val confidence = softmaxProbability(output[0], best)
+                slots.add(if (confidence >= HAND_CONFIDENCE) canonicalKey(handNames[best]) else null)
+            } finally {
+                crop.recycle()
+            }
+        }
+        return slots
+    }
+
+    private fun detectArena(frame: Bitmap, model: Interpreter): List<Detection> {
+        val shape = model.getInputTensor(0).shape()
+        val height: Int
+        val width: Int
+        if (shape[1] == 3) { width = shape[3]; height = shape[2] }
+        else { height = shape[1]; width = shape[2] }
+        require(width > 0 && height > 0)
+        val boxed = letterbox(frame, width, height)
+        val input = imageTensor(boxed.bitmap, width, height, shape[1] == 3)
+        val outTensor = model.getOutputTensor(0)
+        val outShape = outTensor.shape()
+        require(outShape.size == 3 && outShape[0] == 1)
+        val raw = Array(1) { Array(outShape[1]) { FloatArray(outShape[2]) } }
+        model.run(input, raw)
+        boxed.bitmap.recycle()
+
+        val a = outShape[1]
+        val b = outShape[2]
+        val featureFirst = a in (4 + detectorNames.size)..(5 + detectorNames.size)
+        val featureCount = if (featureFirst) a else b
+        val anchors = if (featureFirst) b else a
+        require(featureCount == 4 + detectorNames.size || featureCount == 5 + detectorNames.size)
+        val hasObjectness = featureCount == 5 + detectorNames.size
+        val candidates = ArrayList<Detection>()
+        for (i in 0 until anchors) {
+            fun value(feature: Int): Float =
+                if (featureFirst) raw[0][feature][i] else raw[0][i][feature]
+            val cx = value(0)
+            val cy = value(1)
+            val bw = value(2)
+            val bh = value(3)
+            val objectness = if (hasObjectness) value(4) else 1f
+            val classOffset = if (hasObjectness) 5 else 4
+            var bestIndex = -1
+            var bestScore = 0f
+            for (c in detectorNames.indices) {
+                val score = value(classOffset + c) * objectness
+                if (score > bestScore) { bestScore = score; bestIndex = c }
+            }
+            if (bestIndex < 0 || bestScore < DETECTOR_CONFIDENCE) continue
+
+            val lb = letterboxGeometry(frame.width, frame.height, width, height)
+            val l = ((cx - bw / 2f) - lb.padX) / lb.scale / frame.width
+            val t = ((cy - bh / 2f) - lb.padY) / lb.scale / frame.height
+            val r = ((cx + bw / 2f) - lb.padX) / lb.scale / frame.width
+            val bot = ((cy + bh / 2f) - lb.padY) / lb.scale / frame.height
+            val box = Detection(detectorNames[bestIndex], bestScore,
+                l.coerceIn(0f,1f), t.coerceIn(0f,1f),
+                r.coerceIn(0f,1f), bot.coerceIn(0f,1f))
+            if (box.right > box.left && box.bottom > box.top) candidates.add(box)
+        }
+        return nonMaximumSuppression(candidates).take(80)
+    }
+
+    private fun letterboxGeometry(sw: Int, sh: Int, tw: Int, th: Int): Letterbox {
+        val scale = min(tw.toFloat() / sw, th.toFloat() / sh)
+        return Letterbox(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888), scale,
+            (tw - sw * scale) / 2f, (th - sh * scale) / 2f)
+    }
+
+    private fun letterbox(source: Bitmap, tw: Int, th: Int): Letterbox {
+        val scale = min(tw.toFloat() / source.width, th.toFloat() / source.height)
+        val nw = (source.width * scale).toInt().coerceAtLeast(1)
+        val nh = (source.height * scale).toInt().coerceAtLeast(1)
+        val px = (tw - nw) / 2f
+        val py = (th - nh) / 2f
+        val result = Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(result)
+        canvas.drawColor(Color.rgb(114, 114, 114))
+        val scaled = Bitmap.createScaledBitmap(source, nw, nh, true)
+        canvas.drawBitmap(scaled, px, py, Paint(Paint.FILTER_BITMAP_FLAG))
+        scaled.recycle()
+        return Letterbox(result, scale, px, py)
+    }
+
+    private fun imageTensor(bitmap: Bitmap, width: Int, height: Int, channelsFirst: Boolean): ByteBuffer {
+        val pixels = IntArray(width * height)
+        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+        val buffer = ByteBuffer.allocateDirect(width * height * 3 * 4).order(ByteOrder.nativeOrder())
+        if (channelsFirst) {
+            for (c in 0..2) for (pixel in pixels) {
+                val v = when (c) { 0 -> Color.red(pixel); 1 -> Color.green(pixel); else -> Color.blue(pixel) }
+                buffer.putFloat(v / 255f)
+            }
+        } else {
+            for (pixel in pixels) {
+                buffer.putFloat(Color.red(pixel) / 255f)
+                buffer.putFloat(Color.green(pixel) / 255f)
+                buffer.putFloat(Color.blue(pixel) / 255f)
+            }
+        }
+        buffer.rewind()
+        return buffer
+    }
+
+    private fun nonMaximumSuppression(items: List<Detection>): List<Detection> {
+        val kept = ArrayList<Detection>()
+        for (item in items.sortedByDescending { it.confidence }) {
+            if (kept.none { it.name == item.name && iou(it, item) > NMS_IOU }) kept.add(item)
+        }
+        return kept
+    }
+
+    private fun iou(a: Detection, b: Detection): Float {
+        val iw = max(0f, min(a.right,b.right)-max(a.left,b.left))
+        val ih = max(0f, min(a.bottom,b.bottom)-max(a.top,b.top))
+        val intersection = iw * ih
+        val union = (a.right-a.left)*(a.bottom-a.top) + (b.right-b.left)*(b.bottom-b.top) - intersection
+        return if (union <= 0f) 0f else intersection / union
+    }
+
+    private fun softmaxProbability(values: FloatArray, index: Int): Float {
+        val maxValue = values.maxOrNull() ?: return 0f
+        var total = 0.0
+        for (value in values) total += kotlin.math.exp((value - maxValue).toDouble())
+        return (kotlin.math.exp((values[index] - maxValue).toDouble()) / total).toFloat()
+    }
+
+    private fun canonicalKey(raw: String): String =
+        raw.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
 }
