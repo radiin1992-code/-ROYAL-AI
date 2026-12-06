@@ -16,9 +16,10 @@ Actions workflow.
 
 ## Important vision/model status
 
-The app does **not** yet contain trained detector weights. Its on-device vision
-adapter intentionally returns no action until a validated
-`royal_ai_detector.tflite` file and matching output decoder are available.
+The app does **not** yet contain trained detector weights or a trained
+hand-card classifier. The on-device decoder and preprocessing pipeline are
+implemented, but the adapter intentionally returns no action until both
+validated TFLite models and matching class manifests are packaged.
 This is fail-closed behavior: it will not guess a card or drag a random slot.
 
 The Python engine can consume a structured state containing the four hand
@@ -60,8 +61,12 @@ can be enabled.
   deployments, with uncertainty retained when the hidden hand is unknown.
 - Opponent probable-hand/counter information is used only after eight distinct
   opponent cards have been observed.
-- Conservative tactical scoring and lane placement.
-- Local sandbox simulator and automated Python regression tests.
+- Conservative tactical scoring, defensive counter selection, and balanced
+  lane placement.
+- Correct four-card hand cycling and normal/double-elixir timing in the local
+  sandbox.
+- Deterministic policy tournament against five deck archetypes, with invalid
+  action tracking and automated Python regression tests.
 
 Card balance and abilities change over time. The card profile table is a
 simplified research abstraction, not a live authoritative game-stat feed.
