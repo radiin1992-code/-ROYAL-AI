@@ -62,8 +62,6 @@ class ScreenshotAdvisor:
 
         for detection in observation.visible_units:
             card = CARDS.get(detection.label)
-            if card is None:
-                continue
             x1, y1, x2, y2 = detection.box
             cx, cy = (x1+x2)/2, (y1+y2)/2
             lane = "left" if cx < mid_x else "right"
@@ -83,6 +81,10 @@ class ScreenshotAdvisor:
                 if is_new:
                     self.record_opponent_play(key, now, detection.confidence)
                     self._last_recorded_play[key] = now
+            # A catalogued card can be remembered even when its full combat
+            # profile has not yet been implemented in the sandbox.
+            if card is None:
+                continue
             state.units.append(Unit(
                 name=card.name, side=side, lane=lane,
                 hp=card.hp, max_hp=card.hp, damage=card.damage,
