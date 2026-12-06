@@ -35,9 +35,19 @@ class Observation:
 @dataclass
 class Layout:
     hand: Tuple[float, float, float, float] = (0.06, 0.83, 0.94, 0.98)
-    elixir: Tuple[float, float, float, float] = (0.28, 0.965, 0.72, 0.995)
+    # The elixir meter spans most of the screen width; the crop must cover the
+    # whole bar or the filled fraction is measured against the wrong width.
+    elixir: Tuple[float, float, float, float] = (0.285, 0.972, 0.955, 0.992)
     arena: Tuple[float, float, float, float] = (0.04, 0.12, 0.96, 0.82)
     timer: Tuple[float, float, float, float] = (0.78, 0.055, 0.97, 0.12)
+    # Calibrated hand-card centers and rows for the portrait match HUD. These
+    # are the same values OnDeviceVision.kt uses, so a template captured from
+    # the phone lines up with the crop the classifier sees.
+    hand_centers: Tuple[float, float, float, float] = (0.311, 0.498, 0.687, 0.875)
+    hand_half_width: float = 0.08
+    hand_rows: Tuple[float, float] = (0.865, 0.955)
+    # Subsample the elixir bar instead of scanning every column.
+    elixir_column_step: int = 2
 
 
 class ScreenshotObserver:
@@ -81,31 +91,58 @@ class ScreenshotObserver:
         hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
         mask = cv2.inRange(hsv, np.array([125, 45, 55]), np.array([179, 255, 255]))
         columns = (mask > 0).mean(axis=0)
+        step = max(1, int(getattr(self.layout, "elixir_column_step", 1)))
+        if step > 1:
+            columns = columns[::step]
         active = columns > 0.28
         # The bar is horizontal. Estimate the filled extent from the first
         # column, and stop at the first sustained gap to avoid counting UI glow.
         indices = np.flatnonzero(active)
         if not len(indices):
             return 0
+        sample_width = max(1, int(columns.shape[0]))
         start = int(indices[0])
         end = start
         for idx in indices[1:]:
-            if idx - end > max(2, int(crop.shape[1] * 0.025)):
+            if idx - end > max(1, int(sample_width * 0.025)):
                 break
             end = int(idx)
-        extent = max(0.0, min(1.0, (end - start + 1) / max(1, crop.shape[1])))
+        extent = max(0.0, min(1.0, (end - start + 1) / sample_width))
         return max(0, min(10, int(round(extent * 10))))
+
+    def _slot_crops(self, image, slots=4):
+        """Crop each hand slot at its calibrated center, not equal quarters."""
+        h, w = image.shape[:2]
+        centers = list(getattr(self.layout, "hand_centers", ()) or [])
+        half = float(getattr(self.layout, "hand_half_width", 0.08))
+        rows = getattr(self.layout, "hand_rows", None)
+        if len(centers) < slots or rows is None:
+            # Legacy fallback: split the declared hand region into equal parts.
+            region = self.layout.hand
+            x1, y1 = int(region[0] * w), int(region[1] * h)
+            x2, y2 = int(region[2] * w), int(region[3] * h)
+            width = max(1, (x2 - x1) // slots)
+            return [image[y1:y2, x1 + index * width:x1 + (index + 1) * width]
+                    for index in range(slots)]
+        top = max(0, int(rows[0] * h))
+        bottom = min(h, int(rows[1] * h))
+        crops = []
+        for index in range(slots):
+            left = max(0, int((centers[index] - half) * w))
+            right = min(w, int((centers[index] + half) * w))
+            crops.append(image[top:bottom, left:right])
+        return crops
 
     def _match_slots(self, image, region, templates, slots=4):
         import cv2
-        crop = self._crop(image, region)
-        if crop.size == 0 or not templates:
+        if not templates:
             return []
-        h, w = crop.shape[:2]
         found = []
-        for index in range(slots):
-            slot = cv2.cvtColor(crop[:, int(index*w/slots):int((index+1)*w/slots)],
-                                cv2.COLOR_BGR2GRAY)
+        for index, slot_crop in enumerate(self._slot_crops(image, slots)):
+            if slot_crop.size == 0 or slot_crop.shape[0] < 8 or slot_crop.shape[1] < 8:
+                found.append(None)
+                continue
+            slot = cv2.cvtColor(slot_crop, cv2.COLOR_BGR2GRAY)
             best_name, best_score, second_score = None, -1.0, -1.0
             # Search a small scale range to tolerate device density and crop
             # differences. Templates should still come from the same game UI.
