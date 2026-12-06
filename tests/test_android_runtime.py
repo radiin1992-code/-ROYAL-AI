@@ -47,7 +47,7 @@ class AndroidRuntimeTests(unittest.TestCase):
         runtime._observe_hand_transition(changed)
         runtime._observe_hand_transition(changed)
         self.assertEqual(runtime._PLAYER_PLAYS, 1)
-        self.assertEqual(runtime._OPPONENT.observed, [])
+        self.assertEqual(len(runtime._OPPONENT.observed), 0)
         # A fresh 3:00 countdown after a lower timer must reset both trackers.
         runtime.analyze_state({
             "hand_slots": first["hand_slots"],
