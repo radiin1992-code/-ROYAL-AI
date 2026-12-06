@@ -11,7 +11,8 @@ LANES = ("left", "right")
 
 
 class StrategyAgent:
-    def choose(self, state, side="blue"):
+    def choose(self, state, side="blue", opponent_elixir=None, opponent_uncertainty=3.0,
+               opponent_unavailable_cards=()):
         player = state.players[side]
         enemies = [u for u in state.units if u.side != side]
         allies = [u for u in state.units if u.side == side]
@@ -59,6 +60,9 @@ class StrategyAgent:
         }
         best = None
         best_score = -1e9
+        opponent_low = (opponent_elixir is not None and
+                        opponent_elixir + max(0.0, opponent_uncertainty) <= 2.5)
+        opponent_cycle = {str(card).lower().replace(" ", "_") for card in opponent_unavailable_cards}
         for name, card in affordable:
             for lane in LANES:
                 foes = enemy_by_lane[lane]
@@ -106,6 +110,15 @@ class StrategyAgent:
                         placement = "middle"
                     else:
                         placement = "bridge" if card.cost <= 2 else "middle"
+
+                # Exploit a confirmed low-elixir window only when our own tower
+                # is safe. Unknown opponent elixir is never treated as zero.
+                if opponent_low and not urgent and lane != defend_lane:
+                    score += 12 if card.role == "win_condition" else 6
+                # A card still outside the opponent cycle cannot be their
+                # immediate response; this is a small, uncertainty-aware bonus.
+                if opponent_low and name in opponent_cycle:
+                    score += 2
 
                 # Preserve enough elixir to answer an active dangerous push.
                 reserve = 2.0 if max(danger.values()) > 35 else 0.0
