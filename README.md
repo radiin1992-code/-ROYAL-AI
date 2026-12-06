@@ -3,6 +3,19 @@
 Clash Royale strategy research project: tactical sandbox, matchup knowledge,
 opponent memory, screenshot analysis, and a guarded Android companion.
 
+## Card reference catalog
+
+`assets/card_catalog.json` contains a current reference snapshot of 127
+entries: 123 cards playable from the four-card hand and four Tower Troops.
+Every playable card has a card-art URL. The catalog records card identity,
+type, rarity, elixir cost, arena, evolution/hero/champion flags, and whether
+the entry can appear in the hand. Tower Troops are separated from hand cards.
+
+The catalog is reference data, not a trained vision model. The JSON includes
+source and attribution notes. Card artwork remains the property of its
+respective owners; this project is unofficial and is not affiliated with
+Supercell.
+
 ## Android companion: embedded Python
 
 The Android app now bundles the pure-Python strategy package using Chaquopy.
