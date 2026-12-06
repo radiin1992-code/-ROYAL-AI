@@ -1,0 +1,35 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from training.train_hand_classifier import canonical_key, normalize_dataset
+
+
+class HandClassifierPreparationTests(unittest.TestCase):
+    def test_canonical_card_names(self):
+        self.assertEqual(canonical_key("Archer Queen"), "archer_queen")
+        self.assertEqual(canonical_key("The Log"), "the_log")
+        self.assertEqual(canonical_key("lighhning"), "lightning")
+
+    def test_normalize_train_and_validation_folders(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "source"
+            destination = root / "normalized"
+            names = [f"card {i:03d}" for i in range(100)]
+            for split in ("train", "valid"):
+                for name in names:
+                    folder = source / split / name
+                    folder.mkdir(parents=True)
+                    (folder / "sample.jpg").write_bytes(b"test")
+            classes, report = normalize_dataset(source, destination)
+            self.assertEqual(len(classes), 100)
+            self.assertEqual(classes[0], "card_000")
+            self.assertEqual(report["train_images"], 100)
+            self.assertEqual(report["val_images"], 100)
+            self.assertTrue((destination / "train/card_000/sample.jpg").is_file())
+            self.assertTrue((destination / "val/card_099/sample.jpg").is_file())
+
+
+if __name__ == "__main__":
+    unittest.main()
