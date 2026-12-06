@@ -8,6 +8,7 @@ import android.graphics.Path
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Display
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -33,6 +34,9 @@ class RoyalAccessibilityService : AccessibilityService() {
     private val gestureBusy = AtomicBoolean(false)
     @Volatile private var lastPackage: String? = null
     @Volatile private var pythonReady = false
+    @Volatile private var pendingCard: String? = null
+    @Volatile private var pendingAtMs: Long = 0L
+    @Volatile private var lastGestureAtMs: Long = 0L
     private val vision by lazy { OnDeviceVision(applicationContext) }
 
     override fun onServiceConnected() {
@@ -76,6 +80,7 @@ class RoyalAccessibilityService : AccessibilityService() {
 
     private val loop = object : Runnable {
         override fun run() {
+            if (!running) pendingCard = null
             if (running && OnDeviceVision.hasRequiredAssets(applicationContext) &&
                 pythonReady && Build.VERSION.SDK_INT >= 30 &&
                 isGameForeground() && frameBusy.compareAndSet(false, true)) {
@@ -96,10 +101,29 @@ class RoyalAccessibilityService : AccessibilityService() {
                             }
                             worker.execute {
                                 try {
-                                    val command = analyzeFrame(copy)
-                                    if (command != null) {
+                                    val state = analyzeFrame(copy)
+                                    if (state != null) {
                                         mainHandler.post {
-                                            if (running && isGameForeground()) performPlacement(command)
+                                            if (!running || !isGameForeground()) return@post
+                                            val now = SystemClock.elapsedRealtime()
+                                            val slots = state.optJSONArray("hand_slots")
+                                            val pending = pendingCard
+                                            if (pending != null) {
+                                                var stillHeld = false
+                                                if (slots != null) {
+                                                    for (i in 0 until slots.length()) {
+                                                        if (slots.optString(i) == pending) stillHeld = true
+                                                    }
+                                                }
+                                                if (!stillHeld || now - pendingAtMs > 5500L) pendingCard = null
+                                            }
+                                            val command = state.optJSONObject("command")
+                                            val action = state.optJSONObject("action")
+                                            if (command != null && pendingCard == null &&
+                                                now - lastGestureAtMs >= 1200L) {
+                                                command.put("card", action?.optString("card", "") ?: "")
+                                                performPlacement(command)
+                                            }
                                         }
                                     }
                                 } finally {
@@ -130,7 +154,7 @@ class RoyalAccessibilityService : AccessibilityService() {
                 .getModule("royal_ai.android_runtime")
                 .callAttr("analyze_state", state.toString())
                 .toString()
-            JSONObject(result).optJSONObject("command")
+            JSONObject(result)
         } catch (_: Exception) {
             null
         }
@@ -141,9 +165,10 @@ class RoyalAccessibilityService : AccessibilityService() {
         if (!running || !isGameForeground() || !gestureBusy.compareAndSet(false, true)) return
 
         val slot = command.optInt("slot", -1)
+        val card = command.optString("card", "")
         val x = command.optDouble("x", -1.0)
         val y = command.optDouble("y", -1.0)
-        if (slot !in 0..3 || !x.isFinite() || !y.isFinite() ||
+        if (card.isBlank() || slot !in 0..3 || !x.isFinite() || !y.isFinite() ||
             x !in 0.03..0.97 || y !in 0.12..0.82) {
             gestureBusy.set(false)
             return
@@ -171,10 +196,17 @@ class RoyalAccessibilityService : AccessibilityService() {
                 }
 
                 override fun onCancelled(gestureDescription: GestureDescription?) {
+                    if (pendingCard == card) pendingCard = null
                     gestureBusy.set(false)
                 }
             }, mainHandler)
-            if (!accepted) gestureBusy.set(false)
+            if (accepted) {
+                pendingCard = card
+                pendingAtMs = SystemClock.elapsedRealtime()
+                lastGestureAtMs = pendingAtMs
+            } else {
+                gestureBusy.set(false)
+            }
         } catch (_: Exception) {
             gestureBusy.set(false)
         }
