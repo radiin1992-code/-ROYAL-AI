@@ -33,6 +33,7 @@ def main():
     parser.add_argument("--imgsz", type=int, default=640)
     parser.add_argument("--batch", type=int, default=8)
     parser.add_argument("--device", default="cpu")
+    parser.add_argument("--android-assets", default="android/app/src/main/assets")
     args = parser.parse_args()
 
     names = validate_dataset(args.data)
@@ -60,7 +61,12 @@ def main():
     output = Path(args.output).resolve()
     output.mkdir(parents=True, exist_ok=True)
     shutil.copy2(export_path, output / "royal_ai_detector.tflite")
-    (output / "classes.json").write_text(json.dumps(names, ensure_ascii=False, indent=2), encoding="utf-8")
+    manifest = output / "royal_ai_detector_classes.json"
+    manifest.write_text(json.dumps(names, ensure_ascii=False, indent=2), encoding="utf-8")
+    android_assets = Path(args.android_assets).resolve()
+    android_assets.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(output / "royal_ai_detector.tflite", android_assets / "royal_ai_detector.tflite")
+    shutil.copy2(manifest, android_assets / "royal_ai_detector_classes.json")
     (output / "validation.json").write_text(json.dumps(metrics.results_dict, indent=2), encoding="utf-8")
     print(f"Exported {output / 'royal_ai_detector.tflite'}")
 
