@@ -1,5 +1,4 @@
-# Training-only dependencies. The runtime app does not import these.
-ultralytics>=8.3.0
-pyyaml>=6.0
+ultralytics>=8.3.0,<9
+PyYAML>=6.0
+# Shared pipeline revision trigger v2: keep hand and battlefield candidates aligned.
 pyarrow>=16.0
-opencv-python>=4.8

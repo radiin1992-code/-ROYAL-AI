@@ -1,113 +1,112 @@
-"""Prepare a phone screen recording for annotation.
+"""Prepare Clash Royale screen recordings for ROYAL AI dataset annotation.
 
-Samples battlefield frames and the four hand-card crops from a portrait match
-recording. Card names are never guessed: ``hand_labels.csv`` ships with an
-empty ``card_key`` column for a human to fill in.
-
-Example:
-    python training/prepare_screen_recording.py \
-        --video match.mp4 --out datasets/match_01 --battle-start 60 \
-        --interval 1
+This tool does NOT invent card labels. It extracts battle frames and the four
+visible hand slots into a reviewable folder so each crop can be labeled before
+training. It accepts portrait recordings and normalizes coordinates.
 """
 import argparse
 import csv
+import json
 from pathlib import Path
 
 import cv2
 
-from royal_ai.observer import Layout
-
-
-def _crop(image, region):
-    h, w = image.shape[:2]
-    x1, y1, x2, y2 = region
-    return image[max(0, int(y1 * h)):min(h, int(y2 * h)),
-                 max(0, int(x1 * w)):min(w, int(x2 * w))]
-
-
-def hand_slot_crops(image, layout):
-    h, w = image.shape[:2]
-    top = max(0, int(layout.hand_rows[0] * h))
-    bottom = min(h, int(layout.hand_rows[1] * h))
-    crops = []
-    for center in layout.hand_centers:
-        left = max(0, int((center - layout.hand_half_width) * w))
-        right = min(w, int((center + layout.hand_half_width) * w))
-        crops.append(image[top:bottom, left:right])
-    return crops
-
-
-def prepare(video_path, out_dir, battle_start=0.0, interval=1.0, layout=None):
-    out = Path(out_dir)
-    frames_dir = out / "frames"
-    hand_dir = out / "hand"
-    frames_dir.mkdir(parents=True, exist_ok=True)
-    hand_dir.mkdir(parents=True, exist_ok=True)
-    layout = layout or Layout()
-
-    capture = cv2.VideoCapture(str(video_path))
-    if not capture.isOpened():
-        raise SystemExit(f"Could not open video: {video_path}")
-    fps = capture.get(cv2.CAP_PROP_FPS) or 30.0
-    if fps <= 0:
-        raise SystemExit("Video reports no frame rate; re-encode it first.")
-    step = max(1, int(round(fps * interval)))
-
-    frame_rows = []
-    hand_rows = []
-    index = 0
-    sampled = 0
-    while True:
-        ok, frame = capture.read()
-        if not ok:
-            break
-        seconds = index / fps
-        index += 1
-        if seconds < battle_start:
-            continue
-        if (index - int(battle_start * fps)) % step:
-            continue
-        if frame.shape[0] < frame.shape[1]:
-            capture.release()
-            raise SystemExit("Expected a portrait recording (height > width).")
-        stamp = f"{int(round(seconds * 1000)):08d}"
-        arena = _crop(frame, layout.arena)
-        if arena.size:
-            name = f"frame_{stamp}.png"
-            cv2.imwrite(str(frames_dir / name), arena)
-            frame_rows.append((stamp, name))
-        for slot, crop in enumerate(hand_slot_crops(frame, layout)):
-            if not crop.size:
-                continue
-            name = f"hand_{stamp}_slot{slot}.png"
-            cv2.imwrite(str(hand_dir / name), crop)
-            hand_rows.append((stamp, slot, str(Path("hand") / name), ""))
-        sampled += 1
-    capture.release()
-
-    with (out / "frames.csv").open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.writer(handle)
-        writer.writerow(["timestamp_ms", "image"])
-        writer.writerows(frame_rows)
-    with (out / "hand_labels.csv").open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.writer(handle)
-        writer.writerow(["timestamp_ms", "slot", "image", "card_key"])
-        writer.writerows(hand_rows)
-    return {"sampled_frames": sampled, "arena_frames": len(frame_rows),
-            "hand_crops": len(hand_rows), "output": str(out)}
-
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--video", required=True)
-    parser.add_argument("--out", required=True)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--video", required=True, help="Input screen recording")
+    parser.add_argument("--out", default="datasets/from_video")
     parser.add_argument("--battle-start", type=float, default=0.0,
-                        help="Seconds to skip before sampling battle frames.")
+                        help="Seconds before which lobby/deck screens are ignored")
     parser.add_argument("--interval", type=float, default=1.0,
-                        help="Seconds between sampled frames.")
+                        help="Seconds between sampled battle frames")
+    parser.add_argument("--hand-top", type=float, default=0.865,
+                        help="Top of hand ROI as fraction of frame height")
+    parser.add_argument("--hand-bottom", type=float, default=0.955,
+                        help="Bottom of hand ROI as fraction of frame height")
     args = parser.parse_args()
-    report = prepare(args.video, args.out, args.battle_start, args.interval)
-    print(report)
+
+    source = Path(args.video)
+    if not source.is_file():
+        raise SystemExit(f"Video not found: {source}")
+    if args.interval <= 0 or not (0 <= args.hand_top < args.hand_bottom <= 1):
+        raise SystemExit("Invalid interval or hand ROI fractions")
+
+    cap = cv2.VideoCapture(str(source))
+    if not cap.isOpened():
+        raise SystemExit("Could not open video")
+    fps = cap.get(cv2.CAP_PROP_FPS)
+    count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+    width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+    height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    duration = count / fps if fps else 0
+    if not fps or width < 200 or height < 300:
+        raise SystemExit("Video metadata is invalid or resolution is too small")
+
+    root = Path(args.out)
+    battle_dir = root / "battle_frames"
+    hand_dir = root / "hand_crops"
+    battle_dir.mkdir(parents=True, exist_ok=True)
+    hand_dir.mkdir(parents=True, exist_ok=True)
+
+    # Match the exact calibrated card centers and width used by OnDeviceVision.
+    # This keeps training crops aligned with the four runtime hand slots.
+    centers = [0.311, 0.498, 0.687, 0.875]
+    half_width = 0.080
+    y1, y2 = int(height * args.hand_top), int(height * args.hand_bottom)
+    records = []
+    sample_times = []
+    t = max(0.0, args.battle_start)
+    while t < duration:
+        sample_times.append(t)
+        t += args.interval
+
+    for index, seconds in enumerate(sample_times):
+        cap.set(cv2.CAP_PROP_POS_MSEC, seconds * 1000)
+        ok, frame = cap.read()
+        if not ok:
+            continue
+        stamp = f"{seconds:08.2f}".replace(".", "_")
+        frame_name = f"battle_{stamp}.jpg"
+        cv2.imwrite(str(battle_dir / frame_name), frame,
+                    [cv2.IMWRITE_JPEG_QUALITY, 92])
+        records.append({
+            "seconds": round(seconds, 3),
+            "battle_frame": f"battle_frames/{frame_name}",
+            "hand_crops": [],
+            "labels_verified": False,
+        })
+        for slot in range(4):
+            x1 = int(width * (centers[slot] - half_width))
+            x2 = int(width * (centers[slot] + half_width))
+            crop = frame[y1:y2, x1:x2]
+            crop_name = f"t{stamp}_slot{slot + 1}.jpg"
+            cv2.imwrite(str(hand_dir / crop_name), crop,
+                        [cv2.IMWRITE_JPEG_QUALITY, 95])
+            records[-1]["hand_crops"].append(f"hand_crops/{crop_name}")
+
+    cap.release()
+    manifest = {
+        "source_file": source.name,
+        "duration_seconds": round(duration, 3),
+        "fps": fps,
+        "resolution": [width, height],
+        "battle_start_seconds": args.battle_start,
+        "sample_interval_seconds": args.interval,
+        "hand_roi_y_fraction": [args.hand_top, args.hand_bottom],
+        "note": "No class labels are inferred. Review every crop and add verified labels before training.",
+        "samples": records,
+    }
+    (root / "video_manifest.json").write_text(
+        json.dumps(manifest, indent=2), encoding="utf-8")
+    with (root / "hand_labels.csv").open("w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["image", "slot", "card_key", "verified"])
+        for record in records:
+            for slot, crop in enumerate(record["hand_crops"], 1):
+                writer.writerow([crop, slot, "", "no"])
+    print(f"Extracted {len(records)} battle frames and {len(records) * 4} hand crops")
+    print(f"Review labels in {root / 'hand_labels.csv'}")
 
 
 if __name__ == "__main__":
