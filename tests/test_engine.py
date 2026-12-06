@@ -13,6 +13,12 @@ import numpy as np
 class Tests(unittest.TestCase):
  def make(self):
   return BattleState(players={s:PlayerState(5,STARTER_DECK[:4].copy(),STARTER_DECK[4:].copy()) for s in ("blue","red")})
+ def test_catalogue_fallback_units_have_nonzero_sandbox_stats(self):
+  for name,card in CARDS.items():
+   if card.role not in ("spell","unsupported_spell"):
+    with self.subTest(card=name):
+     self.assertGreater(card.hp,0)
+     if card.role != "building": self.assertGreater(card.damage,0)
  def test_valid_play(self):
   s=self.make();self.assertTrue(BattleEngine().apply(s,"blue",Action("play","knight","left")));self.assertEqual(s.players["blue"].elixir,2);self.assertEqual(len(s.units),1)
  def test_not_in_hand(self):self.assertFalse(BattleEngine().apply(self.make(),"blue",Action("play","wizard","left")))
