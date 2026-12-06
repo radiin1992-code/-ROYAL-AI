@@ -12,7 +12,7 @@ LANES = ("left", "right")
 
 class StrategyAgent:
     def choose(self, state, side="blue", opponent_elixir=None, opponent_uncertainty=3.0,
-               opponent_unavailable_cards=()):
+               opponent_unavailable_cards=(), opponent_probable_hand=()):
         player = state.players[side]
         enemies = [u for u in state.units if u.side != side]
         allies = [u for u in state.units if u.side == side]
@@ -71,6 +71,16 @@ class StrategyAgent:
                 score = 0.0
                 placement = "middle"
 
+                if card.role == "win_condition" and opponent_probable_hand:
+                    likely_counters = {
+                        "hog_rider": {"cannon", "tesla", "bomb_tower", "inferno_tower", "tombstone"},
+                        "giant": {"inferno_tower", "inferno_dragon", "pekka", "mini_pekka"},
+                        "golem": {"inferno_tower", "inferno_dragon", "pekka", "mini_pekka"},
+                        "balloon": {"musketeer", "archers", "tesla", "hunter", "electro_wizard"},
+                        "mega_knight": {"pekka", "mini_pekka", "inferno_tower", "inferno_dragon"},
+                    }
+                    if likely_counters.get(name, set()).intersection(opponent_probable_hand):
+                        score -= 9.0
                 if card.role == "spell":
                     if len(foes) >= 2:
                         score += sum(min(card.damage, u.hp) for u in foes) * 0.075
