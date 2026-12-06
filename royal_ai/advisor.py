@@ -12,6 +12,7 @@ from .models import BattleState, PlayerState, Unit
 from .observer import ScreenshotObserver
 from .planner import ScreenTarget, target_for_action
 from .knowledge import CARD_CATALOG, normalize_card
+from .opponent import canonical_card_for_unit
 from .opponent_memory import OpponentMemory
 
 
@@ -61,7 +62,11 @@ class ScreenshotAdvisor:
         opponent_side = "red" if self.player_side == "blue" else "blue"
 
         for detection in observation.visible_units:
-            card = CARDS.get(detection.label)
+            # Unit templates and detector classes are named after the troop
+            # (e.g. "hog"), while the strategy profiles use card keys
+            # ("hog_rider"). Translate instead of silently skipping the unit.
+            key = canonical_card_for_unit(detection.label)
+            card = CARDS.get(key) if key else None
             x1, y1, x2, y2 = detection.box
             cx, cy = (x1+x2)/2, (y1+y2)/2
             lane = "left" if cx < mid_x else "right"
@@ -71,10 +76,9 @@ class ScreenshotAdvisor:
                 progress = max(0.0, min(1.0, (arena_bottom-cy)/max(1, arena_bottom-arena_top)))
             else:
                 progress = max(0.0, min(1.0, (cy-arena_top)/max(1, arena_bottom-arena_top)))
-            if side == opponent_side and progress <= 0.30:
+            if side == opponent_side and progress <= 0.30 and key:
                 # Record only fresh detections close to the opponent deployment
                 # side. Repeated screenshots of the same unit are de-duplicated.
-                key = normalize_card(detection.label)
                 previous = self._last_recorded_play.get(key)
                 now = observation.timer_seconds
                 is_new = previous is None or (now is not None and previous is not None and abs(now-previous) >= 5)
