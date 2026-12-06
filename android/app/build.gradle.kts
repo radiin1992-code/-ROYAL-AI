@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -49,7 +51,7 @@ val generateLauncherIcon by tasks.registering {
     doLast {
         val iconFile = generatedRes.get().file("drawable-nodpi/royal_ai_icon.webp").asFile
         iconFile.parentFile.mkdirs()
-        iconFile.writeBytes(java.util.Base64.getDecoder().decode(encodedIcon.asFile.readText().trim()))
+        iconFile.writeBytes(Base64.getDecoder().decode(encodedIcon.asFile.readText().trim()))
     }
 }
 
