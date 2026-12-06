@@ -49,7 +49,7 @@ UNIT_TO_CARD = {
     "mighty_miner": "mighty_miner", "monk": "monk",
     "mother_witch": "mother_witch", "night_witch": "night_witch",
     "phoenix": "phoenix", "phoenix_big": "phoenix", "royal_ghost": "royal_ghost",
-    "skeleton_dragons": "baby_dragon", "skeleton_barrel": "skeleton_barrel",
+    "skeleton_barrel": "skeleton_barrel",
     "zappies": "zappies", "goblin_demolisher": "goblin_demolisher",
     "goblin_machine": "goblin_machine", "berserker": "berserker",
     "rune_giant": "rune_giant", "boss_bandit": "boss_bandit",
@@ -61,9 +61,63 @@ UNIT_TO_CARD = {
     "graveyard": "graveyard", "rage": "rage", "clone": "clone",
     "royal_delivery": "royal_delivery", "goblin_curse": "goblin_curse",
     "vines": "vines", "spear_goblins": "spear_goblins",
-    "wall_breakers": "wall_breakers", "rascals": "rascals",
-    "elixir_golem": "elixir_golem", "barbarians": "barbarians",
+    "wall_breakers": "wall_breakers",
+    "rascals": "rascals",
+    "elixir_golem": "elixir_golem",
+    "barbarians": "barbarians",
 }
+
+# Arena units that share a card key but appear under several detector labels.
+UNIT_ALIASES = {
+    "archer_queen": "archer_queen",
+    "barbarian_hut": "barbarian_hut",
+    "battle_healer": "battle_healer",
+    "bowler": "bowler",
+    "cannon_cart": "cannon_cart",
+    "electro_giant": "electro_giant",
+    "elixir_collector": "elixir_collector",
+    "elixir_pump": "elixir_collector",
+    "furnace": "furnace",
+    "goblin_gang": "goblin_gang",
+    "goblin_hut": "goblin_hut",
+    "goblinstein": "goblinstein",
+    "ice_wizard": "ice_wizard",
+    "minion_giant": "minion_giant",
+    "minion_horde": "minion_horde",
+    "mortar": "mortar",
+    "prince": "prince",
+    "ronin": "ronin",
+    "skeleton_army": "skeleton_army",
+    "skeleton_king": "skeleton_king",
+    "spirit_empress": "spirit_empress",
+    "suspicious_bush": "suspicious_bush",
+    "three_musketeers": "three_musketeers",
+    "witch": "witch",
+    "x_bow": "x_bow",
+    "xbow": "x_bow",
+    "void": "void",
+    "mirror": "mirror",
+}
+UNIT_TO_CARD.update(UNIT_ALIASES)
+
+
+def canonical_card_for_unit(label):
+    """Map a detector/template label to a catalogue card key, or None."""
+    raw = str(label or "").strip().lower()
+    if not raw:
+        return None
+    candidates = (
+        raw,
+        raw.replace(" ", "_").replace("-", "_").replace(".", ""),
+        raw.replace(" ", "_").replace("-", "_").replace(".", "").removesuffix("_evolution").removesuffix("_evo").removesuffix("_hero"),
+    )
+    for candidate in candidates:
+        mapped = UNIT_TO_CARD.get(candidate)
+        if mapped:
+            return mapped
+        if candidate in CARD_CATALOG or candidate in CARDS:
+            return candidate
+    return None
 
 
 class OpponentCycle:
@@ -131,10 +185,14 @@ class OpponentCycle:
             if str(unit.get("side", "")) != "red":
                 continue
             raw = str(unit.get("name", "")).lower()
-            card = UNIT_TO_CARD.get(raw)
+            card = canonical_card_for_unit(raw)
             if not card or (card not in CARDS and card not in CARD_CATALOG):
                 continue
-            lane = str(unit.get("lane", "left"))
+            lane = str(unit.get("lane", ""))
+            if lane not in ("left", "right"):
+                # An unlabelled lane cannot be tracked without inventing a
+                # position, and inventing one corrupts the cycle estimate.
+                continue
             progress = float(unit.get("progress", 0.5))
             matched = None
             for track in self._tracks:
@@ -171,14 +229,17 @@ class OpponentCycle:
         all_seen = list(dict.fromkeys(self.observed))
         deck = all_seen[:self.deck_size]
         probable_hand = []
+        recent = list(self.observed)[-4:]
         if len(all_seen) >= self.deck_size:
-            recent = list(self.observed)[-4:]
             probable_hand = [c for c in deck if c not in recent]
         return {
             "elixir": round(max(0.0, min(10.0, self.elixir)), 1),
             "uncertainty": round(self.uncertainty, 2),
             "known_deck": deck[:self.deck_size],
             "probable_hand": probable_hand,
+            # Cards just played cannot be in the hidden hand yet. This is a
+            # hint about the opponent's answers, not certainty.
+            "cards_not_yet_cycled_back": list(dict.fromkeys(recent)) if len(self.observed) >= 1 else [],
             "next_cycle_card": list(self.observed)[-4] if len(self.observed) >= 4 else None,
             "recently_played": [name.replace("_", " ") for name in list(self.observed)[-8:]],
             "play_counts": dict(self.counts),
