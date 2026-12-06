@@ -76,20 +76,27 @@ class RoyalAccessibilityService : AccessibilityService() {
 
     private val loop = object : Runnable {
         override fun run() {
-            if (running && Build.VERSION.SDK_INT >= 30 && lastPackage == GAME_PACKAGE && busy.compareAndSet(false, true)) {
+            val activePackage = rootInActiveWindow?.packageName?.toString() ?: lastPackage
+            if (running && Build.VERSION.SDK_INT >= 30 && activePackage == GAME_PACKAGE && busy.compareAndSet(false, true)) {
                 takeScreenshot(Display.DEFAULT_DISPLAY, worker, object : TakeScreenshotCallback {
                     override fun onSuccess(screenshot: ScreenshotResult) {
                         try {
-                            val bitmap = Bitmap.wrapHardwareBuffer(
-                                screenshot.hardwareBuffer,
-                                screenshot.colorSpace
-                            ) ?: return
+                            val hardwareBuffer = screenshot.hardwareBuffer
+                            val bitmap = try {
+                                Bitmap.wrapHardwareBuffer(hardwareBuffer, screenshot.colorSpace)
+                            } finally {
+                                hardwareBuffer.close()
+                            }
+                            if (bitmap == null) {
+                                busy.set(false)
+                                return
+                            }
                             val copy = bitmap.copy(Bitmap.Config.ARGB_8888, false)
-                            screenshot.hardwareBuffer.close()
                             worker.execute {
                                 try {
                                     val command = sendFrame(copy)
-                                    if (command != null && running && lastPackage == GAME_PACKAGE) {
+                                    val currentPackage = rootInActiveWindow?.packageName?.toString() ?: lastPackage
+                                    if (command != null && running && currentPackage == GAME_PACKAGE) {
                                         performPlacement(command)
                                     }
                                 } finally {
@@ -107,7 +114,7 @@ class RoyalAccessibilityService : AccessibilityService() {
                     }
                 })
             }
-            handler.postDelayed(this, 900)
+            handler.postDelayed(this, 1200)
         }
     }
 
