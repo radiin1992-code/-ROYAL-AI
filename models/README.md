@@ -12,6 +12,24 @@ A battlefield detector alone does not identify the four cards in the player's
 hand. Both models must be trained on licensed data and validated on held-out
 footage from multiple devices before live automation can be enabled.
 
+## Prepare a screen recording for annotation
+
+The repository includes `training/prepare_screen_recording.py`. It extracts
+sampled battlefield frames and the four hand-card crops, then writes a CSV
+template for verified labels. It deliberately does not guess card names.
+
+Example:
+```bash
+python -m pip install opencv-python
+python training/prepare_screen_recording.py --video match.mp4 --out datasets/match_01 --battle-start 60 --interval 1
+```
+
+Review `datasets/match_01/hand_labels.csv` and fill in the canonical
+`card_key` for each crop only when the card is visually certain. Battlefield
+frames still need object bounding-box annotations in YOLO format. Split
+recordings by match/player into train and validation sets; do not put adjacent
+frames from the same match in both splits.
+
 ## Training
 
 Arena detector:
