@@ -1,6 +1,8 @@
 """Compact sandbox combat profiles. These are abstractions, not live balance stats."""
 from dataclasses import dataclass
 
+from .knowledge import CARD_CATALOG
+
 @dataclass(frozen=True)
 class Card:
     name: str
@@ -51,4 +53,18 @@ CARDS = {
     "electro_spirit": Card("Electro Spirit",1,"swarm",120,45,1.5,2,splash=True,air=True),
     "minion_horde": Card("Minion Horde",5,"air_splash",500,100,1.2,3,splash=True,air=True),
 }
+# Fill the catalogue with conservative profiles for cards whose full combat
+# statistics are not yet modeled. Unknown spells are deliberately excluded by
+# the policy rather than cast without an effect model.
+for _key, _ref in CARD_CATALOG.items():
+    if _key in CARDS or _ref.elixir is None:
+        continue
+    if _ref.kind == "spell":
+        _role = "unsupported_spell"
+    elif _ref.kind == "building":
+        _role = "building"
+    else:
+        _role = "generic"
+    CARDS[_key] = Card(_ref.name, _ref.elixir, _role)
+
 STARTER_DECK = ["knight","archers","giant","fireball","skeletons","musketeer","mini_pekka","zap"]
