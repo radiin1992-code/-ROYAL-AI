@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - "training/train_detector.py"
+      - "training/requirements.txt"
       - ".github/workflows/train-battlefield-detector.yml"
   workflow_dispatch:
     inputs:
