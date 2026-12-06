@@ -1,6 +1,11 @@
 name: Train battlefield detector candidate
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "training/train_detector.py"
+      - ".github/workflows/train-battlefield-detector.yml"
   workflow_dispatch:
     inputs:
       epochs:
@@ -44,18 +49,22 @@ jobs:
           print("Dataset downloaded:", dataset.location)
           PY
       - name: Train and export candidate model
+        env:
+          TRAIN_EPOCHS: ${{ inputs.epochs }}
+          TRAIN_IMAGE_SIZE: ${{ inputs.image_size }}
         run: |
+          EPOCHS="${TRAIN_EPOCHS:-25}"
+          IMAGE_SIZE="${TRAIN_IMAGE_SIZE:-416}"
           python training/train_detector.py \
             --data datasets/battlefield/data.yaml \
             --output models/battlefield_candidate \
-            --epochs "${{ inputs.epochs }}" \
-            --imgsz "${{ inputs.image_size }}" \
+            --epochs "$EPOCHS" \
+            --imgsz "$IMAGE_SIZE" \
             --batch 4 --device cpu \
             --android-assets /tmp/royal-ai-assets
       - name: Upload candidate and validation metrics
         uses: actions/upload-artifact@v4
         with:
           name: royal-ai-battlefield-detector-candidate
-          path: |
-            models/battlefield_candidate/
+          path: models/battlefield_candidate/
           if-no-files-found: error
