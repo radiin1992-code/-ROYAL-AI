@@ -50,13 +50,28 @@ def canonical_classes(names):
 
 
 def build_class_remap(names):
-    """Merge ally/enemy labels into one card class and drop unsupported labels."""
-    mapping, unmapped, collisions = canonical_classes(names)
+    """Keep ally/enemy ownership in separate detector classes; drop unsupported labels."""
     canonical_names = []
     remap = {}
-    for old_index, key in enumerate(mapping):
-        if key is None:
+    unmapped = []
+    collisions = []
+    seen = {}
+    for old_index, raw in enumerate(names):
+        label = str(raw).strip().lower()
+        prefix = "ally_" if label.startswith("ally_") else (
+            "enemy_" if label.startswith("enemy_") else ""
+        )
+        card_key = canonical_card_for_unit(label)
+        if not card_key:
+            unmapped.append((old_index, raw))
             continue
+        # Ownership must survive detection after a troop crosses the river.
+        # The Android side resolver already understands these prefixes.
+        key = prefix + card_key
+        if key in seen:
+            collisions.append((seen[key], old_index, raw, key))
+        else:
+            seen[key] = old_index
         if key not in canonical_names:
             canonical_names.append(key)
         remap[old_index] = canonical_names.index(key)

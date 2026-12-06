@@ -36,14 +36,14 @@ class DetectorClassMappingTests(unittest.TestCase):
         self.assertEqual(len(collisions), 1)
         self.assertEqual(collisions[0][3], "hog_rider")
 
-    def test_side_labels_merge_and_unknown_labels_are_dropped(self):
+    def test_side_labels_keep_ownership_and_unknown_labels_are_dropped(self):
         names, remap, unmapped, collisions = build_class_remap(
             ["ally_knight", "enemy_knight", "not-a-card", "hog-rider", "enemy_hog"]
         )
-        self.assertEqual(names, ["knight", "hog_rider"])
-        self.assertEqual(remap, {0: 0, 1: 0, 3: 1, 4: 1})
+        self.assertEqual(names, ["ally_knight", "enemy_knight", "hog_rider", "enemy_hog_rider"])
+        self.assertEqual(remap, {0: 0, 1: 1, 3: 2, 4: 3})
         self.assertEqual(unmapped, [(2, "not-a-card")])
-        self.assertEqual(len(collisions), 2)
+        self.assertEqual(collisions, [])
 
 
 class DatasetConverterTests(unittest.TestCase):

@@ -1,5 +1,5 @@
 name: Build Android APK with trained models
-# Packages only matching detector and hand-classifier candidates that pass validation; both must share one source revision.
+# Packages only matching detector and hand-classifier candidates that pass validation; ownership labels remain side-specific.
 # Shared revision trigger for both model candidate workflows.
 
 on:
