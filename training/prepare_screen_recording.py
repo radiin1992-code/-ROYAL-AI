@@ -22,7 +22,7 @@ def main():
                         help="Seconds between sampled battle frames")
     parser.add_argument("--hand-top", type=float, default=0.865,
                         help="Top of hand ROI as fraction of frame height")
-    parser.add_argument("--hand-bottom", type=float, default=0.995,
+    parser.add_argument("--hand-bottom", type=float, default=0.955,
                         help="Bottom of hand ROI as fraction of frame height")
     args = parser.parse_args()
 
@@ -49,9 +49,10 @@ def main():
     battle_dir.mkdir(parents=True, exist_ok=True)
     hand_dir.mkdir(parents=True, exist_ok=True)
 
-    # Four equal horizontal crops across the lower hand row. Keep the full
-    # card art and elixir badge; labels are intentionally left for review.
-    x_edges = [0.17, 0.375, 0.58, 0.785, 0.99]
+    # Match the exact calibrated card centers and width used by OnDeviceVision.
+    # This keeps training crops aligned with the four runtime hand slots.
+    centers = [0.311, 0.498, 0.687, 0.875]
+    half_width = 0.080
     y1, y2 = int(height * args.hand_top), int(height * args.hand_bottom)
     records = []
     sample_times = []
@@ -76,8 +77,8 @@ def main():
             "labels_verified": False,
         })
         for slot in range(4):
-            x1 = int(width * x_edges[slot])
-            x2 = int(width * x_edges[slot + 1])
+            x1 = int(width * (centers[slot] - half_width))
+            x2 = int(width * (centers[slot] + half_width))
             crop = frame[y1:y2, x1:x2]
             crop_name = f"t{stamp}_slot{slot + 1}.jpg"
             cv2.imwrite(str(hand_dir / crop_name), crop,
