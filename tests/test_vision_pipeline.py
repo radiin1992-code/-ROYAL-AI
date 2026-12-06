@@ -14,12 +14,13 @@ import cv2
 import numpy as np
 
 from royal_ai.advisor import ScreenshotAdvisor
-from royal_ai.android_runtime import analyze_state
+from royal_ai.android_runtime import analyze_state, _placement_coordinates
 from royal_ai.cards import CARDS
 from royal_ai.knowledge import CARD_CATALOG
 from royal_ai.observer import Detection, Layout, Observation, ScreenshotObserver
 from royal_ai.opponent import OpponentCycle, canonical_card_for_unit
 from royal_ai.opponent_memory import OpponentMemory
+from royal_ai.models import Action
 
 WIDTH, HEIGHT = 576, 1024
 
@@ -177,6 +178,38 @@ class AdvisorPerceptionTests(unittest.TestCase):
             advisor.analyze("frame")
             memory = advisor.opponent_memory.estimate()
             self.assertEqual(memory["recently_played"], ["hog_rider"])
+
+
+class AndroidRuntimePlacementTests(unittest.TestCase):
+    def test_defender_is_placed_relative_to_the_live_enemy_position(self):
+        action = Action("play", "mini_pekka", "left", "defensive")
+        x, y = _placement_coordinates(
+            action, "blue",
+            [{"side": "red", "lane": "left", "screen_y": 0.62}],
+        )
+        self.assertAlmostEqual(x, 0.25)
+        self.assertAlmostEqual(y, 0.69)
+
+    def test_defensive_building_is_centered_to_pull_a_win_condition(self):
+        action = Action("play", "cannon", "right", "defensive")
+        x, y = _placement_coordinates(
+            action, "blue",
+            [{"side": "red", "lane": "right", "screen_y": 0.58}],
+        )
+        self.assertAlmostEqual(x, 0.50)
+        self.assertAlmostEqual(y, 0.65)
+
+    def test_area_spell_targets_the_detected_enemy_cluster(self):
+        action = Action("play", "fireball", "right", "spell_cluster")
+        x, y = _placement_coordinates(
+            action, "blue",
+            [
+                {"side": "red", "lane": "right", "screen_x": 0.70, "screen_y": 0.35},
+                {"side": "red", "lane": "right", "screen_x": 0.78, "screen_y": 0.43},
+            ],
+        )
+        self.assertAlmostEqual(x, 0.74)
+        self.assertAlmostEqual(y, 0.39)
 
 
 class AndroidRuntimeContractTests(unittest.TestCase):
