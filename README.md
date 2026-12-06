@@ -15,8 +15,21 @@ Clash Royale strategy research project: local battle sandbox, tactical matchup l
 - Persistent observed opponent plays, estimated elixir regeneration, and approximate 4-card cycle return.
 - Local two-side sandbox and AI-vs-AI match runner.
 
+## Android Accessibility companion
+An Android companion source project now lives under `android/`. It requests the system Accessibility permission, captures screenshots using the Android Accessibility screenshot API, and can dispatch a card drag gesture. It only sends input while the active app is Clash Royale and has explicit Start/STOP controls.
+
+The companion communicates with a loopback-only Python bridge:
+```bash
+python -m pip install opencv-python-headless
+python -m royal_ai.http_bridge
+``
+The Android app's Start button arms the Python bridge; STOP disarms it. Build the APK with the GitHub Actions workflow named **Android companion build** and download its artifact from the workflow run.
+
+## Visual recognition data
+The observer now performs multi-scale template matching and rejects close/ambiguous card matches rather than guessing. Use `tools/collect_template.py` to create labeled crops from clean game screenshots. The repository does not include real card/unit image datasets yet, so recognition will intentionally refuse to play until templates are added and calibrated.
+
 ## Current live automation status — important
-The repository still does **not** contain a working Android AccessibilityService/input adapter. `LiveRunner` is the tested decision and controller interface only; it cannot tap or drag by itself. Screenshot perception also requires real, correctly cropped card and troop templates, and template matching alone is not reliable under all animations, effects, and overlaps. No claim is made that the bot can autonomously play live ranked matches or that it is perfect.
+The repository now contains Android AccessibilityService source and a local bridge, but these have not yet been built and device-tested. The Android app requires a separate Python bridge process running on the same phone; the source is not a self-contained APK with the strategy engine embedded. No claim is made that the bot can autonomously play live matches reliably or that it is perfect.
 
 A screenshot cannot reveal the opponent's hidden hand or exact elixir. Elixir is a model estimate based on confirmed card plays and observed match time; if observation starts mid-match, the estimate is uncertain. Only positively identified card plays should be recorded.
 
@@ -36,7 +49,10 @@ A platform adapter must provide `place_card(slot, x, y)` and pass current screen
 - `royal_ai/opponent_memory.py` — persistent observed-play, cycle, and elixir model
 - `royal_ai/observer.py` — screenshot perception and hand-slot mapping
 - `royal_ai/advisor.py` — screenshot-to-strategy pipeline
-- `royal_ai/live.py` — guarded live-decision loop and controller contract
+- `royal_ai/live.py` — guarded live-decision loop
+- `royal_ai/http_bridge.py` — loopback screenshot/action bridge
+- `android/` — Android Accessibility companion source
+- `tools/collect_template.py` — manually labeled visual template collector
 - `royal_ai/agent.py` — tactical decision policy
 - `royal_ai/engine.py` — simplified local battle simulator
 - `tests/` — automated regression tests
