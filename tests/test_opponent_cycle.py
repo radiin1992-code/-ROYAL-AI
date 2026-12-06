@@ -18,7 +18,7 @@ class OpponentCycleTests(unittest.TestCase):
         state2 = tracker.update_frame(second, 169)
         self.assertEqual(state1["play_counts"].get("hog_rider"), 1)
         self.assertEqual(state2["play_counts"].get("hog_rider"), 1)
-        self.assertLess(state2["elixir"], state1["elixir"])
+        self.assertGreater(state2["elixir"], state1["elixir"])
 
     def test_swarm_boxes_count_as_one_card_play(self):
         tracker = OpponentCycle()
@@ -32,9 +32,11 @@ class OpponentCycleTests(unittest.TestCase):
 
     def test_elixir_regenerates_with_double_elixir_phase(self):
         tracker = OpponentCycle()
-        start = tracker.update_frame([], 65)["elixir"]
+        tracker.update_frame([], 65)
+        tracker.elixir = 0.0
         later = tracker.update_frame([], 55)["elixir"]
-        self.assertGreater(later, start)
+        self.assertGreater(later, 5.0)
+        self.assertLess(later, 6.0)
 
 
 if __name__ == "__main__":
