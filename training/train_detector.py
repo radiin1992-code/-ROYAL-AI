@@ -90,6 +90,7 @@ def main():
         patience=5,
         workers=2,
         cache=False,
+        fraction=0.25,
     )
     best = Path(result.save_dir) / "weights" / "best.pt"
     if not best.is_file():
