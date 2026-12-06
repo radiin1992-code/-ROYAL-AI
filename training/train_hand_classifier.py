@@ -15,7 +15,6 @@ from pathlib import Path
 ALIASES = {
     "lighhning": "lightning",
     "royale_giant": "royal_giant",
-    "royal_egiant": "royal_giant",
 }
 
 
@@ -60,9 +59,9 @@ def normalize_dataset(source, destination):
             for item in files:
                 shutil.copy2(item, target / item.name)
 
-    return [normalized[name] for name in original_classes], {
+    return sorted(normalized.values()), {
         "source_classes": original_classes,
-        "canonical_classes": [normalized[name] for name in original_classes],
+        "canonical_classes": sorted(normalized.values()),
         "train_images": sum(1 for p in (destination / "train").rglob("*") if p.is_file()),
         "val_images": sum(1 for p in (destination / "val").rglob("*") if p.is_file()),
     }
