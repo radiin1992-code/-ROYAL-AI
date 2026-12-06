@@ -7,6 +7,8 @@ on:
       - "android/**"
       - "royal_ai/**"
       - "assets/card_catalog.json"
+      - "tools/download_card_icons.py"
+      - "docs/**"
       - ".github/workflows/android.yml"
   pull_request:
     branches: [main]
