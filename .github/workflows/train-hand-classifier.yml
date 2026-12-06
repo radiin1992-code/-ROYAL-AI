@@ -45,20 +45,10 @@ jobs:
           from roboflow import Roboflow
           rf = Roboflow(api_key=os.environ["ROBOFLOW_API_KEY"])
           project = rf.workspace("evgeny-9crvq").project("cards-clash-royale")
-          dataset = None
-          errors = []
-          for version_number in (1, 2):
-              try:
-                  dataset = project.version(version_number).download(
-                      "folder", location="datasets/hand_cards"
-                  )
-                  print("Downloaded classification dataset version:", version_number)
-                  break
-              except RuntimeError as exc:
-                  errors.append(f"v{version_number}: {exc}")
-          if dataset is None:
-              raise SystemExit("No downloadable classification dataset version: " + " | ".join(errors))
-          print("Classification dataset downloaded:", dataset.location)
+          dataset = project.version(12).download(
+              "folder", location="datasets/hand_cards"
+          )
+          print("Downloaded classification dataset version 12:", dataset.location)
           PY
       - name: Train and export hand classifier candidate
         run: |
