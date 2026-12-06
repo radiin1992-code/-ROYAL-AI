@@ -82,6 +82,26 @@ class OpponentCycleTests(unittest.TestCase):
         self.assertEqual(action.lane, "left")
         self.assertEqual(action.placement, "defensive")
 
+    def test_air_push_never_gets_a_ground_only_defender(self):
+        from royal_ai.agent import StrategyAgent
+        from royal_ai.models import BattleState, PlayerState, Unit
+
+        state = BattleState(
+            players={
+                "blue": PlayerState(elixir=7, hand=["mini_pekka", "knight", "skeletons", "giant"]),
+                "red": PlayerState(elixir=4, hand=[]),
+            },
+            units=[
+                Unit(
+                    name="balloon", side="red", lane="right",
+                    hp=1200, max_hp=1200, damage=180, speed=0.7,
+                    attack_range=1, role="win_condition", progress=0.72,
+                )
+            ],
+        )
+        action = StrategyAgent().choose(state, "blue")
+        self.assertEqual(action.kind, "wait")
+
 
 if __name__ == "__main__":
     unittest.main()
