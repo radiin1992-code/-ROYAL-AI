@@ -84,7 +84,7 @@ jobs:
           hand_report = json.loads(
               Path("/tmp/royal-ai-hand/validation.json").read_text(encoding="utf-8")
           )
-          detector_map50 = detector_report.get("metrics/mAP50(B)")
+          detector_map50 = detector_report.get("map50")\n          if detector_map50 is None:\n              detector_map50 = (detector_report.get("metrics") or {}).get("metrics/mAP50(B)")\n          if detector_map50 is None:\n              detector_map50 = detector_report.get("metrics/mAP50(B)")
           hand_test = hand_report.get("test") or hand_report.get("validation", {})
           hand_top1 = hand_test.get("metrics/accuracy_top1")
           if detector_map50 is None or float(detector_map50) < 0.25:
