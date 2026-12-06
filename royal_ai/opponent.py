@@ -77,7 +77,7 @@ class OpponentCycle:
         self.__init__(self.deck_size)
 
     def record_play(self, card_name):
-        name = str(card_name or "").strip().lower()
+        name = str(card_name or "").strip().lower().replace(" ", "_").replace(".", "").replace("-", "_")
         if not name:
             return False
         profile = CARDS.get(name)
@@ -171,6 +171,7 @@ class OpponentCycle:
             "known_deck": deck[:self.deck_size],
             "probable_hand": probable_hand,
             "next_cycle_card": list(self.observed)[-4] if len(self.observed) >= 4 else None,
-            "recently_played": list(self.observed)[-8:],
+            "recently_played": [name.replace("_", " ") for name in list(self.observed)[-8:]],
             "play_counts": dict(self.counts),
+            "confidence": "observed-history-only",
         }
