@@ -17,6 +17,7 @@ def main():
     parser.add_argument("--epochs", type=int, default=80)
     parser.add_argument("--imgsz", type=int, default=224)
     parser.add_argument("--device", default="cpu")
+    parser.add_argument("--android-assets", default="android/app/src/main/assets")
     args = parser.parse_args()
 
     root = Path(args.data).resolve()
@@ -57,7 +58,12 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     import shutil
     shutil.copy2(export_path, output / "royal_ai_hand_classifier.tflite")
-    (output / "classes.json").write_text(json.dumps(classes, indent=2), encoding="utf-8")
+    manifest = output / "royal_ai_hand_classes.json"
+    manifest.write_text(json.dumps(classes, indent=2), encoding="utf-8")
+    android_assets = Path(args.android_assets).resolve()
+    android_assets.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(output / "royal_ai_hand_classifier.tflite", android_assets / "royal_ai_hand_classifier.tflite")
+    shutil.copy2(manifest, android_assets / "royal_ai_hand_classes.json")
     print(f"Exported {output / 'royal_ai_hand_classifier.tflite'}")
 
 
