@@ -35,6 +35,7 @@ class RoyalAccessibilityService : AccessibilityService() {
     @Volatile private var lastPackage: String? = null
     @Volatile private var pythonReady = false
     @Volatile private var pendingCard: String? = null
+    @Volatile private var pendingSlot: Int = -1
     @Volatile private var pendingAtMs: Long = 0L
     @Volatile private var lastGestureAtMs: Long = 0L
     private val vision by lazy { OnDeviceVision(applicationContext) }
@@ -109,13 +110,13 @@ class RoyalAccessibilityService : AccessibilityService() {
                                             val slots = state.optJSONArray("hand_slots")
                                             val pending = pendingCard
                                             if (pending != null) {
-                                                var stillHeld = false
-                                                if (slots != null) {
-                                                    for (i in 0 until slots.length()) {
-                                                        if (slots.optString(i) == pending) stillHeld = true
-                                                    }
+                                                val sameSlotStillHasCard = slots != null &&
+                                                    pendingSlot in 0 until slots.length() &&
+                                                    slots.optString(pendingSlot) == pending
+                                                if (!sameSlotStillHasCard || now - pendingAtMs > 5500L) {
+                                                    pendingCard = null
+                                                    pendingSlot = -1
                                                 }
-                                                if (!stillHeld || now - pendingAtMs > 5500L) pendingCard = null
                                             }
                                             val command = state.optJSONObject("command")
                                             val action = state.optJSONObject("action")
@@ -178,7 +179,9 @@ class RoyalAccessibilityService : AccessibilityService() {
             val metrics = resources.displayMetrics
             val width = metrics.widthPixels.toFloat()
             val height = metrics.heightPixels.toFloat()
-            val startX = width * ((slot + 0.5f) / 4f)
+            // Match the exact calibrated card centers used by OnDeviceVision.
+            val handCenters = floatArrayOf(0.311f, 0.498f, 0.687f, 0.875f)
+            val startX = width * handCenters[slot]
             val startY = height * 0.91f
             val endX = width * x.toFloat()
             val endY = height * y.toFloat()
@@ -196,12 +199,16 @@ class RoyalAccessibilityService : AccessibilityService() {
                 }
 
                 override fun onCancelled(gestureDescription: GestureDescription?) {
-                    if (pendingCard == card) pendingCard = null
+                    if (pendingCard == card) {
+                        pendingCard = null
+                        pendingSlot = -1
+                    }
                     gestureBusy.set(false)
                 }
             }, mainHandler)
             if (accepted) {
                 pendingCard = card
+                pendingSlot = slot
                 pendingAtMs = SystemClock.elapsedRealtime()
                 lastGestureAtMs = pendingAtMs
             } else {
