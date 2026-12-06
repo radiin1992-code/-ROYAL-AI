@@ -11,6 +11,8 @@ from .cards import CARDS
 from .models import BattleState, PlayerState, Unit
 from .observer import ScreenshotObserver
 from .planner import ScreenTarget, target_for_action
+from .knowledge import CARD_CATALOG, normalize_card
+from .opponent_memory import OpponentMemory
 
 
 @dataclass
@@ -22,10 +24,24 @@ class Advice:
 
 
 class ScreenshotAdvisor:
-    def __init__(self, observer=None, agent=None, player_side="blue"):
+    def __init__(self, observer=None, agent=None, player_side="blue", opponent_memory=None):
         self.observer = observer or ScreenshotObserver()
         self.agent = agent or StrategyAgent()
         self.player_side = player_side
+        self.opponent_memory = opponent_memory or OpponentMemory()
+        self._last_recorded_play = {}
+
+    def start_match(self, match_id=None):
+        """Reset opponent history at the beginning of a new match."""
+        self._last_recorded_play = {}
+        self.opponent_memory.start_match(match_id)
+
+    def record_opponent_play(self, card_name, time_remaining=None, confidence=1.0):
+        """Record a positively identified opponent card play."""
+        key = normalize_card(card_name)
+        ref = CARD_CATALOG.get(key)
+        cost = ref.elixir if ref else None
+        self.opponent_memory.record_play(key, time_remaining, cost, confidence)
 
     def analyze(self, screenshot):
         observation = self.observer.observe(screenshot)
@@ -57,6 +73,16 @@ class ScreenshotAdvisor:
                 progress = max(0.0, min(1.0, (arena_bottom-cy)/max(1, arena_bottom-arena_top)))
             else:
                 progress = max(0.0, min(1.0, (cy-arena_top)/max(1, arena_bottom-arena_top)))
+            if side == opponent_side and progress <= 0.30:
+                # Record only fresh detections close to the opponent deployment
+                # side. Repeated screenshots of the same unit are de-duplicated.
+                key = normalize_card(detection.label)
+                previous = self._last_recorded_play.get(key)
+                now = observation.timer_seconds
+                is_new = previous is None or (now is not None and previous is not None and abs(now-previous) >= 5)
+                if is_new:
+                    self.record_opponent_play(key, now, detection.confidence)
+                    self._last_recorded_play[key] = now
             state.units.append(Unit(
                 name=card.name, side=side, lane=lane,
                 hp=card.hp, max_hp=card.hp, damage=card.damage,
