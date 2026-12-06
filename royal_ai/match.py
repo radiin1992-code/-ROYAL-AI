@@ -32,6 +32,12 @@ def new_match(blue_deck=None, red_deck=None):
     return BattleState(players=players)
 
 
+class PassiveOpponent:
+    """Never plays; control opponent for checking that pushes can reach towers."""
+    def choose(self, state, side="red", **_kwargs):
+        return Action("wait")
+
+
 class CycleOpponent:
     """Deterministic baseline player used to test the policy against varied decks."""
 
@@ -115,6 +121,21 @@ def run_policy_tournament(rounds=1):
                  "rocket", "the_log", "goblin_gang", "ice_spirit"],
     }
     results = []
+    control = simulate(
+        blue_deck=STARTER_DECK,
+        red_deck=STARTER_DECK,
+        blue_agent=StrategyAgent(),
+        red_agent=PassiveOpponent(),
+    )
+    results.append({
+        "archetype": "passive_control",
+        "winner": control.winner or "time_limit",
+        "seconds_played": 180 - control.time_left,
+        "blue_tower_hp": sum(t.hp for (side, _), t in control.towers.items() if side == "blue"),
+        "red_tower_hp": sum(t.hp for (side, _), t in control.towers.items() if side == "red"),
+        "invalid_actions": sum(line.startswith("INVALID_ACTION:") for line in control.log),
+        "plays": sum(" deployed " in line for line in control.log),
+    })
     for _ in range(max(1, int(rounds))):
         for name, deck in archetypes.items():
             state = simulate(
