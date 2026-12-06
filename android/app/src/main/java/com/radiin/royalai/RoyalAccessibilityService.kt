@@ -25,6 +25,25 @@ class RoyalAccessibilityService : AccessibilityService() {
         @Volatile var running: Boolean = false
         private const val GAME_PACKAGE = "com.supercell.clashroyale"
         private const val BRIDGE = "http://127.0.0.1:8765"
+
+        fun setAutomationEnabled(enabled: Boolean) {
+            running = enabled
+            Thread {
+                try {
+                    val endpoint = if (enabled) "/arm" else "/disarm"
+                    val connection = (URL("$BRIDGE$endpoint").openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 700
+                        readTimeout = 700
+                    }
+                    connection.inputStream.close()
+                    connection.disconnect()
+                } catch (_: Exception) {
+                    // The UI remains stopped if the local decision bridge is unavailable.
+                    if (enabled) running = false
+                }
+            }.start()
+        }
     }
 
     private val handler = Handler(Looper.getMainLooper())
