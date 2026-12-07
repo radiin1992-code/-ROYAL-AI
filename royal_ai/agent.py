@@ -28,6 +28,18 @@ def _is_air_threat(unit):
     return name in AIR_UNITS
 
 
+def _approach_multiplier(unit, side):
+    """Bounded urgency bonus for a tracked enemy moving toward our tower."""
+    try:
+        velocity_y = float(unit.velocity_y)
+    except (AttributeError, TypeError, ValueError):
+        return 1.0
+    if not math.isfinite(velocity_y):
+        return 1.0
+    moving_toward = (side == "blue" and velocity_y > 0) or (side == "red" and velocity_y < 0)
+    return 1.0 + min(0.25, abs(velocity_y) * 0.45) if moving_toward else 1.0
+
+
 def _best_spell_cluster(units, radius=0.13):
     """Return the largest observed screen-space cluster; never group by lane alone."""
     points = []
@@ -67,13 +79,7 @@ class StrategyAgent:
             danger[lane] = sum(
                 (u.damage * 2.4 + u.hp * 0.035) *
                 (1.0 + max(0.0, u.progress - 0.35)) *
-                (
-                    1.0 + min(0.25, abs(float(u.velocity_y)) * 0.45)
-                    if u.velocity_y is not None and
-                    ((side == "blue" and u.velocity_y > 0) or
-                     (side == "red" and u.velocity_y < 0))
-                    else 1.0
-                )
+                _approach_multiplier(u, side)
                 for u in incoming
             )
             if tower.hp < 650:
