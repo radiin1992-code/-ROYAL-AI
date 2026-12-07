@@ -206,3 +206,10 @@ Audit baseline: `main` at `ae7d4e4d20d75ba286a1eb26b8e4acb4b42243c8`
 - Added regression coverage for partial hands, ambiguous dropouts, baseline
   recovery, and subsequent confirmed plays. The root and Android-embedded
   Python runtime files are synchronized.
+
+
+## Opponent tracking from either player side
+
+- The live runtime accepts either `blue` or `red` as the local player's side, but the opponent-cycle tracker previously counted only `red` deployments. When the local player was `red`, enemy `blue` deployments were silently ignored, so opponent deck, cycle, and elixir context became incomplete.
+- `OpponentCycle.update_frame` now accepts an explicit `opponent_side` (defaulting to `red` for existing callers) and validates it. The Android runtime passes the actual opposing side derived from `player_side`.
+- Added regression tests for blue-side opponent observations and invalid side values. Root and embedded Android opponent/runtime modules are synchronized.
