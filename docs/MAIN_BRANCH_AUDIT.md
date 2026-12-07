@@ -1,6 +1,6 @@
 # ROYAL AI main-branch audit
 
-Audit baseline: `main` at `388d73494e53b5aee8c3fa8933b5a887205a8f9b`
+Audit baseline: `main` at `7f3a181b683c94fd0313ed3adf7b81061c48753c`
 (2026-12-07). This is a source review, not a physical-device acceptance report.
 
 ## Confirmed architecture
@@ -28,24 +28,32 @@ Audit baseline: `main` at `388d73494e53b5aee8c3fa8933b5a887205a8f9b`
    longer permanently locks that card until the game consumes it. A bounded
    retry cooldown is applied to the affected card/slot, and a different
    available card may still be played during that cooldown.
-5. **Mobile detector cost.** Candidate boxes are confidence-sorted and capped
+5. **Screen-space spell targeting.** Strategy scoring now requires a real local
+   cluster of at least two observed troops before spending an area spell; two
+   detections merely sharing a lane are not enough. The runtime centers the
+   spell on the densest local group and ignores distant outliers.
+6. **Motion-aware lane urgency.** Tracked unit motion vectors now flow into the
+   tactical state. An enemy moving toward the player's tower adds a bounded
+   urgency bonus to that lane; malformed or non-finite motion values are
+   rejected. The strategy never treats audio alone as a card identity.
+7. **Mobile detector cost.** Candidate boxes are confidence-sorted and capped
    at 400 before quadratic NMS to bound worst-case CPU work.
-6. **Model readiness cost.** Model integrity validation is synchronized and
+8. **Model readiness cost.** Model integrity validation is synchronized and
    both successful and failed results are cached for the process lifetime.
    Android app assets are immutable after installation, so repeating three
    model hash checks and interpreter initialization every second is unnecessary.
-7. **Live UI wording.** The main action is labelled START LIVE AI rather than
+9. **Live UI wording.** The main action is labelled START LIVE AI rather than
    describing the app as a supervised test. The status still honestly reports
    that real-match recognition and device touch calibration are unverified.
-8. **Phone-sized controls.** The main activity now wraps controls and the long
+10. **Phone-sized controls.** The main activity now wraps controls and the long
    diagnostics panel in a scroll view so STOP ALL remains reachable on smaller
    displays.
-9. **Python runtime parity.** The seven embedded strategy/runtime modules are
+11. **Python runtime parity.** The seven embedded strategy/runtime modules are
    kept byte-identical to their root Python counterparts and checked by CI.
-10. **Fresh action commands.** Android validates command expiry before delayed
+12. **Fresh action commands.** Android validates command expiry before delayed
    gesture dispatch and verifies card selection from a fresh screenshot before
    sending the arena tap.
-11. **Diagnostics.** The app surfaces screenshot geometry, inference time,
+13. **Diagnostics.** The app surfaces screenshot geometry, inference time,
     detection count, hand recognition, tower detections, state parsing,
     decision, action status, latency, and last error.
 
