@@ -122,7 +122,6 @@ class StrategyAgent:
         best_score = -1e9
         opponent_low = (opponent_elixir is not None and
                         opponent_elixir + max(0.0, opponent_uncertainty) <= 2.5)
-        opponent_cycle = {str(card).lower().replace(" ", "_") for card in opponent_unavailable_cards}
         for name, card in affordable:
             for lane in LANES:
                 foes = enemy_by_lane[lane]
@@ -201,10 +200,6 @@ class StrategyAgent:
                 # is safe. Unknown opponent elixir is never treated as zero.
                 if opponent_low and not urgent and lane != defend_lane:
                     score += 12 if card.role == "win_condition" else 6
-                # A card still outside the opponent cycle cannot be their
-                # immediate response; this is a small, uncertainty-aware bonus.
-                if opponent_low and name in opponent_cycle:
-                    score += 2
 
                 # Preserve enough elixir to answer an active dangerous push.
                 reserve = 2.0 if max(danger.values()) > 35 else 0.0
