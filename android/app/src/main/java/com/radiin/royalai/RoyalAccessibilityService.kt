@@ -197,17 +197,23 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                 pendingCard = null
                                                 pendingSlot = -1
                                             }
+                                            val command = state.optJSONObject("command")
                                             val blocked = blockedCard
                                             if (blocked != null) {
                                                 val stillInSlot = slots != null &&
                                                     blockedSlot in 0 until slots.length() &&
                                                     slots.optString(blockedSlot) == blocked
-                                                if (stillInSlot && now < blockedUntilMs) return@post
-                                                blockedCard = null
-                                                blockedSlot = -1
-                                                blockedUntilMs = 0L
+                                                val sameBlockedCommand = command?.optString("card") == blocked &&
+                                                    command.optInt("slot", -1) == blockedSlot
+                                                if (stillInSlot && now < blockedUntilMs && sameBlockedCommand) {
+                                                    return@post
+                                                }
+                                                if (!stillInSlot || now >= blockedUntilMs) {
+                                                    blockedCard = null
+                                                    blockedSlot = -1
+                                                    blockedUntilMs = 0L
+                                                }
                                             }
-                                            val command = state.optJSONObject("command")
                                             val action = state.optJSONObject("action")
                                             val commandExpiry = command?.optLong("expires_at_ms", 0L) ?: 0L
                                             val commandFresh = commandExpiry > System.currentTimeMillis() &&
