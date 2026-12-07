@@ -257,7 +257,7 @@ class RoyalAccessibilityService : AccessibilityService() {
             val frameHeight = lastFrameHeight
             // Vision-driven moves must match screenshot geometry. Basic mode has
             // no screenshot pipeline, so use the live display dimensions directly.
-            if (!basicMode && (frameWidth < 300 || frameHeight < 500 ||
+            if (!basicMode && (frameWidth < 500 || frameHeight < 250 ||
                 kotlin.math.abs(frameWidth.toFloat() / frameHeight -
                     width / height) > 0.025f)) {
                 gestureBusy.set(false)
