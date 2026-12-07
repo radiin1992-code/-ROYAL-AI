@@ -121,10 +121,15 @@ class OnDeviceVision(private val context: Context) {
                 // Ignore detections outside the arena; side is estimated from half.
                 if (y < 0.08f || y > 0.82f) continue
                 val rawName = canonicalKey(d.name)
+                // Ownership must not be inferred from which half of the arena a
+                // troop currently occupies: units routinely cross the river.
+                // Prefer explicit dataset ownership, then inspect the colored
+                // health bar above the detected unit. Unknown ownership is
+                // discarded rather than misclassified as an enemy deployment.
                 val side = when {
                     rawName.startsWith("ally_") -> "blue"
                     rawName.startsWith("enemy_") -> "red"
-                    else -> if (y > 0.48f) "blue" else "red"
+                    else -> inferSideFromHealthBar(frame, d) ?: continue
                 }
                 val lane = if (d.cx < 0.5f) "left" else "right"
                 val normalizedName = normalizeUnitName(rawName)
@@ -323,6 +328,48 @@ class OnDeviceVision(private val context: Context) {
             if (box.right > box.left && box.bottom > box.top) candidates.add(box)
         }
         return nonMaximumSuppression(candidates).take(80)
+    }
+
+    /**
+     * Determine team ownership from the troop's health-bar color, not its
+     * current arena half. This keeps a blue troop blue after it crosses the
+     * river and prevents an enemy deployment from being counted twice.
+     *
+     * The scan is restricted to the narrow strip immediately above the
+     * detected unit. Ambiguous/no-bar detections are intentionally rejected.
+     */
+    private fun inferSideFromHealthBar(frame: Bitmap, box: Detection): String? {
+        val left = (box.left * frame.width).toInt().coerceIn(0, frame.width - 1)
+        val right = (box.right * frame.width).toInt().coerceIn(left + 1, frame.width)
+        val top = (box.top * frame.height).toInt().coerceIn(1, frame.height - 1)
+        val boxHeight = ((box.bottom - box.top) * frame.height).toInt().coerceAtLeast(12)
+        val scanTop = (top - boxHeight * 0.22f).toInt().coerceAtLeast(0)
+        val scanBottom = (top + boxHeight * 0.025f).toInt().coerceAtMost(frame.height - 1)
+        val scanWidth = right - left
+        if (scanWidth < 8 || scanBottom < scanTop) return null
+
+        var red = 0
+        var blue = 0
+        // Sample multiple rows to tolerate small detector-box offsets.
+        val stepX = (scanWidth / 48).coerceAtLeast(1)
+        val stepY = ((scanBottom - scanTop + 1) / 4).coerceAtLeast(1)
+        for (y in scanTop..scanBottom step stepY) {
+            for (x in left until right step stepX) {
+                val color = frame.getPixel(x, y)
+                val r = Color.red(color)
+                val g = Color.green(color)
+                val b = Color.blue(color)
+                if (r > 145 && r > g * 1.30f && r > b * 1.18f) red++
+                if (b > 125 && b > r * 1.12f && b > g * 1.08f) blue++
+            }
+        }
+        val total = red + blue
+        if (total < 3) return null
+        return when {
+            red >= blue * 1.8 && red >= 3 -> "red"
+            blue >= red * 1.8 && blue >= 3 -> "blue"
+            else -> null
+        }
     }
 
     private fun letterboxGeometry(sw: Int, sh: Int, tw: Int, th: Int): Geometry {
