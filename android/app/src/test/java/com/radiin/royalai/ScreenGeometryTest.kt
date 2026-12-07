@@ -8,6 +8,13 @@ import org.junit.Test
 
 class ScreenGeometryTest {
     @Test
+    fun acceptsLandscapeMatchGeometryAndRejectsPortraitGeometry() {
+        assertTrue(ScreenGeometry.isValidLandscape(2400, 1080))
+        assertTrue(!ScreenGeometry.isValidLandscape(1080, 2400))
+        assertTrue(!ScreenGeometry.isValidLandscape(400, 200))
+    }
+
+    @Test
     fun mapsFourHandSlotsToTheirCalibratedCenters() {
         val width = 2400
         val height = 1080
