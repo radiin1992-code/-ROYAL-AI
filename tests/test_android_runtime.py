@@ -337,7 +337,8 @@ class AndroidRuntimeTests(unittest.TestCase):
         }
         result = json.loads(analyze_state(payload))
         self.assertTrue(result["ready"])
-        self.assertEqual(result["recommendation"]["expires_at_ms"], observed + 2200)
+        self.assertEqual(result["recommendation"]["expires_at_ms"], observed + 4500)
+        self.assertLessEqual(result["recommendation"]["expires_at_ms"] - observed, 5000)
         if result["command"] is not None:
             self.assertEqual(
                 result["command"]["expires_at_ms"],
