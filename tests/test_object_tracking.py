@@ -27,6 +27,20 @@ class ObjectTrackerTests(unittest.TestCase):
         self.assertAlmostEqual(result["velocity_y"], 0.12)
         self.assertEqual(result["direction"], "down")
 
+    def test_velocity_smoothing_reduces_single_frame_jitter(self):
+        tracker = ObjectTracker()
+        base = {
+            "name": "hog_rider", "side": "red", "lane": "left",
+            "screen_x": 0.25, "screen_y": 0.30, "confidence": 0.9,
+        }
+        tracker.update([base], now=10.0)
+        first = tracker.update([dict(base, screen_y=0.36)], now=10.5)[0]
+        second = tracker.update([dict(base, screen_y=0.40)], now=11.0)[0]
+        self.assertAlmostEqual(first["velocity_y"], 0.12)
+        self.assertAlmostEqual(second["velocity_y"], 0.106)
+        self.assertGreater(second["velocity_y"], 0.08)
+        self.assertLess(second["velocity_y"], 0.12)
+
     def test_different_side_or_identity_never_shares_track(self):
         tracker = ObjectTracker()
         tracker.update([{"name": "hog_rider", "side": "red", "lane": "left",
