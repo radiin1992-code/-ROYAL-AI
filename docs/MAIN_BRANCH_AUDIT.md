@@ -192,3 +192,17 @@ Audit baseline: `main` at `ae7d4e4d20d75ba286a1eb26b8e4acb4b42243c8`
 - Do not call the app production-ready until both workflows complete, an APK
   artifact is downloaded and inspected, and real-device placement/recognition
   is measured in live matches.
+
+## Partial hand-recognition recovery
+
+- The live vision pipeline intentionally leaves uncertain hand slots as null.
+  The previous hand-cycle tracker discarded its entire baseline whenever any
+  one of the four slots was unknown. That meant one persistently uncertain
+  slot could prevent the player-play counter from ever advancing, even when
+  another slot visibly changed from one recognized card to another.
+- The tracker now permits unchanged unknown slots, counts only a stable
+  one-slot transition where both old and new card identities are known, and
+  uses a stable unknown/known transition only to refresh its baseline.
+- Added regression coverage for partial hands, ambiguous dropouts, baseline
+  recovery, and subsequent confirmed plays. The root and Android-embedded
+  Python runtime files are synchronized.
