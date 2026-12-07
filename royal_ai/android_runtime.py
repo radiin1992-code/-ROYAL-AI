@@ -331,10 +331,9 @@ def analyze_state(payload):
     width, height = data.get("screen_width"), data.get("screen_height")
     if width is not None or height is not None:
         if (isinstance(width, bool) or not isinstance(width, int) or width < 500
-                or isinstance(height, bool) or not isinstance(height, int) or height < 250
-                or width <= height):
+                or isinstance(height, bool) or not isinstance(height, int) or height < 250):
             return json.dumps({"ready": False, "reason": "invalid_screen_geometry", "command": None})
-        expected_orientation = "landscape"
+        expected_orientation = "landscape" if width > height else "portrait"
         if data.get("orientation", expected_orientation) != expected_orientation:
             return json.dumps({"ready": False, "reason": "orientation_geometry_mismatch", "command": None})
     phase = data.get("match_phase")
