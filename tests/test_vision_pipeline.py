@@ -45,6 +45,12 @@ def draw_hand(frame, patterns):
 
 
 class HandSlotGeometryTests(unittest.TestCase):
+    def test_portrait_capture_is_rejected_for_live_game_layout(self):
+        observer = ScreenshotObserver(template_dir="missing", unit_template_dir="missing")
+        portrait = np.zeros((1024, 576, 3), dtype=np.uint8)
+        with self.assertRaisesRegex(ValueError, "landscape"):
+            observer.observe(portrait)
+
     def test_templates_are_matched_at_the_calibrated_card_centers(self):
         with tempfile.TemporaryDirectory() as folder:
             templates = Path(folder) / "cards"
