@@ -1,6 +1,6 @@
 # ROYAL AI main-branch audit
 
-Audit baseline: `main` at `d34f2e6a5c90e6bc840d924d75fc88f9b8a5f485`
+Audit baseline: `main` at `388d73494e53b5aee8c3fa8933b5a887205a8f9b`
 (2026-12-07). This is a source review, not a physical-device acceptance report.
 
 ## Confirmed architecture
@@ -37,12 +37,15 @@ Audit baseline: `main` at `d34f2e6a5c90e6bc840d924d75fc88f9b8a5f485`
 7. **Live UI wording.** The main action is labelled START LIVE AI rather than
    describing the app as a supervised test. The status still honestly reports
    that real-match recognition and device touch calibration are unverified.
-8. **Python runtime parity.** The seven embedded strategy/runtime modules are
+8. **Phone-sized controls.** The main activity now wraps controls and the long
+   diagnostics panel in a scroll view so STOP ALL remains reachable on smaller
+   displays.
+9. **Python runtime parity.** The seven embedded strategy/runtime modules are
    kept byte-identical to their root Python counterparts and checked by CI.
-9. **Fresh action commands.** Android validates command expiry before delayed
+10. **Fresh action commands.** Android validates command expiry before delayed
    gesture dispatch and verifies card selection from a fresh screenshot before
    sending the arena tap.
-10. **Diagnostics.** The app surfaces screenshot geometry, inference time,
+11. **Diagnostics.** The app surfaces screenshot geometry, inference time,
     detection count, hand recognition, tower detections, state parsing,
     decision, action status, latency, and last error.
 
