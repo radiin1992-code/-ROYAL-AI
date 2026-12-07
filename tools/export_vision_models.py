@@ -103,7 +103,7 @@ def runtime_labels(key: str, raw_labels: list[str]) -> list[str]:
     from royal_ai.knowledge import CARD_CATALOG
     invalid = [
         raw for raw, canonical in zip(raw_labels, mapped)
-        if canonical != "unknown_card" and canonical not in CARD_CATALOG
+        if canonical != "unknown_card" and canonical not in CARD_CATALOG and canonical not in CARDS
     ]
     if invalid:
         raise RuntimeError(
