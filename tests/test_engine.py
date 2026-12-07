@@ -87,6 +87,14 @@ class Tests(unittest.TestCase):
   action=StrategyAgent().choose(state,"blue")
   self.assertEqual(action.card,"mini_pekka")
   self.assertEqual(action.lane,"right")
+ def test_ground_counter_is_allowed_when_ally_covers_air_threat(self):
+  state=BattleState(players={"blue":PlayerState(10,["mini_pekka","musketeer","fireball","giant"],[]),"red":PlayerState()})
+  state.units.append(Unit("Balloon","red","left",1200,1200,180,.7,1,"win_condition",air=True,progress=.72))
+  state.units.append(Unit("Giant","red","left",1800,1800,200,.6,1,"win_condition",progress=.68))
+  state.units.append(Unit("musketeer","blue","left",360,360,82,1,3.5,"ranged",air=True,progress=.55))
+  action=StrategyAgent().choose(state,"blue")
+  self.assertEqual(action.card,"mini_pekka")
+  self.assertEqual(action.lane,"left")
  def test_agent_defends_balloon_with_air_targeting_counter(self):
   state=BattleState(players={"blue":PlayerState(5,["musketeer","skeletons","zap","giant"],[]),"red":PlayerState()})
   state.units.append(Unit("Balloon","red","right",1200,1200,180,.7,1,"win_condition",air=True,progress=.72))
