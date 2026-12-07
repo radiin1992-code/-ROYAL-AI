@@ -8,6 +8,8 @@ import android.media.projection.MediaProjectionManager
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.widget.Button
@@ -16,6 +18,13 @@ import android.widget.TextView
 import android.widget.Toast
 
 class MainActivity : Activity() {
+    private val diagnosticsHandler = Handler(Looper.getMainLooper())
+    private val diagnosticsRefresh = object : Runnable {
+        override fun run() {
+            if (!isFinishing) refresh()
+            diagnosticsHandler.postDelayed(this, 1000L)
+        }
+    }
     private lateinit var status: TextView
     private lateinit var details: TextView
     private lateinit var armButton: Button
@@ -127,7 +136,13 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        refresh()
+        diagnosticsHandler.removeCallbacks(diagnosticsRefresh)
+        diagnosticsHandler.post(diagnosticsRefresh)
+    }
+
+    override fun onPause() {
+        diagnosticsHandler.removeCallbacks(diagnosticsRefresh)
+        super.onPause()
     }
 
     private fun refresh() {
@@ -147,7 +162,35 @@ class MainActivity : Activity() {
             append("\nAudio capture uses Android's explicit screen-capture consent and does not use the microphone or save recordings.")
             append("\nVision diagnostics: ")
             append(OnDeviceVision.lastError)
-            append("\n")
+            append("\\nService: ")
+            append(if (connected) "connected" else "disconnected")
+            append("\\nForeground package: ")
+            append(RoyalAccessibilityService.currentForegroundPackage)
+            append("\\nScreenshot: ")
+            append(RoyalAccessibilityService.screenshotStatus)
+            append(" (")
+            append(RoyalAccessibilityService.frameWidth)
+            append(" x ")
+            append(RoyalAccessibilityService.frameHeight)
+            append(if (RoyalAccessibilityService.frameWidth > RoyalAccessibilityService.frameHeight) ", landscape)" else ", portrait)")
+            append("\\nLast inference: ")
+            append(if (RoyalAccessibilityService.lastInferenceAtMs == 0L) "never" else RoyalAccessibilityService.lastInferenceAtMs.toString())
+            append("\\nDetections: ")
+            append(RoyalAccessibilityService.detectionCount)
+            append("\\nHand recognition: ")
+            append(RoyalAccessibilityService.handRecognitionStatus)
+            append("\\nGame-state parsing: ")
+            append(RoyalAccessibilityService.gameStateStatus)
+            append("\\nDecision: ")
+            append(RoyalAccessibilityService.lastDecision)
+            append("\\nAction: ")
+            append(RoyalAccessibilityService.lastActionStatus)
+            append("\\nProcessing latency: ")
+            append(RoyalAccessibilityService.lastLatencyMs)
+            append(" ms")
+            append("\\nLast error: ")
+            append(RoyalAccessibilityService.lastError)
+            append("\\n")
             if (!visionReady) {
                 append("LIVE AI still requires validated battlefield and four-card-hand model assets. Audio features alone are not treated as card identities, so the app will not guess or spend elixir.")
             } else {
