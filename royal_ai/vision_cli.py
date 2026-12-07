@@ -40,7 +40,7 @@ def analyze(path, advisor=None):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Analyze one portrait match screenshot and suggest a move.")
+    parser = argparse.ArgumentParser(description="Analyze one landscape match screenshot and suggest a move.")
     parser.add_argument("screenshot", help="Path to a PNG/JPEG screenshot")
     parser.add_argument("--json", action="store_true", help="Print machine-readable JSON")
     args = parser.parse_args(argv)
