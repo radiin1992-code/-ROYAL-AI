@@ -69,3 +69,28 @@ validation.
   (recommended, dispatched, observed, confirmed/unconfirmed) in the dashboard.
 - The model training workflows described in the root README are absent from
   the audited main-branch workflow tree and need reconciliation.
+
+## Follow-up implementation (2026-12-07)
+
+- Added `royal_ai/tracking.py` and the identical embedded Android module.
+  It performs one-to-one temporal association for detections with valid
+  normalized coordinates, assigns track IDs, records previous/current
+  positions, estimates normalized velocity and direction, and expires stale
+  tracks. Missing/invalid coordinates remain untracked.
+- Integrated tracked observations into the Python runtime response and reset
+  tracking at match reset. Added tracker regression tests and an embedded-source
+  synchronization assertion.
+- Added a failed-action latch in the Android service: if card selection or
+  placement remains unconfirmed, the same hand slot is not repeatedly acted
+  upon until its visible card changes.
+- Added live dashboard fields for foreground package, screenshot state and
+  geometry, last inference time, detection count, hand recognition, game-state
+  parsing, recommendation, action state, latency, and last error. Dashboard
+  refreshes while the activity is resumed.
+- Python CI initially exposed an embedded-runtime synchronization failure.
+  The embedded copy was synchronized and the subsequent Python workflow run
+  completed successfully (run 47789096697, commit
+  `d8828a71dfc8aed031a49cc11c05387d590b9bd6`).
+- Android builds for the latest Kotlin diagnostics and action-latch changes
+  have been queued; no APK artifact is claimed until a build completes and
+  the artifact is verified.
