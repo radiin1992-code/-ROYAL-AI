@@ -71,6 +71,27 @@ class HandSlotGeometryTests(unittest.TestCase):
             self.assertEqual(observation.hand_slots, expected)
             self.assertEqual(observation.own_hand, expected)
 
+    def test_one_template_cannot_claim_multiple_hand_slots(self):
+        with tempfile.TemporaryDirectory() as folder:
+            templates = Path(folder) / "cards"
+            templates.mkdir()
+            frame = blank_frame()
+            draw_hand(frame, [21, 21, 21, 21])
+            layout = Layout()
+            center = layout.hand_centers[0]
+            left = int((center - layout.hand_half_width) * WIDTH)
+            right = int((center + layout.hand_half_width) * WIDTH)
+            top = int(layout.hand_rows[0] * HEIGHT)
+            bottom = int(layout.hand_rows[1] * HEIGHT)
+            cv2.imwrite(str(templates / "same_card.png"), frame[top:bottom, left:right])
+
+            observer = ScreenshotObserver(
+                template_dir=str(templates),
+                unit_template_dir=str(Path(folder) / "units"),
+            )
+            observation = observer.observe(frame)
+            self.assertEqual(observation.hand_slots, ["same_card", None, None, None])
+
     def test_missing_slot_is_reported_as_unknown_not_guessed(self):
         with tempfile.TemporaryDirectory() as folder:
             templates = Path(folder) / "cards"
