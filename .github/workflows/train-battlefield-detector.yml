@@ -7,16 +7,17 @@ on:
     paths:
       - "training/train_detector.py"
       - "training/requirements.txt"
+      - ".github/workflows/train-battlefield-detector.yml"
   workflow_dispatch:
     inputs:
       epochs:
         description: Training epochs
         required: true
-        default: "30"
+        default: "80"
       image_size:
         description: Training image size
         required: true
-        default: "416"
+        default: "512"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -57,14 +58,14 @@ jobs:
           TRAIN_EPOCHS: ${{ inputs.epochs }}
           TRAIN_IMAGE_SIZE: ${{ inputs.image_size }}
         run: |
-          EPOCHS="${TRAIN_EPOCHS:-20}"
-          IMAGE_SIZE="${TRAIN_IMAGE_SIZE:-320}"
+          EPOCHS="${TRAIN_EPOCHS:-80}"
+          IMAGE_SIZE="${TRAIN_IMAGE_SIZE:-512}"
           python training/train_detector.py \
             --data datasets/battlefield/data.yaml \
             --output models/battlefield_candidate \
             --epochs "$EPOCHS" \
             --imgsz "$IMAGE_SIZE" \
-            --batch 4 --device cpu 
+            --batch 8 --device cpu --fraction 1.0 
       - name: Upload candidate and validation metrics
         uses: actions/upload-artifact@v4
         with:
