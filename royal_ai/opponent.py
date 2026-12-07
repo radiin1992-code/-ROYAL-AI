@@ -167,6 +167,8 @@ class OpponentCycle:
         self.last_time_left = None
         self._tracks = []
         self._last_play_at = {}
+        self.audio_correlated_plays = 0
+        self.last_play_audio_correlated = False
 
     def reset(self):
         self.__init__(self.deck_size)
@@ -185,8 +187,13 @@ class OpponentCycle:
         self.elixir = max(0.0, self.elixir - float(cost))
         return True
 
-    def update_frame(self, units, time_left):
-        """Update from visible units; positions are normalized 0..1 arena progress."""
+    def update_frame(self, units, time_left, *, audio_event_recent=False):
+        """Update from vision; recent game audio is only a secondary timing cue.
+
+        A sound event never identifies a card. It modestly corroborates a newly
+        visible enemy deployment and cannot create a play without visual evidence.
+        """
+        self.last_play_audio_correlated = False
         if time_left is not None:
             current = int(time_left)
             if self.last_time_left is None:
@@ -247,7 +254,12 @@ class OpponentCycle:
                     if self.record_play(card):
                         frame_new.add(key)
                         self._last_play_at[key] = now
-                        self.uncertainty = max(1.2, self.uncertainty - 0.15)
+                        if audio_event_recent:
+                            self.audio_correlated_plays += 1
+                            self.last_play_audio_correlated = True
+                            self.uncertainty = max(1.2, self.uncertainty - 0.25)
+                        else:
+                            self.uncertainty = max(1.2, self.uncertainty - 0.15)
                 refreshed.append({"card": card, "lane": lane, "progress": progress, "seen_at": now})
         # Keep recently visible tracks; a continuous troop must not be re-counted.
         self._tracks = [t for t in (self._tracks + refreshed) if now - t["seen_at"] <= 7.0]
@@ -278,5 +290,7 @@ class OpponentCycle:
             "next_cycle_card": list(self.observed)[-4] if len(self.observed) >= 4 else None,
             "recently_played": [name.replace("_", " ") for name in list(self.observed)[-8:]],
             "play_counts": dict(self.counts),
-            "confidence": "observed-history-only",
+            "confidence": "vision-observed; audio-timing-corroboration-only",
+            "audio_correlated_plays": self.audio_correlated_plays,
+            "last_play_audio_correlated": self.last_play_audio_correlated,
         }
