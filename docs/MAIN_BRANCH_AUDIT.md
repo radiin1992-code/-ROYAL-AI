@@ -241,3 +241,9 @@ Audit baseline: `main` at `ae7d4e4d20d75ba286a1eb26b8e4acb4b42243c8`
 
 
 - Extracted the FFT feature processor into a small testable Kotlin component. Android unit tests cover a 1 kHz synthetic tone, silence, normalized band-energy totals, and invalid sample rates. These tests validate the signal-processing implementation, not card-recognition accuracy.
+
+
+## Movement tracking stability
+
+- Consecutive-frame unit velocity now uses an exponential moving average after the first measured movement vector. The first valid vector remains immediate; later frame-to-frame detector jitter is smoothed before it reaches lane-urgency scoring and defensive placement.
+- Added a regression test that checks the expected smoothing response. Root and Android-embedded tracking modules are synchronized.
