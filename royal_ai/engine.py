@@ -41,6 +41,10 @@ def _spell_cluster_targets(units, radius=0.13):
             best = cluster
     if best:
         return best
+    # If screen coordinates exist, they are authoritative. Do not fall back
+    # to lane progress after proving that the visible troops are far apart.
+    if points:
+        return []
 
     # Sandbox troops always have side-relative progress, even when they do not
     # originate from screenshots. Use that one-dimensional lane coordinate as
