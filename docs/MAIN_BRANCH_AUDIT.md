@@ -1,6 +1,6 @@
 # ROYAL AI main-branch audit
 
-Audit baseline: `main` at `991a44c6798451a33ad005ff1f580b1c72da81fd`
+Audit baseline: `main` at `2bfd9f1b88fd44a671287d7c30c0acc271bef996`
 (2026-12-07). This is a source review, not a physical-device acceptance report.
 
 ## Confirmed architecture
@@ -58,6 +58,16 @@ Audit baseline: `main` at `991a44c6798451a33ad005ff1f580b1c72da81fd`
     detection count, hand recognition, tower detections, state parsing,
     decision, action status, latency, and last error.
 
+## Sandbox combat correctness fixes
+
+- Splash troops now apply one hit to each of up to three nearby targets rather
+  than multiplying all damage onto a single target.
+- Area spells in the sandbox affect only the densest observed local cluster;
+  multiple same-lane detections without spatial proximity are not treated as
+  one spell target.
+- Defeated troops are excluded from later attack and tower target selection in
+  the same simulation tick.
+
 ## Additional screenshot-advisor safeguards
 
 - The screenshot advisor now advances opponent elixir regeneration on every
@@ -68,6 +78,8 @@ Audit baseline: `main` at `991a44c6798451a33ad005ff1f580b1c72da81fd`
   fresh play on every screenshot.
 - A fresh countdown resets screenshot-advisor opponent memory before the new
   frame is processed.
+- The screenshot advisor matches persistent troops across frames by card,
+  lane and progress, instead of treating a time interval as proof of a new play.
 
 ## Model and gameplay limits
 
