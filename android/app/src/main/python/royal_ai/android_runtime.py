@@ -59,19 +59,21 @@ def _observe_hand_transition(slots):
         _PENDING_HAND_STREAK = 0
         return _PLAYER_PLAYS
     changed_index = changed_slots[0]
-    if (_LAST_HAND_SLOTS[changed_index] is None or
-            current[changed_index] is None):
-        _PENDING_HAND_SLOTS = None
-        _PENDING_HAND_STREAK = 0
-        return _PLAYER_PLAYS
-
+    known_transition = (
+        _LAST_HAND_SLOTS[changed_index] is not None and
+        current[changed_index] is not None
+    )
     if current == _PENDING_HAND_SLOTS:
         _PENDING_HAND_STREAK += 1
     else:
         _PENDING_HAND_SLOTS = current
         _PENDING_HAND_STREAK = 1
     if _PENDING_HAND_STREAK >= 2:
-        _PLAYER_PLAYS += 1
+        # Stable unknown/known transitions refresh the baseline but are not
+        # counted as plays. This prevents one temporary detector dropout from
+        # permanently disabling subsequent card-cycle tracking.
+        if known_transition:
+            _PLAYER_PLAYS += 1
         _LAST_HAND_SLOTS = current
         _PENDING_HAND_SLOTS = None
         _PENDING_HAND_STREAK = 0
