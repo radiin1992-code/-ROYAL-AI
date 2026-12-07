@@ -353,17 +353,17 @@ class RoyalAccessibilityService : AccessibilityService() {
                 gestureBusy.set(false)
                 return
             }
-            // These centers are shared with the hand-crop classifier.
-            val handCenters = floatArrayOf(0.311f, 0.498f, 0.687f, 0.875f)
-            val startX = width * handCenters[slot]
-            val startY = height * 0.91f
-            val endX = width * x.toFloat()
-            val endY = height * y.toFloat()
-            // Do not drag into the card hand, HUD, or navigation edge.
-            if (endY > height * 0.84f || endY < height * 0.12f) {
+            val cardPoint = ScreenGeometry.cardCenter(width.toInt(), height.toInt(), slot)
+            val arenaPoint = ScreenGeometry.arenaTarget(width.toInt(), height.toInt(), x.toFloat(), y.toFloat())
+            if (cardPoint == null || arenaPoint == null) {
+                lastActionStatus = "blocked: screenshot geometry is not a valid landscape match"
                 gestureBusy.set(false)
                 return
             }
+            val startX = cardPoint.x
+            val startY = cardPoint.y
+            val endX = arenaPoint.x
+            val endY = arenaPoint.y
             // Use the game's native tap-card, then tap-arena interaction.
             // A long drag can be accepted by Android while the game misses the
             // card-selection edge; two explicit taps make selection deterministic.
