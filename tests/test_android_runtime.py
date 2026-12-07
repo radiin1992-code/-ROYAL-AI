@@ -233,6 +233,30 @@ class AndroidRuntimeTests(unittest.TestCase):
         self.assertEqual(result["opponent"]["play_counts"], {})
         self.assertEqual(result["tracked_units"], [])
 
+    def test_tracker_motion_is_forwarded_to_live_tactical_state(self):
+        import time
+        from royal_ai import android_runtime as runtime
+        runtime.reset_match()
+        base = {
+            "elixir": 5, "timer_seconds": 120,
+            "hand_slots": ["mini_pekka", "archers", "fireball", "hog_rider"],
+            "units": [{
+                "name": "giant", "side": "red", "lane": "left",
+                "progress": 0.65, "screen_x": 0.45, "screen_y": 0.55,
+                "confidence": 0.95,
+            }],
+        }
+        first = json.loads(analyze_state(base))
+        self.assertTrue(first["ready"])
+        time.sleep(0.02)
+        moved = dict(base)
+        moved["units"] = [dict(base["units"][0], screen_y=0.60, progress=0.70)]
+        second = json.loads(analyze_state(moved))
+        self.assertTrue(second["ready"])
+        self.assertEqual(len(second["tracked_units"]), 1)
+        self.assertGreater(second["tracked_units"][0]["velocity_y"], 0.0)
+        runtime.reset_match()
+
     def test_non_numeric_velocity_does_not_reach_tactical_engine(self):
         payload = {
             "elixir": 5, "timer_seconds": 120,
