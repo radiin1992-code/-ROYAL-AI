@@ -1,4 +1,5 @@
 """Simplified deterministic combat engine for local policy evaluation only."""
+import math
 from .cards import CARDS
 from .models import Action, Unit
 
@@ -18,6 +19,29 @@ UNIT_SPEED_SCALE = 0.012
 def _world_position(unit):
     """Convert side-relative progress into a shared left-to-right arena axis."""
     return unit.progress if unit.side == "blue" else 1.0 - unit.progress
+
+
+def _spell_cluster_targets(units, radius=0.13):
+    """Return only the densest observed cluster; missing positions are not guessed."""
+    points = []
+    for unit in units:
+        try:
+            x, y = float(unit.screen_x), float(unit.screen_y)
+        except (AttributeError, TypeError, ValueError):
+            continue
+        if math.isfinite(x) and math.isfinite(y) and 0.0 <= x <= 1.0 and 0.0 <= y <= 1.0:
+            points.append((unit, x, y))
+    best = []
+    for _, x, y in points:
+        cluster = [
+            unit for unit, px, py in points
+            if math.hypot(px - x, py - y) <= radius
+        ]
+        if len(cluster) > len(best):
+            best = cluster
+    if best:
+        return best
+    return units if len(units) == 1 else []
 
 
 class BattleEngine:
@@ -48,10 +72,11 @@ class BattleEngine:
         player.played += 1
 
         if card.role == "spell":
-            targets = [
+            lane_targets = [
                 unit for unit in state.units
                 if unit.side != side and unit.lane == action.lane
             ]
+            targets = _spell_cluster_targets(lane_targets)
             for unit in targets:
                 unit.hp -= card.damage
             state.log.append(f"{side}: {card.name} hit {len(targets)} target(s) in {action.lane}")
