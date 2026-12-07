@@ -72,6 +72,20 @@ Audit baseline: `main` at `1675b8b0dd892e430ef50cc6067516b464f79409`
   observation; its fixture and the screenshot-advisor fake fixture are now
   landscape so the test exercises the supported contract.
 
+## Opponent-cycle scoring correction
+
+- The strategy previously gave one of our cards a score bonus when the opponent
+  had recently played a card with the same name. The opponent's unavailable
+  cycle is information about the opponent's deck, not evidence that our
+  identically named card is stronger or safer to play.
+- Removed that unrelated bonus from the tactical score. Existing opponent
+  probable-hand counter penalties and elixir estimates remain the relevant
+  opponent-aware inputs.
+- Added `tests/test_agent_policy.py` to assert that changing only the
+  opponent's recently played card cannot change our own card choice.
+- Updated the embedded Android strategy copy and verified it is byte-identical
+  to the root strategy source.
+
 ## Android/Python hand-state response contract
 
 - The Android service consumes the JSON returned by
