@@ -49,7 +49,7 @@ class ModelExportContractTests(unittest.TestCase):
             self.assertIn(config["classes"], kotlin)
         self.assertIn("royal_ai_model_manifest.json", kotlin)
         exporter_source = SCRIPT.read_text(encoding="utf-8")
-        self.assertIn('"license_file": "THIRD_PARTY_CRBOT_LICENSE.txt"', exporter_source)
+        self.assertIn('manifest["license_file"] = "THIRD_PARTY_CRBOT_LICENSE.txt"', exporter_source)
         self.assertIn('manifest.getString("license_file")', kotlin)
 
 
