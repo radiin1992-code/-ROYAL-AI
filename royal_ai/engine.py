@@ -39,7 +39,7 @@ def _spell_cluster_targets(units, radius=0.13):
         ]
         if len(cluster) > len(best):
             best = cluster
-    if best:
+    if len(best) >= 2:
         return best
     # If screen coordinates exist, they are authoritative. Do not fall back
     # to lane progress after proving that the visible troops are far apart.
@@ -65,9 +65,9 @@ def _spell_cluster_targets(units, radius=0.13):
         ]
         if len(cluster) > len(progress_best):
             progress_best = cluster
-    if progress_best:
+    if len(progress_best) >= 2:
         return progress_best
-    return units if len(units) == 1 else []
+    return []
 
 
 class BattleEngine:
