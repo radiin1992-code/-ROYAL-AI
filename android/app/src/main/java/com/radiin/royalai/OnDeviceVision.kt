@@ -431,7 +431,7 @@ class OnDeviceVision(private val context: Context) {
      */
     @Synchronized
     fun isCardSelected(frame: Bitmap, slot: Int, expectedCard: String): Boolean? {
-        if (slot !in 0..3 || !ScreenGeometry.isValidLandscape(frame.width, frame.height)) return null
+        if (slot !in 0..3 || !ScreenGeometry.isValidFrame(frame.width, frame.height)) return null
         return try {
             ensureModels()
             val model = handDetector ?: return null
