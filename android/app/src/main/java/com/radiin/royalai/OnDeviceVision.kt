@@ -185,7 +185,6 @@ class OnDeviceVision(private val context: Context) {
         require(handDetector!!.getInputTensor(0).shape().size == 4)
         requireYoloOutput(detector!!, detectorNames.size)
         requireYoloOutput(handDetector!!, handNames.size)
-        requireYoloOutput(handDetector!!, handNames.size)
     }
 
     private fun readNames(asset: String): List<String> {
@@ -311,7 +310,7 @@ class OnDeviceVision(private val context: Context) {
         val featureCount = if (featureFirst) a else b
         val anchors = if (featureFirst) b else a
         require(featureCount == 4 + classNames.size || featureCount == 5 + classNames.size)
-        val hasObjectness = featureCount == 5 + detectorNames.size
+        val hasObjectness = featureCount == 5 + classNames.size
         val candidates = ArrayList<Detection>()
         for (i in 0 until anchors) {
             fun value(feature: Int): Float =
