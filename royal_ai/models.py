@@ -3,7 +3,7 @@ from typing import Dict,List,Optional
 
 @dataclass
 class Unit:
- name:str; side:str; lane:str; hp:float; max_hp:float; damage:float; speed:float; attack_range:float; role:str; splash:bool=False; air:bool=False; progress:float=0; cooldown:float=0; screen_x:Optional[float]=None; screen_y:Optional[float]=None
+ name:str; side:str; lane:str; hp:float; max_hp:float; damage:float; speed:float; attack_range:float; role:str; splash:bool=False; air:bool=False; progress:float=0; cooldown:float=0; screen_x:Optional[float]=None; screen_y:Optional[float]=None; velocity_x:Optional[float]=None; velocity_y:Optional[float]=None
 
 @dataclass
 class Tower:
