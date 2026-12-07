@@ -231,13 +231,11 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                 // is still visibly present in the same slot. A timer expiring
                                                 // cannot prove that the game consumed the card.
                                                 if (stillInSlot && sameBlockedCommand &&
-                                                    PlacementRetryGuard.isCoolingDown(
+                                                    PlacementRetryGuard.blocksSameUnconsumedCard(
                                                         command.optString("card"),
                                                         command.optInt("slot", -1),
                                                         blockedCard,
-                                                        blockedSlot,
-                                                        blockedUntilMs,
-                                                        now
+                                                        blockedSlot
                                                     )) return@post
                                                 if (!stillInSlot) {
                                                     blockedCard = null
