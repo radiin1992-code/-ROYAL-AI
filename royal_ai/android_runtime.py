@@ -154,7 +154,7 @@ def _build_recommendation(action, side, visible_units, hand_slots,
                          hand_slot_confidences, command, opponent_state,
                          observed_at_ms):
     now_ms = int(observed_at_ms) if observed_at_ms is not None else int(time.time() * 1000)
-    expires_at_ms = now_ms + 2200
+    expires_at_ms = now_ms + 4500
     lane = action.lane if action.lane in ("left", "right") else None
     opponent = "red" if side == "blue" else "blue"
     threats = [
