@@ -18,6 +18,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.MappedByteBuffer
 import java.nio.channels.FileChannel
+import java.security.MessageDigest
 import kotlin.math.max
 import kotlin.math.min
 
@@ -35,10 +36,15 @@ class OnDeviceVision(private val context: Context) {
     companion object {
         private const val DETECTOR = "royal_ai_detector.tflite"
         private const val HAND = "royal_ai_hand_detector.tflite"
+        private const val TOWER = "royal_ai_tower_detector.tflite"
         private const val DETECTOR_CLASSES = "royal_ai_detector_classes.json"
         private const val HAND_CLASSES = "royal_ai_hand_classes.json"
+        private const val TOWER_CLASSES = "royal_ai_tower_classes.json"
+        private const val MODEL_MANIFEST = "royal_ai_model_manifest.json"
+        private const val MODEL_SOURCE_REVISION = "a01f654b915db65015ab9000b324a22bb93a3b99"
         private const val DETECTOR_CONFIDENCE = 0.28f
         private const val HAND_CONFIDENCE = 0.30f
+        private const val TOWER_CONFIDENCE = 0.30f
         private const val NMS_IOU = 0.48f
         @Volatile private var assetCheckCache: Boolean? = null
         @Volatile var lastError: String = "Models have not been checked"
@@ -47,37 +53,84 @@ class OnDeviceVision(private val context: Context) {
         fun hasRequiredAssets(context: Context): Boolean {
             if (assetCheckCache == true) return true
             val valid = try {
+                val manifest = JSONObject(context.assets.open(MODEL_MANIFEST).bufferedReader().use { it.readText() })
+                require(manifest.optInt("schema_version", -1) == 1) { "Unsupported model manifest schema" }
+                require(manifest.optString("upstream_revision") == MODEL_SOURCE_REVISION) { "Model source revision does not match the reviewed pin" }
+                val licenseFile = manifest.getString("license_file")
+                require(sha256Asset(context, licenseFile) == manifest.getString("license_sha256")) { "Third-party license checksum mismatch" }
                 val detectorNames = JSONArray(context.assets.open(DETECTOR_CLASSES).bufferedReader().use { it.readText() })
                 val handNames = JSONArray(context.assets.open(HAND_CLASSES).bufferedReader().use { it.readText() })
-                require(detectorNames.length() >= 50) { "Detector manifest has ${detectorNames.length()} classes; at least 50 are required" }
-                require(handNames.length() >= 100) { "Hand manifest has ${handNames.length()} classes; at least 100 are required" }
-                require((0 until detectorNames.length()).map { detectorNames.getString(it).trim().lowercase() }.toSet().size == detectorNames.length()) { "Detector manifest contains duplicate labels" }
-                require((0 until handNames.length()).map { handNames.getString(it).trim().lowercase() }.toSet().size == handNames.length()) { "Hand manifest contains duplicate labels" }
+                val towerNames = JSONArray(context.assets.open(TOWER_CLASSES).bufferedReader().use { it.readText() })
+                require(detectorNames.length() >= 50) { "Troop detector manifest has " + detectorNames.length() + " classes; at least 50 are required" }
+                require(handNames.length() >= 100) { "Hand manifest has " + handNames.length() + " canonical cards; at least 100 are required" }
+                require(towerNames.length() >= 1) { "Tower detector manifest is empty" }
+                validateUniqueNames(detectorNames, "Troop detector")
+                validateUniqueNames(handNames, "Hand classifier")
+                validateUniqueNames(towerNames, "Tower detector")
+                validateManifestEntry(context, manifest, "troops", DETECTOR, DETECTOR_CLASSES, detectorNames, 50)
+                validateManifestEntry(context, manifest, "cards", HAND, HAND_CLASSES, handNames, 100)
+                validateManifestEntry(context, manifest, "towers", TOWER, TOWER_CLASSES, towerNames, 1)
                 val detector = Interpreter(mapAsset(context, DETECTOR), Interpreter.Options().setNumThreads(2))
                 val hand = Interpreter(mapAsset(context, HAND), Interpreter.Options().setNumThreads(2))
+                val towers = Interpreter(mapAsset(context, TOWER), Interpreter.Options().setNumThreads(2))
                 try {
-                    require(detector.getInputTensor(0).dataType() == DataType.FLOAT32)
-                    require(detector.getOutputTensor(0).dataType() == DataType.FLOAT32)
-                    requireInputShape(detector)
-                    require(detector.getOutputTensor(0).shape().size == 3)
+                    listOf(detector, hand, towers).forEach {
+                        require(it.getInputTensor(0).dataType() == DataType.FLOAT32)
+                        require(it.getOutputTensor(0).dataType() == DataType.FLOAT32)
+                        requireInputShape(it)
+                        require(it.getOutputTensor(0).shape().size == 3)
+                    }
                     requireYoloOutput(detector, detectorNames.length())
-                    require(hand.getInputTensor(0).dataType() == DataType.FLOAT32)
-                    require(hand.getOutputTensor(0).dataType() == DataType.FLOAT32)
-                    requireInputShape(hand)
-                    require(hand.getOutputTensor(0).shape().size == 3)
                     requireYoloOutput(hand, handNames.length())
+                    requireYoloOutput(towers, towerNames.length())
                 } finally {
                     detector.close()
                     hand.close()
+                    towers.close()
                 }
                 true
             } catch (error: Exception) {
-                lastError = "Model validation failed: ${error.javaClass.simpleName}: ${error.message ?: "no details"}"
+                lastError = "Model validation failed: " + error.javaClass.simpleName + ": " + (error.message ?: "no details")
                 false
             }
             assetCheckCache = valid
-            if (valid) lastError = "Tensor compatibility passed; real-game recognition accuracy is not established by this check"
+            if (valid) lastError = "Three TFLite models, manifests, hashes and tensor shapes passed; live recognition accuracy is not established by compatibility checks"
             return valid
+        }
+
+        private fun validateUniqueNames(names: JSONArray, description: String) {
+            val values = (0 until names.length()).map { names.getString(it).trim().lowercase() }
+            require(values.none { it.isBlank() }) { "$description contains an empty label" }
+            require(values.toSet().size == values.size) { "$description contains duplicate labels" }
+        }
+
+        private fun validateManifestEntry(
+            context: Context, manifest: JSONObject, key: String, modelFile: String,
+            labelsFile: String, labels: JSONArray, minimumClasses: Int
+        ) {
+            val entry = manifest.getJSONObject("models").getJSONObject(key)
+            require(entry.getString("source_revision") == MODEL_SOURCE_REVISION) { "$key checkpoint revision mismatch" }
+            require(entry.getString("source_license") == "MIT") { "$key source license is not the reviewed MIT license" }
+            require(entry.getString("model_file") == modelFile) { "$key model filename mismatch" }
+            require(entry.getString("labels_file") == labelsFile) { "$key label filename mismatch" }
+            require(entry.getInt("runtime_class_count") == labels.length()) { "$key class count does not match its label file" }
+            require(labels.length() >= minimumClasses) { "$key has too few runtime labels" }
+            require(entry.getString("model_sha256") == sha256Asset(context, modelFile)) { "$key model checksum mismatch" }
+            require(entry.getString("labels_sha256") == sha256Asset(context, labelsFile)) { "$key label checksum mismatch" }
+            require(entry.getString("smoke_inference") == "passed") { "$key TFLite smoke inference was not recorded as passed" }
+        }
+
+        private fun sha256Asset(context: Context, assetName: String): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+            context.assets.open(assetName).use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    digest.update(buffer, 0, count)
+                }
+            }
+            return digest.digest().joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
         }
 
         private fun requireInputShape(model: Interpreter) {
