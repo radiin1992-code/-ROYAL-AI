@@ -56,6 +56,7 @@ class RoyalAccessibilityService : AccessibilityService() {
     @Volatile private var pendingAtMs: Long = 0L
     @Volatile private var blockedCard: String? = null
     @Volatile private var blockedSlot: Int = -1
+    @Volatile private var blockedUntilMs: Long = 0L
     @Volatile private var lastGestureAtMs: Long = 0L
     @Volatile private var lastFrameWidth: Int = 0
     @Volatile private var lastFrameHeight: Int = 0
@@ -117,6 +118,12 @@ class RoyalAccessibilityService : AccessibilityService() {
         override fun run() {
             if (!running) {
                 pendingCard = null
+                pendingSlot = -1
+                blockedCard = null
+                blockedSlot = -1
+                blockedUntilMs = 0L
+                gestureBusy.set(false)
+                placementScheduled.set(false)
                 preview.hide()
             }
             val modelsReady = OnDeviceVision.hasRequiredAssets(applicationContext)
@@ -185,6 +192,7 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                     // Latch an unconfirmed placement until the hand slot changes.
                                                     blockedCard = pending
                                                     blockedSlot = pendingSlot
+                                                    blockedUntilMs = now + 2400L
                                                 }
                                                 pendingCard = null
                                                 pendingSlot = -1
@@ -194,9 +202,10 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                 val stillInSlot = slots != null &&
                                                     blockedSlot in 0 until slots.length() &&
                                                     slots.optString(blockedSlot) == blocked
-                                                if (stillInSlot) return@post
+                                                if (stillInSlot && now < blockedUntilMs) return@post
                                                 blockedCard = null
                                                 blockedSlot = -1
+                                                blockedUntilMs = 0L
                                             }
                                             val command = state.optJSONObject("command")
                                             val action = state.optJSONObject("action")
@@ -207,7 +216,7 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                 lastActionStatus = "blocked: command is missing a valid freshness deadline"
                                             }
                                             if (command != null && commandFresh && pendingCard == null &&
-                                                command.optString("card") != blockedCard &&
+                                                (command.optString("card") != blockedCard || now >= blockedUntilMs) &&
                                                 now - lastGestureAtMs >= 1200L &&
                                                 placementScheduled.compareAndSet(false, true)) {
                                                 command.put("card", action?.optString("card", "") ?: "")
@@ -480,7 +489,8 @@ class RoyalAccessibilityService : AccessibilityService() {
         if (pendingCard == card) {
             blockedCard = card
             blockedSlot = pendingSlot
-            lastActionStatus = "unconfirmed/aborted; blocked until the hand slot changes"
+            blockedUntilMs = SystemClock.elapsedRealtime() + 2400L
+            lastActionStatus = "unconfirmed/aborted; retry cooldown active"
             pendingCard = null
             pendingSlot = -1
         }
