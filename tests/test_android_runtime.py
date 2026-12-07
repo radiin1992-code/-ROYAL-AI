@@ -56,6 +56,28 @@ class AndroidRuntimeTests(unittest.TestCase):
         self.assertEqual(runtime._PLAYER_PLAYS, 0)
         self.assertEqual(len(runtime._OPPONENT.observed), 0)
 
+    def test_live_command_includes_card_required_by_android_gesture_service(self):
+        from unittest.mock import patch
+        from royal_ai import android_runtime as runtime
+        from royal_ai.models import Action
+
+        runtime.reset_match()
+        payload = {
+            "hand_slots": ["knight", "archers", "fireball", "hog_rider"],
+            "elixir": 8, "timer_seconds": 150, "units": [],
+        }
+        with patch.object(runtime._AGENT, "choose",
+                          return_value=Action("play", "knight", "left", "back")):
+            result = json.loads(runtime.analyze_state(payload))
+
+        self.assertEqual(result["reason"], "strategy_decision")
+        self.assertEqual(result["command"]["card"], "knight")
+        self.assertEqual(result["command"]["slot"], 0)
+        self.assertGreaterEqual(result["command"]["x"], 0.03)
+        self.assertLessEqual(result["command"]["x"], 0.97)
+        self.assertGreaterEqual(result["command"]["y"], 0.12)
+        self.assertLessEqual(result["command"]["y"], 0.82)
+
     def test_defense_target_tracks_advanced_enemy_position(self):
         from royal_ai.android_runtime import _placement_coordinates
         from royal_ai.models import Action
