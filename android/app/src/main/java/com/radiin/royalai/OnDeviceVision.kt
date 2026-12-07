@@ -19,6 +19,7 @@ import java.nio.ByteOrder
 import java.nio.MappedByteBuffer
 import java.nio.channels.FileChannel
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 import kotlin.math.max
 import kotlin.math.min
 
@@ -239,7 +240,7 @@ class OnDeviceVision(private val context: Context) {
                 })
             }
             for (d in towerDetections) {
-                if (d.cy < 0.08f || d.cy > 0.82f) continue
+                if (d.cy < 0.08f || d.cy > 0.92f) continue
                 val rawName = canonicalKey(d.name)
                 val side = when {
                     rawName.startsWith("ally_") || rawName.startsWith("blue_") -> "blue"
@@ -334,7 +335,7 @@ class OnDeviceVision(private val context: Context) {
 
     /** Accept OCR only when both the match clock and elixir value are legible. */
     private fun readHud(frame: Bitmap): Pair<Int, Int>? {
-        val result = Tasks.await(textRecognizer.process(InputImage.fromBitmap(frame, 0)))
+        val result = Tasks.await(textRecognizer.process(InputImage.fromBitmap(frame, 0)), 1500, TimeUnit.MILLISECONDS)
         var seconds: Int? = null
         val elixir = readElixirBar(frame)
         val timerPattern = Regex("\\b([0-2]?\\d):([0-5]\\d)\\b")
