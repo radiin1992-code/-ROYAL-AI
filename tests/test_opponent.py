@@ -30,6 +30,17 @@ class OpponentCycleTests(unittest.TestCase):
             with self.subTest(label=label):
                 self.assertEqual(canonical_card_for_unit(label), expected)
 
+    def test_blue_side_is_tracked_when_player_is_red(self):
+        state = self.tracker.update_frame(
+            [self.unit("hog_rider", side="blue")], 179, opponent_side="blue"
+        )
+        self.assertEqual(state["recently_played"], ["hog rider"])
+        self.assertEqual(state["known_deck"], ["hog_rider"])
+
+    def test_invalid_opponent_side_is_rejected(self):
+        with self.assertRaises(ValueError):
+            self.tracker.update_frame([], 179, opponent_side="green")
+
     def test_only_opponent_deployments_enter_enemy_cycle(self):
         state = self.tracker.update_frame(
             [self.unit("hog_rider", side="blue")], 180
