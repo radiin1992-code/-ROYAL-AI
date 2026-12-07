@@ -22,11 +22,16 @@ object HandSlotAssignment {
         // on slot 2 must not steal slot 2 from a stronger exact-center match
         // merely because its confidence is slightly higher.
         val ordered = candidates.indices.sortedWith(
-            compareBy<Int> {
-                slotCenters.minOfOrNull { center ->
-                    kotlin.math.abs(candidates[it].x - center)
+            compareBy<Int> { index ->
+                val x = candidates[index].x
+                if (!x.isFinite()) Float.POSITIVE_INFINITY
+                else slotCenters.minOfOrNull { center ->
+                    kotlin.math.abs(x - center)
                 } ?: Float.POSITIVE_INFINITY
-            }.thenByDescending { candidates[it].confidence }
+            }.thenByDescending { index ->
+                val confidence = candidates[index].confidence
+                if (confidence.isFinite()) confidence else Float.NEGATIVE_INFINITY
+            }
         )
         for (index in ordered) {
             val candidate = candidates[index]
