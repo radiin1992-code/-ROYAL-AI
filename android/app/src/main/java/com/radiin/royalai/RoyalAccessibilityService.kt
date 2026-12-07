@@ -58,6 +58,7 @@ class RoyalAccessibilityService : AccessibilityService() {
     @Volatile private var blockedCard: String? = null
     @Volatile private var blockedSlot: Int = -1
     @Volatile private var blockedUntilMs: Long = 0L
+    @Volatile private var blockedAttempts: Int = 0
     @Volatile private var lastGestureAtMs: Long = 0L
     @Volatile private var lastFrameWidth: Int = 0
     @Volatile private var lastFrameHeight: Int = 0
@@ -143,6 +144,7 @@ class RoyalAccessibilityService : AccessibilityService() {
                 blockedCard = null
                 blockedSlot = -1
                 blockedUntilMs = 0L
+                blockedAttempts = 0
                 gestureBusy.set(false)
                 placementScheduled.set(false)
                 preview.hide()
@@ -211,6 +213,9 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                 if (sameSlotStillHasCard) {
                                                     lastActionStatus = "unconfirmed: card remained in hand; retry blocked"
                                                     // Latch an unconfirmed placement until the hand slot changes.
+                                                    blockedAttempts = PlacementRetryGuard.nextAttempt(
+                                                        pending, pendingSlot, blockedCard, blockedSlot, blockedAttempts
+                                                    )
                                                     blockedCard = pending
                                                     blockedSlot = pendingSlot
                                                     blockedUntilMs = now + 2400L
@@ -231,16 +236,20 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                 // is still visibly present in the same slot. A timer expiring
                                                 // cannot prove that the game consumed the card.
                                                 if (stillInSlot && sameBlockedCommand &&
-                                                    PlacementRetryGuard.blocksSameUnconsumedCard(
+                                                    PlacementRetryGuard.shouldBlockRetry(
                                                         command.optString("card"),
                                                         command.optInt("slot", -1),
                                                         blockedCard,
-                                                        blockedSlot
+                                                        blockedSlot,
+                                                        blockedUntilMs,
+                                                        now,
+                                                        blockedAttempts
                                                     )) return@post
                                                 if (!stillInSlot) {
                                                     blockedCard = null
                                                     blockedSlot = -1
                                                     blockedUntilMs = 0L
+                                                    blockedAttempts = 0
                                                     lastActionStatus = "hand slot changed; retry guard released"
                                                 }
                                             }
@@ -535,10 +544,13 @@ class RoyalAccessibilityService : AccessibilityService() {
 
     private fun clearPendingGesture(card: String) {
         if (pendingCard == card) {
+            blockedAttempts = PlacementRetryGuard.nextAttempt(
+                card, pendingSlot, blockedCard, blockedSlot, blockedAttempts
+            )
             blockedCard = card
             blockedSlot = pendingSlot
             blockedUntilMs = SystemClock.elapsedRealtime() + 2400L
-            lastActionStatus = "unconfirmed/aborted; retry cooldown active"
+            lastActionStatus = "unconfirmed/aborted; bounded retry cooldown active"
             pendingCard = null
             pendingSlot = -1
         }
