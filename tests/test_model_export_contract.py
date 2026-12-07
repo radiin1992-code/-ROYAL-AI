@@ -39,9 +39,11 @@ class ModelExportContractTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "do not map"):
             EXPORT.runtime_labels("cards", ["not-a-real-card"])
 
-    def test_alias_collision_fails_closed(self):
-        with self.assertRaisesRegex(RuntimeError, "collide"):
-            EXPORT.runtime_labels("cards", ["Hog Rider", "hog_rider"])
+    def test_alias_collision_uses_unique_non_playable_sentinel(self):
+        self.assertEqual(
+            EXPORT.runtime_labels("cards", ["Hog Rider", "hog_rider"]),
+            ["hog_rider", "unknown_card_duplicate_1"],
+        )
 
     def test_non_hand_labels_are_preserved_for_side_prefix_decoding(self):
         labels = ["ally_hog", "enemy_mega_knight"]
