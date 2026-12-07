@@ -46,6 +46,7 @@ class OnDeviceVision(private val context: Context) {
         private const val DETECTOR_CONFIDENCE = 0.28f
         private const val HAND_CONFIDENCE = 0.30f
         private const val TOWER_CONFIDENCE = 0.30f
+        private const val MAX_NMS_CANDIDATES = 400
         private const val NMS_IOU = 0.48f
         @Volatile private var assetCheckCache: Boolean? = null
         @Volatile var lastError: String = "Models have not been checked"
@@ -491,6 +492,7 @@ class OnDeviceVision(private val context: Context) {
         require(featureCount == 4 + classNames.size || featureCount == 5 + classNames.size)
         val hasObjectness = featureCount == 5 + classNames.size
         val candidates = ArrayList<Detection>()
+        val lb = letterboxGeometry(frame.width, frame.height, width, height)
         for (i in 0 until anchors) {
             fun value(feature: Int): Float =
                 if (featureFirst) raw[0][feature][i] else raw[0][i][feature]
@@ -508,7 +510,6 @@ class OnDeviceVision(private val context: Context) {
             }
             if (bestIndex < 0 || bestScore < confidenceThreshold) continue
 
-            val lb = letterboxGeometry(frame.width, frame.height, width, height)
             val l = ((cx - bw / 2f) - lb.padX) / lb.scale / frame.width
             val t = ((cy - bh / 2f) - lb.padY) / lb.scale / frame.height
             val r = ((cx + bw / 2f) - lb.padX) / lb.scale / frame.width
@@ -518,7 +519,11 @@ class OnDeviceVision(private val context: Context) {
                 r.coerceIn(0f,1f), bot.coerceIn(0f,1f))
             if (box.right > box.left && box.bottom > box.top) candidates.add(box)
         }
-        return nonMaximumSuppression(candidates).take(80)
+        // Bound quadratic NMS work on mobile CPUs; retain the strongest
+        // candidates before suppression rather than sorting thousands of boxes.
+        val bounded = candidates.sortedByDescending { it.confidence }
+            .take(MAX_NMS_CANDIDATES)
+        return nonMaximumSuppression(bounded).take(80)
     }
 
     /**
