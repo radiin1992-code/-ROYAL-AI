@@ -145,6 +145,8 @@ class MainActivity : Activity() {
             append("Audio: ")
             append(if (GameAudioCaptureService.isCapturing) "capturing game playback" else "not enabled")
             append("\nAudio capture uses Android's explicit screen-capture consent and does not use the microphone or save recordings.")
+            append("\nVision diagnostics: ")
+            append(OnDeviceVision.lastError)
             append("\n")
             if (!visionReady) {
                 append("LIVE AI still requires validated battlefield and four-card-hand model assets. Audio features alone are not treated as card identities, so the app will not guess or spend elixir.")
