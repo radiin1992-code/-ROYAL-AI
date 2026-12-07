@@ -24,8 +24,8 @@ class ForegroundGuardTest {
     }
 
     @Test
-    fun ownAppRootDoesNotMaskRecentGameAccessibilityEvent() {
-        assertTrue(
+    fun ownAppRootIsNeverMistakenForTheGame() {
+        assertFalse(
             ForegroundGuard.isGameForeground(
                 rootPackage = "com.radiin.royalai",
                 lastEventPackage = "com.supercell.clashroyale",

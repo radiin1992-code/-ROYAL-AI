@@ -11,7 +11,8 @@ internal object ForegroundGuard {
         gamePackage: String = "com.supercell.clashroyale",
         ownPackage: String? = null
     ): Boolean {
-        val observedRoot = rootPackage?.takeIf { it != ownPackage }
+        if (rootPackage == ownPackage && ownPackage != null) return false
+        val observedRoot = rootPackage
         val observedEvent = lastEventPackage?.takeIf {
             it != ownPackage && lastEventAgeMs in 0L..MAX_EVENT_AGE_MS
         }
