@@ -58,12 +58,12 @@ class OnDeviceVision(private val context: Context) {
                 try {
                     require(detector.getInputTensor(0).dataType() == DataType.FLOAT32)
                     require(detector.getOutputTensor(0).dataType() == DataType.FLOAT32)
-                    require(detector.getInputTensor(0).shape().size == 4)
+                    requireInputShape(detector)
                     require(detector.getOutputTensor(0).shape().size == 3)
                     requireYoloOutput(detector, detectorNames.length())
                     require(hand.getInputTensor(0).dataType() == DataType.FLOAT32)
                     require(hand.getOutputTensor(0).dataType() == DataType.FLOAT32)
-                    require(hand.getInputTensor(0).shape().size == 4)
+                    requireInputShape(hand)
                     require(hand.getOutputTensor(0).shape().size == 3)
                     requireYoloOutput(hand, handNames.length())
                 } finally {
@@ -78,6 +78,14 @@ class OnDeviceVision(private val context: Context) {
             assetCheckCache = valid
             if (valid) lastError = "Tensor compatibility passed; real-game recognition accuracy is not established by this check"
             return valid
+        }
+
+        private fun requireInputShape(model: Interpreter) {
+            val shape = model.getInputTensor(0).shape()
+            require(shape.size == 4 && shape[0] == 1) { "Input must have batch-one rank-4 shape: ${shape.contentToString()}" }
+            val channelsFirst = shape[1] == 3 && shape[2] > 0 && shape[3] > 0
+            val channelsLast = shape[3] == 3 && shape[1] > 0 && shape[2] > 0
+            require(channelsFirst || channelsLast) { "Input must be NCHW or NHWC RGB: ${shape.contentToString()}" }
         }
 
         private fun requireYoloOutput(model: Interpreter, classCount: Int) {
@@ -346,13 +354,16 @@ class OnDeviceVision(private val context: Context) {
         else { height = shape[1]; width = shape[2] }
         require(width > 0 && height > 0)
         val boxed = letterbox(frame, width, height)
-        val input = imageTensor(boxed.bitmap, width, height, shape[1] == 3)
+        val input = try {
+            imageTensor(boxed.bitmap, width, height, shape[1] == 3)
+        } finally {
+            boxed.bitmap.recycle()
+        }
         val outTensor = model.getOutputTensor(0)
         val outShape = outTensor.shape()
         require(outShape.size == 3 && outShape[0] == 1)
         val raw = Array(1) { Array(outShape[1]) { FloatArray(outShape[2]) } }
         model.run(input, raw)
-        boxed.bitmap.recycle()
 
         val a = outShape[1]
         val b = outShape[2]
