@@ -197,8 +197,8 @@ class OnDeviceVision(private val context: Context) {
                 lastError = "Tower detector interpreter is unavailable"
                 return null
             }
-            if (frame.width < 500 || frame.height < 250) {
-                lastError = "Screenshot dimensions are too small: ${frame.width}x${frame.height}"
+            if (!ScreenGeometry.isValidLandscape(frame.width, frame.height)) {
+                lastError = "Expected a landscape match screenshot; received " + frame.width + "x" + frame.height
                 return null
             }
 
