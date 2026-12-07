@@ -219,5 +219,45 @@ class AndroidRuntimeTests(unittest.TestCase):
 
 
 
+    def test_low_confidence_enemy_detection_is_excluded(self):
+        payload = {
+            "elixir": 5, "timer_seconds": 120,
+            "hand_slots": ["knight", "archers", "fireball", "hog_rider"],
+            "units": [{
+                "name": "hog_rider", "side": "red", "lane": "left",
+                "progress": 0.7, "confidence": 0.12,
+            }],
+        }
+        result = json.loads(analyze_state(payload))
+        self.assertTrue(result["ready"])
+        self.assertEqual(result["opponent"]["play_counts"], {})
+        self.assertEqual(result["tracked_units"], [])
+
+    def test_malformed_optional_unit_stats_are_dropped_safely(self):
+        payload = {
+            "elixir": 5, "timer_seconds": 120,
+            "hand_slots": ["knight", "archers", "fireball", "hog_rider"],
+            "units": [{
+                "name": "hog_rider", "side": "red", "lane": "left",
+                "progress": 0.7, "hp": "not-a-number",
+            }],
+        }
+        result = json.loads(analyze_state(payload))
+        self.assertTrue(result["ready"])
+        self.assertEqual(result["opponent"]["play_counts"], {})
+
+    def test_boolean_observation_timestamp_is_rejected(self):
+        payload = {
+            "schema_version": 1, "observed_at_ms": True,
+            "elixir": 5, "timer_seconds": 120,
+            "hand_slots": ["knight", "archers", "fireball", "hog_rider"],
+            "units": [],
+        }
+        result = json.loads(analyze_state(payload))
+        self.assertFalse(result["ready"])
+        self.assertEqual(result["reason"], "invalid_observation_timestamp")
+
+
+
 if __name__ == "__main__":
     unittest.main()
