@@ -127,10 +127,24 @@ def _placement_coordinates(action, side, visible_units):
             float(item["screen_y"]) for item in enemies
             if item.get("screen_y") is not None
         ]
+        # Lead a defensive placement slightly into the path of a tracked
+        # approaching troop. The lead is deliberately small and bounded.
+        approaching = []
+        for item in enemies:
+            try:
+                velocity_y = float(item.get("velocity_y"))
+            except (TypeError, ValueError):
+                continue
+            if math.isfinite(velocity_y):
+                if side == "blue" and velocity_y > 0:
+                    approaching.append(velocity_y)
+                elif side == "red" and velocity_y < 0:
+                    approaching.append(abs(velocity_y))
+        lead = min(0.035, max(approaching, default=0.0) * 0.08)
         if side == "blue":
-            y = max(0.56, min(0.82, max(positions, default=0.50) + 0.07))
+            y = max(0.56, min(0.82, max(positions, default=0.50) + 0.07 + lead))
         else:
-            y = min(0.44, max(0.18, min(positions, default=0.50) - 0.07))
+            y = min(0.44, max(0.18, min(positions, default=0.50) - 0.07 - lead))
     else:
         y = 0.68 if side == "blue" else 0.32
     return x, y
@@ -552,7 +566,7 @@ def analyze_state(payload):
             "active_tracks": _TRACKER.active_tracks(),
         })
     slot = slots.index(action.card)
-    x, y = _placement_coordinates(action, side, visible_units)
+    x, y = _placement_coordinates(action, side, tracked_units)
     command = {"card": action.card, "slot": slot, "x": x, "y": y}
     recommendation = _build_recommendation(
         action, side, visible_units, slots, data["hand_slot_confidences"],
