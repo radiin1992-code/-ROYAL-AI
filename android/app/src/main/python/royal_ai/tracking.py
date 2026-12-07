@@ -22,6 +22,9 @@ class _Track:
     first_seen: float
     last_seen: float
     confidence: float
+    velocity_x: float = 0.0
+    velocity_y: float = 0.0
+    velocity_initialized: bool = False
 
 
 class ObjectTracker:
@@ -107,9 +110,20 @@ class ObjectTracker:
                 elapsed = timestamp - track.last_seen
                 previous_x, previous_y = track.x, track.y
                 if elapsed <= 0:
-                    vx = vy = 0.0
+                    vx, vy = track.velocity_x, track.velocity_y
                 else:
-                    vx, vy = (x - previous_x) / elapsed, (y - previous_y) / elapsed
+                    instant_vx = (x - previous_x) / elapsed
+                    instant_vy = (y - previous_y) / elapsed
+                    if track.velocity_initialized:
+                        # Smooth detector jitter without delaying the first
+                        # measured movement vector.
+                        vx = 0.35 * instant_vx + 0.65 * track.velocity_x
+                        vy = 0.35 * instant_vy + 0.65 * track.velocity_y
+                    else:
+                        vx, vy = instant_vx, instant_vy
+                    track.velocity_x = vx
+                    track.velocity_y = vy
+                    track.velocity_initialized = True
                 distance = math.hypot(x - previous_x, y - previous_y)
                 status = "tracked"
                 direction = "stationary" if distance < 0.004 else (
