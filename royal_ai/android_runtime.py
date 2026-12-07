@@ -123,6 +123,109 @@ def _placement_coordinates(action, side, visible_units):
     return x, y
 
 
+def _build_recommendation(action, side, visible_units, hand_slots,
+                         hand_slot_confidences, command, opponent_state,
+                         observed_at_ms):
+    now_ms = int(observed_at_ms) if observed_at_ms is not None else int(time.time() * 1000)
+    expires_at_ms = now_ms + 2200
+    lane = action.lane if action.lane in ("left", "right") else None
+    opponent = "red" if side == "blue" else "blue"
+    threats = [
+        item for item in visible_units
+        if item.get("side") == opponent and (lane is None or item.get("lane") == lane)
+    ]
+    threat = max(threats, key=lambda item: float(item.get("progress", 0.0)), default=None)
+
+    if action.kind != "play":
+        return {
+            "status": "wait",
+            "card": None,
+            "purpose": "observe",
+            "threat": None if threat is None else {
+                "name": threat.get("name"),
+                "lane": threat.get("lane"),
+                "progress": threat.get("progress"),
+                "confidence": threat.get("confidence"),
+                "track_id": threat.get("track_id"),
+            },
+            "suggested_region": None,
+            "confidence_score": 0.0,
+            "confidence_basis": "No playable action was selected.",
+            "reason": "No safe, affordable action was selected from the recognized hand.",
+            "expires_at_ms": expires_at_ms,
+        }
+
+    if action.card not in hand_slots:
+        return {
+            "status": "blocked",
+            "card": None,
+            "purpose": "none",
+            "threat": None,
+            "suggested_region": None,
+            "confidence_score": 0.0,
+            "confidence_basis": "The strategy card did not match a recognized hand slot.",
+            "reason": "Action blocked because the proposed card is not confirmed in the current hand.",
+            "expires_at_ms": expires_at_ms,
+        }
+
+    slot = hand_slots.index(action.card)
+    hand_confidence = hand_slot_confidences[slot]
+    if hand_confidence is None:
+        hand_confidence = 0.5
+    threat_confidence = 0.5 if threat is None else float(threat.get("confidence", 0.5))
+    evidence_score = min(hand_confidence, threat_confidence) if threat is not None else hand_confidence
+    try:
+        uncertainty = float(opponent_state.get("uncertainty", 3.0))
+    except (TypeError, ValueError):
+        uncertainty = 3.0
+    uncertainty_factor = max(0.5, 1.0 - min(4.0, max(0.0, uncertainty)) * 0.08)
+    confidence_score = round(max(0.0, min(1.0, evidence_score * uncertainty_factor)), 3)
+
+    if threat is not None:
+        purpose = "defend" if action.placement in ("defensive", "spell_cluster", "middle") else "support"
+        reason = (
+            "Selected " + str(action.card) + " for the observed " +
+            str(threat.get("name")) + " in the " + str(lane) +
+            " lane; the policy chose " + str(action.placement) + " placement."
+        )
+        threat_payload = {
+            "name": threat.get("name"),
+            "lane": threat.get("lane"),
+            "progress": threat.get("progress"),
+            "confidence": threat.get("confidence"),
+            "track_id": threat.get("track_id"),
+        }
+    else:
+        purpose = "pressure" if action.placement in ("back", "bridge") else "support"
+        reason = (
+            "No confirmed enemy troop was detected in the " + str(lane) +
+            " lane; selected " + str(action.card) + " for " +
+            str(action.placement) + " pressure/support."
+        )
+        threat_payload = None
+
+    region = None if command is None else {
+        "lane": lane,
+        "placement": action.placement,
+        "x": command["x"],
+        "y": command["y"],
+    }
+    return {
+        "status": "recommended",
+        "card": action.card,
+        "purpose": purpose,
+        "threat": threat_payload,
+        "suggested_region": region,
+        "confidence_score": confidence_score,
+        "confidence_basis": (
+            "Uncalibrated evidence score from selected hand-slot detector, " 
+            "relevant threat detector, and opponent-state uncertainty; not a probability."
+        ),
+        "reason": reason,
+        "expires_at_ms": expires_at_ms,
+    }
+
+
 def analyze_state(payload):
     try:
         data = json.loads(payload) if isinstance(payload, str) else dict(payload or {})
@@ -155,6 +258,23 @@ def analyze_state(payload):
         return json.dumps({"ready": False, "reason": "invalid_hand_slots", "command": None})
     if not all(card is None or isinstance(card, str) for card in raw_slots):
         return json.dumps({"ready": False, "reason": "invalid_hand_slot_type", "command": None})
+    raw_hand_confidence = data.get("hand_slot_confidences")
+    if raw_hand_confidence is None:
+        hand_slot_confidences = [None, None, None, None]
+    else:
+        if not isinstance(raw_hand_confidence, list) or len(raw_hand_confidence) != 4:
+            return json.dumps({"ready": False, "reason": "invalid_hand_confidences", "command": None})
+        hand_slot_confidences = []
+        for value in raw_hand_confidence:
+            if isinstance(value, bool):
+                return json.dumps({"ready": False, "reason": "invalid_hand_confidences", "command": None})
+            try:
+                score = float(value)
+            except (TypeError, ValueError):
+                return json.dumps({"ready": False, "reason": "invalid_hand_confidences", "command": None})
+            if not math.isfinite(score) or not 0.0 <= score <= 1.0:
+                return json.dumps({"ready": False, "reason": "invalid_hand_confidences", "command": None})
+            hand_slot_confidences.append(score)
     if data.get("player_side", "blue") not in ("blue", "red"):
         return json.dumps({"ready": False, "reason": "invalid_player_side", "command": None})
     width, height = data.get("screen_width"), data.get("screen_height")
@@ -228,7 +348,13 @@ def analyze_state(payload):
     if not isinstance(audio_value, dict):
         return json.dumps({"ready": False, "reason": "invalid_audio_observation", "command": None})
     # Unknown hand labels are kept unknown, never coerced into a playable card.
-    data["hand_slots"] = [card if card in CARDS else None for card in raw_slots]
+    data["hand_slots"] = [
+        card if card in CARDS and (
+            hand_slot_confidences[index] is None or hand_slot_confidences[index] >= 0.30
+        ) else None
+        for index, card in enumerate(raw_slots)
+    ]
+    data["hand_slot_confidences"] = hand_slot_confidences
     valid_units = []
     for item in raw_units:
         name = item.get("name")
@@ -376,11 +502,16 @@ def analyze_state(payload):
         opponent_unavailable_cards=opponent_state["cards_not_yet_cycled_back"],
         opponent_probable_hand=opponent_state["probable_hand"],
     )
+    action_payload = {"card": action.card, "lane": action.lane, "placement": action.placement}
     if action.kind != "play" or action.card not in slots:
+        recommendation = _build_recommendation(
+            action, side, visible_units, slots, data["hand_slot_confidences"],
+            None, opponent_state, observed_at,
+        )
         return json.dumps({
             "ready": True, "reason": "wait", "command": None,
-            "action": {"card": action.card, "lane": action.lane,
-                       "placement": action.placement},
+            "action": action_payload,
+            "recommendation": recommendation,
             "opponent": opponent_state,
             "visible_towers": data["towers"],
             "tracked_units": tracked_units,
@@ -388,13 +519,20 @@ def analyze_state(payload):
         })
     slot = slots.index(action.card)
     x, y = _placement_coordinates(action, side, visible_units)
+    command = {"card": action.card, "slot": slot, "x": x, "y": y}
+    recommendation = _build_recommendation(
+        action, side, visible_units, slots, data["hand_slot_confidences"],
+        command, opponent_state, observed_at,
+    )
+    command["expires_at_ms"] = recommendation["expires_at_ms"]
     return json.dumps({
         "ready": True,
         "reason": "strategy_decision",
-        "action": {"card": action.card, "lane": action.lane, "placement": action.placement},
+        "action": action_payload,
+        "recommendation": recommendation,
         "opponent": opponent_state,
         "visible_towers": data["towers"],
         "tracked_units": tracked_units,
         "active_tracks": _TRACKER.active_tracks(),
-        "command": {"card": action.card, "slot": slot, "x": x, "y": y},
+        "command": command,
     })
