@@ -208,5 +208,5 @@ def analyze_state(payload):
         "reason": "strategy_decision",
         "action": {"card": action.card, "lane": action.lane, "placement": action.placement},
         "opponent": opponent_state,
-        "command": {"slot": slot, "x": x, "y": y},
+        "command": {"card": action.card, "slot": slot, "x": x, "y": y},
     })
