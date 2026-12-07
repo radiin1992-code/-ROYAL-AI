@@ -17,4 +17,15 @@ class PlacementTelemetryTest {
         assertTrue(snapshot.contains("CARD_PLAY_CONFIRMED=1"))
         assertTrue(snapshot.contains("last=CARD_PLAY_CONFIRMED"))
     }
+    @Test fun missingOrEmptySlotNeverClaimsCardWasPlayed() {
+        assertTrue(!PlacementTelemetry.confirmsCardConsumed(false, null, "knight"))
+        assertTrue(!PlacementTelemetry.confirmsCardConsumed(true, null, "knight"))
+        assertTrue(!PlacementTelemetry.confirmsCardConsumed(true, "", "knight"))
+        assertTrue(!PlacementTelemetry.confirmsCardConsumed(true, "knight", "knight"))
+    }
+
+    @Test fun replacementCardConfirmsConsumption() {
+        assertTrue(PlacementTelemetry.confirmsCardConsumed(true, "archers", "knight"))
+    }
+
 }
