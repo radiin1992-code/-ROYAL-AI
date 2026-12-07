@@ -189,10 +189,11 @@ class OpponentCycle:
         return True
 
     def update_frame(self, units, time_left, *, audio_event_recent=False, opponent_side="red"):
-        """Update from vision; recent game audio is only a secondary timing cue.
+        """Update from visual deployments only.
 
-        A sound event never identifies a card. It modestly corroborates a newly
-        visible enemy deployment and cannot create a play without visual evidence.
+        Generic audio energy is deliberately excluded from card identity and
+        confidence: a sound may be a tower hit, emote, spell effect, or music.
+        Only a labelled visual deployment can update the opponent cycle.
         """
         if opponent_side not in ("blue", "red"):
             raise ValueError("opponent_side must be blue or red")
@@ -279,10 +280,9 @@ class OpponentCycle:
                     self._last_play_at[key] = now
                     if track_id is not None:
                         self._processed_track_ids.add(track_id)
-                    if audio_event_recent:
-                        self.audio_correlated_plays += 1
-                        self.last_play_audio_correlated = True
-                        self.uncertainty = max(1.2, self.uncertainty - 0.25)
+                    # Generic sound energy is not evidence for this card.
+                    # Keep audio correlation counters at zero until a
+                    # validated card-specific classifier is integrated.
                     else:
                         self.uncertainty = max(1.2, self.uncertainty - 0.15)
                 refreshed.append({
