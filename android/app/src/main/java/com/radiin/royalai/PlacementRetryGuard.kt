@@ -1,14 +1,15 @@
 package com.radiin.royalai
 
-/** Blocks repeating a card drag until the visible hand slot changes. */
+/**
+ * A dispatched gesture is not proof that the game consumed a card.
+ * Keep the same card/slot blocked until a fresh screenshot shows that slot changed.
+ */
 internal object PlacementRetryGuard {
-    fun isCoolingDown(
+    fun blocksSameUnconsumedCard(
         card: String,
         slot: Int,
         blockedCard: String?,
-        blockedSlot: Int,
-        @Suppress("UNUSED_PARAMETER") blockedUntilMs: Long,
-        @Suppress("UNUSED_PARAMETER") nowMs: Long
+        blockedSlot: Int
     ): Boolean {
         if (card.isBlank() || slot !in 0..3) return true
         return card == blockedCard && slot == blockedSlot
