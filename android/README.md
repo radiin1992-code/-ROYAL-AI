@@ -12,8 +12,8 @@ require Termux, a separately running localhost bridge, or a second process.
 
 ## Build
 
-The Android companion build workflow exports two upstream YOLO checkpoints
-into float32 TFLite assets, validates their tensor layouts and class manifests,
+The Android companion build workflow exports three upstream YOLO checkpoints
+(troops, towers, and hand cards) into float32 TFLite assets, validates their tensor layouts and class manifests,
 then runs `gradle assembleDebug`. The output is a debug APK artifact.
 
 The build-time export is not model training and is not proof of real-game
@@ -30,7 +30,7 @@ against the current game and evaluated on held-out screenshots.
   after the selected card is visually confirmed.
 - A confirmed Android gesture callback is not treated as proof that the game
   accepted the placement. Subsequent frames are used to detect a hand-slot
-  transition; the dashboard still needs a richer explicit per-action status.
+  transition; the dashboard reports dispatch and hand-transition evidence separately.
 - Vision errors and model readiness failures are surfaced in the app status.
 
 Accessibility permission is sensitive and must be granted manually by the
