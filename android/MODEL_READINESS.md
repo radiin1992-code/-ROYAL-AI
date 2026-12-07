@@ -1,25 +1,40 @@
 # Android model readiness
 
-The companion APK is intentionally fail-closed.
+The companion APK is intentionally fail-closed. Live AI is armed only when
+three pinned TFLite models, their exact label files, and a provenance manifest
+are present and pass runtime checks.
 
-The ARM button is enabled only when all four assets exist in
-`app/src/main/assets/`:
+Required files in `app/src/main/assets/`:
 
-- `royal_ai_detector.tflite`
-- `royal_ai_detector_classes.json` (at least 50 canonical battlefield classes)
-- `royal_ai_hand_detector.tflite`
-- `royal_ai_hand_classes.json` (at least 100 playable card classes)
+- `royal_ai_detector.tflite` — troop detector; at least 50 labels.
+- `royal_ai_detector_classes.json` — detector labels in model output order.
+- `royal_ai_tower_detector.tflite` — tower-object detector.
+- `royal_ai_tower_classes.json` — tower labels in model output order.
+- `royal_ai_hand_detector.tflite` — four-card hand detector; at least 100
+  canonical playable-card labels.
+- `royal_ai_hand_classes.json` — canonical card keys in model output order.
+- `royal_ai_model_manifest.json` — source revision, license, checkpoint and
+  output SHA-256 values, class counts, tensor shapes/types, and smoke-test state.
+- `THIRD_PARTY_CRBOT_LICENSE.txt` — pinned upstream MIT license text.
 
-Runtime readiness now also requires at least 50 detector labels and 100 hand
-labels and rejects duplicate labels. This still does not validate semantic
-class mapping or model quality. A release candidate still requires:
-1. matching preprocessing and tensor layouts,
-2. held-out precision/recall and confusion-matrix evaluation,
+The build-time exporter checks class-label uniqueness, canonicalizes every
+hand-model label against the repository card keys, verifies tensor layout and
+shape, runs one TFLite smoke inference, and writes provenance hashes. Android
+recomputes the asset hashes and validates the three interpreters before
+enabling ARM.
+
+These checks establish asset integrity and runtime compatibility only. They
+do not establish precision/recall, correct class semantics on current game
+footage, or successful card recognition on a phone.
+
+A release candidate still requires:
+1. held-out precision/recall and confusion-matrix evaluation,
+2. held-out four-card hand top-1 accuracy and per-card coverage,
 3. replay-frame tests at the target phone resolution,
-4. a physical Redmi Note 11 performance and touch-coordinate test.
+4. physical Redmi Note 11 performance and touch-coordinate testing,
+5. explicit confirmation that unknown tower side and tower HP remain unknown.
 
-Do not enable live automation merely because the files exist. The public
-Clash Royale datasets reviewed so far do not establish complete, clearly
-licensed coverage of both the full battlefield class set and the current full
-card collection. The 154-category public dataset documents only a 2.6 Hog
-Cycle card dataset, so it cannot validate an all-card hand classifier.
+The pinned CRBot checkpoints are upstream model conversions, not models trained
+by this repository. Their public code repository is MIT-licensed, but this
+does not certify their game-asset training data or recognition quality. The
+project remains unofficial and is not affiliated with Supercell.
