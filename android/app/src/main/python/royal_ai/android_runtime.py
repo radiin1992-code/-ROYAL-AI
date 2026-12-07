@@ -87,14 +87,27 @@ def _placement_coordinates(action, side, visible_units):
     # Center an area spell on the actual detected cluster whenever coordinates
     # are available. If not, fall back to a safe lane-centered target.
     if action.placement == "spell_cluster":
-        points = [
-            (float(item["screen_x"]), float(item["screen_y"]))
-            for item in enemies
-            if item.get("screen_x") is not None and item.get("screen_y") is not None
-        ]
-        if points:
-            x = sum(point[0] for point in points) / len(points)
-            y = sum(point[1] for point in points) / len(points)
+        points = []
+        for item in enemies:
+            try:
+                px, py = float(item["screen_x"]), float(item["screen_y"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if math.isfinite(px) and math.isfinite(py) and 0.0 <= px <= 1.0 and 0.0 <= py <= 1.0:
+                points.append((px, py))
+        # Select the densest local group, not the average of every troop in
+        # the lane. A distant outlier must not pull the spell off its targets.
+        best = []
+        for px, py in points:
+            cluster = [
+                point for point in points
+                if math.hypot(point[0] - px, point[1] - py) <= 0.13
+            ]
+            if len(cluster) > len(best):
+                best = cluster
+        if best:
+            x = sum(point[0] for point in best) / len(best)
+            y = sum(point[1] for point in best) / len(best)
             return max(0.05, min(0.95, x)), max(0.14, min(0.82, y))
 
     # Defensive buildings are centered to pull building-targeting troops.
@@ -491,6 +504,8 @@ def analyze_state(payload):
             splash=bool(profile.splash),
             air=bool(profile.air),
             progress=float(item.get("progress", 0.5)),
+            screen_x=item.get("screen_x"),
+            screen_y=item.get("screen_y"),
         ))
 
     action = _AGENT.choose(
