@@ -190,18 +190,18 @@ class Tests(unittest.TestCase):
   self.assertEqual(action.lane,"left")
  def test_opponent_cycle_is_history_not_fake_hand(self):
   tracker=OpponentCycle();tracker.record_play("Hog Rider");data=tracker.estimate();self.assertEqual(data["recently_played"],["hog rider"]);self.assertEqual(data["confidence"],"observed-history-only")
- def test_observer_returns_structured_portrait_observation(self):
-  image=np.zeros((1024,576,3),dtype=np.uint8)
+ def test_observer_returns_structured_landscape_observation(self):
+  image=np.zeros((576,1024,3),dtype=np.uint8)
   observation=ScreenshotObserver(template_dir="missing_templates").observe(image)
-  self.assertEqual(observation.width,576)
-  self.assertEqual(observation.height,1024)
+  self.assertEqual(observation.width,1024)
+  self.assertEqual(observation.height,576)
   self.assertIsNotNone(observation.elixir)
   self.assertTrue(observation.warnings)
  def test_screenshot_advisor_connects_perception_to_action(self):
   class FakeObserver:
    layout=type("Layout",(),{"arena":(0.04,0.12,0.96,0.82)})()
    def observe(self, _):
-    return Observation(width=576,height=1024,elixir=5,own_hand=["giant"],
+    return Observation(width=1024,height=576,elixir=5,own_hand=["giant"],
       visible_units=[Detection("hog_rider",0.95,(250,180,300,230))])
   advice=ScreenshotAdvisor(observer=FakeObserver()).analyze("frame")
   self.assertEqual(advice.action.card,"giant")
