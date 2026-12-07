@@ -22,6 +22,17 @@ class Tests(unittest.TestCase):
  def test_valid_play(self):
   s=self.make();self.assertTrue(BattleEngine().apply(s,"blue",Action("play","knight","left")));self.assertEqual(s.players["blue"].elixir,2);self.assertEqual(len(s.units),1)
  def test_not_in_hand(self):self.assertFalse(BattleEngine().apply(self.make(),"blue",Action("play","wizard","left")))
+ def test_later_attacker_does_not_waste_hit_on_already_defeated_troop(self):
+  state=BattleState()
+  first_attacker=Unit("Mini P.E.K.K.A","blue","left",600,600,100,0,10,"tank_killer",progress=.5)
+  second_attacker=Unit("Musketeer","blue","left",600,600,100,0,10,"ranged",progress=.5)
+  weak=Unit("Skeletons","red","left",50,50,10,0,1,"swarm",progress=.5)
+  strong=Unit("Giant","red","left",500,500,10,0,1,"win_condition",progress=.5)
+  state.units.extend([first_attacker,second_attacker,weak,strong])
+  BattleEngine().tick(state,1)
+  self.assertEqual(strong.hp,400)
+  self.assertFalse(any(unit.name == "Skeletons" for unit in state.units))
+
  def test_splash_attacks_multiple_targets_instead_of_multiplying_one_hit(self):
   state=BattleState()
   attacker=Unit("Wizard","blue","left",500,500,100,0,10,"splash",splash=True,progress=.5)
