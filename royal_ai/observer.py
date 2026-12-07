@@ -1,4 +1,4 @@
-"""Configurable screenshot perception for portrait Clash Royale captures.
+"""Configurable screenshot perception for landscape Clash Royale captures.
 
 Card-face templates recognize the player's four visible hand slots.
 Unit templates recognize troop appearances in the arena. Template detections
@@ -40,7 +40,7 @@ class Layout:
     elixir: Tuple[float, float, float, float] = (0.285, 0.972, 0.955, 0.992)
     arena: Tuple[float, float, float, float] = (0.04, 0.12, 0.96, 0.82)
     timer: Tuple[float, float, float, float] = (0.78, 0.055, 0.97, 0.12)
-    # Calibrated hand-card centers and rows for the portrait match HUD. These
+    # Calibrated hand-card centers and rows for the landscape match HUD. These
     # are the same values OnDeviceVision.kt uses, so a template captured from
     # the phone lines up with the crop the classifier sees.
     hand_centers: Tuple[float, float, float, float] = (0.311, 0.498, 0.687, 0.875)
@@ -223,8 +223,8 @@ class ScreenshotObserver:
         if image is None:
             raise ValueError("Screenshot could not be decoded")
         h, w = image.shape[:2]
-        if h < w:
-            raise ValueError("Expected a portrait match screenshot")
+        if w <= h:
+            raise ValueError("Expected a landscape match screenshot")
         result = Observation(width=w, height=h)
         result.elixir = self._read_elixir(image)
         result.hand_slots = self._match_slots(image, self.layout.hand, self.templates)
