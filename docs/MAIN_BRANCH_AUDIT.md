@@ -1,6 +1,6 @@
 # ROYAL AI main-branch audit
 
-Audit baseline: `main` at `2bfd9f1b88fd44a671287d7c30c0acc271bef996`
+Audit baseline: `main` at `1704355d7d722cf88fc813f4658c51c51218d7b6`
 (2026-12-07). This is a source review, not a physical-device acceptance report.
 
 ## Confirmed architecture
@@ -24,10 +24,12 @@ Audit baseline: `main` at `2bfd9f1b88fd44a671287d7c30c0acc271bef996`
 3. **Hand-card assignment.** A visual detection can populate at most one hand
    slot. Ambiguous overlapping slot windows are resolved by nearest-center
    assignment, with stronger confidence as a tie-breaker.
-4. **Failed-action lockout.** An uncertain card selection or placement no
-   longer permanently locks that card until the game consumes it. A bounded
-   retry cooldown is applied to the affected card/slot, and a different
-   available card may still be played during that cooldown.
+4. **Failed-action recovery.** An uncertain card selection or placement uses a
+   short cooldown and a maximum of three attempts for the same card/slot. A
+   different available card may still be played during the cooldown. After the
+   retry budget is exhausted, the affected slot remains blocked until a fresh
+   screenshot confirms that its card changed. Unit tests cover cooldown,
+   attempt limits, slot changes, and invalid commands.
 5. **Screen-space spell targeting.** Strategy scoring now requires a real local
    cluster of at least two observed troops before spending an area spell; two
    detections merely sharing a lane are not enough. The runtime centers the
