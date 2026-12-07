@@ -359,6 +359,17 @@ class AndroidRuntimeTests(unittest.TestCase):
         self.assertTrue(result["ready"])
         self.assertEqual(result["opponent"]["play_counts"], {})
 
+    def test_boolean_schema_version_is_rejected(self):
+        payload = {
+            "schema_version": True,
+            "elixir": 5, "timer_seconds": 120,
+            "hand_slots": ["knight", "archers", "fireball", "hog_rider"],
+            "units": [],
+        }
+        result = json.loads(analyze_state(payload))
+        self.assertFalse(result["ready"])
+        self.assertEqual(result["reason"], "unsupported_schema_version")
+
     def test_boolean_observation_timestamp_is_rejected(self):
         payload = {
             "schema_version": 1, "observed_at_ms": True,
