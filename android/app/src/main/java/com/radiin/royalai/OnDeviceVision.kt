@@ -193,7 +193,10 @@ class OnDeviceVision(private val context: Context) {
             ensureModels()
             val det = detector ?: return null
             val hand = handDetector ?: return null
-            val towerModel = towerDetector ?: return null
+            val towerModel = towerDetector ?: run {
+                lastError = "Tower detector interpreter is unavailable"
+                return null
+            }
             if (frame.width < 500 || frame.height < 250) {
                 lastError = "Screenshot dimensions are too small: ${frame.width}x${frame.height}"
                 return null
@@ -294,7 +297,7 @@ class OnDeviceVision(private val context: Context) {
     }
 
     private fun ensureModels() {
-        if (detector != null && handDetector != null) return
+        if (detector != null && handDetector != null && towerDetector != null) return
         close()
         detectorNames = readNames(DETECTOR_CLASSES)
         handNames = readNames(HAND_CLASSES)
