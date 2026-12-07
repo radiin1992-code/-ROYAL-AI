@@ -6,6 +6,7 @@ uses efficient counters, and avoids spending spells on low-value targets.
 from .cards import CARDS
 from .models import Action
 from .knowledge import counter_value
+import math
 
 LANES = ("left", "right")
 
@@ -25,6 +26,29 @@ def _is_air_threat(unit):
             name = name[len(prefix):]
             break
     return name in AIR_UNITS
+
+
+def _best_spell_cluster(units, radius=0.13):
+    """Return the largest observed screen-space cluster; never group by lane alone."""
+    points = []
+    for unit in units:
+        try:
+            x, y = float(unit.screen_x), float(unit.screen_y)
+        except (AttributeError, TypeError, ValueError):
+            continue
+        if math.isfinite(x) and math.isfinite(y) and 0.0 <= x <= 1.0 and 0.0 <= y <= 1.0:
+            points.append((unit, x, y))
+    best = []
+    best_damage = -1.0
+    for _, x, y in points:
+        cluster = [
+            unit for unit, px, py in points
+            if math.hypot(px - x, py - y) <= radius
+        ]
+        damage = sum(max(0.0, float(unit.damage)) for unit in cluster)
+        if len(cluster) > len(best) or (len(cluster) == len(best) and damage > best_damage):
+            best, best_damage = cluster, damage
+    return best
 
 
 class StrategyAgent:
@@ -113,9 +137,10 @@ class StrategyAgent:
                     if likely_counters.get(name, set()).intersection(opponent_probable_hand):
                         score -= 9.0
                 if card.role == "spell":
-                    if len(foes) >= 2:
-                        score += sum(min(card.damage, u.hp) for u in foes) * 0.075
-                        score += 12 * (len(foes) - 1)
+                    cluster = _best_spell_cluster(foes)
+                    if len(cluster) >= 2:
+                        score += sum(min(card.damage, u.hp) for u in cluster) * 0.075
+                        score += 12 * (len(cluster) - 1)
                         placement = "spell_cluster"
                     elif len(foes) == 1 and urgent:
                         foe = foes[0]
@@ -123,6 +148,8 @@ class StrategyAgent:
                             score += min(card.damage, foe.hp) * 0.065 + 15
                             placement = "spell_cluster"
                     else:
+                        # Two detections in one lane are not necessarily close
+                        # enough for a spell; missing coordinates are not a cluster.
                         continue
                 elif lane == defend_lane and foes:
                     score += min(danger[lane], 100) * 0.48
