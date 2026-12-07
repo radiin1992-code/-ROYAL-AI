@@ -1,6 +1,6 @@
 # ROYAL AI main-branch audit
 
-Audit baseline: `main` at `80c02391e67e896b239951d1d1811a60329c0c2d`
+Audit baseline: `main` at `1675b8b0dd892e430ef50cc6067516b464f79409`
 (2026-12-07). This is a source review, not a physical-device acceptance report.
 
 ## Confirmed architecture
@@ -71,6 +71,21 @@ Audit baseline: `main` at `80c02391e67e896b239951d1d1811a60329c0c2d`
   legacy test still supplied a portrait frame while expecting a successful
   observation; its fixture and the screenshot-advisor fake fixture are now
   landscape so the test exercises the supported contract.
+
+## Android/Python hand-state response contract
+
+- The Android service consumes the JSON returned by
+  `royal_ai.android_runtime.analyze_state`, not the raw vision input. Before
+  this correction, successful Python responses omitted `hand_slots`, although
+  Android used that field to verify a pending card play and release retry
+  lockouts. As a result, the service treated every returned hand as unknown
+  and could not reliably confirm whether the game consumed a card.
+- Both successful response paths (play and wait) now include the four
+  canonical hand slots and their confidence values. The root Python package
+  and Chaquopy-embedded package are byte-identical.
+- Python regression tests assert the response contract for both a play
+  command and a wait decision. Android's detection counter now reads
+  `tracked_units`, matching the actual Python response schema.
 
 ## Latest live placement recovery review
 
