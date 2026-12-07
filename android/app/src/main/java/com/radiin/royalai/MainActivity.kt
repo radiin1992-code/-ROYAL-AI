@@ -1,7 +1,12 @@
 package com.radiin.royalai
 
+import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.media.projection.MediaProjectionManager
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
@@ -14,6 +19,12 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var details: TextView
     private lateinit var armButton: Button
+    private lateinit var audioButton: Button
+
+    companion object {
+        private const val REQUEST_AUDIO_PERMISSION = 7401
+        private const val REQUEST_MEDIA_PROJECTION = 7402
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -37,29 +48,35 @@ class MainActivity : Activity() {
             text = "1. Enable Accessibility"
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         })
+        audioButton = Button(this).apply {
+            text = "2. ENABLE GAME AUDIO (CONSENT)"
+            setOnClickListener { requestGameAudioCapture() }
+        }
+        root.addView(audioButton)
         armButton = Button(this).apply {
-            text = "2. ARM LIVE AI"
+            text = "3. ARM LIVE AI"
             setOnClickListener {
                 if (!RoyalAccessibilityService.serviceConnected) {
                     Toast.makeText(this@MainActivity, "اول Accessibility را برای ROYAL AI فعال کن", Toast.LENGTH_LONG).show()
                     startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 } else if (!OnDeviceVision.hasRequiredAssets(this@MainActivity)) {
-                    Toast.makeText(this@MainActivity, "مدل تشخیص کارت و نیرو هنوز آماده نیست؛ اجرای تصادفی غیرفعال است", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, "مدل‌های معتبر تشخیص زمین و دست هنوز نصب نیستند؛ اجرای حدسی غیرفعال است", Toast.LENGTH_LONG).show()
                     refresh()
                 } else {
                     RoyalAccessibilityService.setAutomationEnabled(true)
                     refresh()
-                    Toast.makeText(this@MainActivity, "LIVE AI فعال شد؛ وارد نبرد Clash Royale شو", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, "LIVE AI فعال شد؛ وارد نبرد شو", Toast.LENGTH_SHORT).show()
                 }
             }
         }
         root.addView(armButton)
         root.addView(Button(this).apply {
-            text = "STOP"
+            text = "STOP ALL"
             setOnClickListener {
                 RoyalAccessibilityService.setAutomationEnabled(false)
+                stopService(Intent(this@MainActivity, GameAudioCaptureService::class.java))
                 refresh()
-                Toast.makeText(this@MainActivity, "Automation stopped", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@MainActivity, "Automation and audio capture stopped", Toast.LENGTH_SHORT).show()
             }
         })
         details = TextView(this).apply {
@@ -69,6 +86,43 @@ class MainActivity : Activity() {
         root.addView(details)
         setContentView(root)
         refresh()
+    }
+
+    private fun requestGameAudioCapture() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_AUDIO_PERMISSION)
+            return
+        }
+        val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_MEDIA_PROJECTION)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_AUDIO_PERMISSION) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                requestGameAudioCapture()
+            } else {
+                Toast.makeText(this, "برای دریافت صدای خود بازی، مجوز صوتی لازم است؛ میکروفون استفاده نمی‌شود.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    @Deprecated("Deprecated in Android API; retained for broad device compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_MEDIA_PROJECTION) {
+            if (resultCode == RESULT_OK && data != null) {
+                val service = Intent(this, GameAudioCaptureService::class.java).apply {
+                    putExtra(GameAudioCaptureService.EXTRA_RESULT_CODE, resultCode)
+                    putExtra(GameAudioCaptureService.EXTRA_RESULT_DATA, data)
+                }
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(service) else startService(service)
+                Toast.makeText(this, "Game audio capture enabled (if Clash Royale permits playback capture)", Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(this, "Audio capture permission was not granted", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     override fun onResume() {
@@ -84,13 +138,19 @@ class MainActivity : Activity() {
         status.text = when {
             enabled -> "LIVE AI ACTIVE"
             !connected -> "Accessibility service is OFF"
-            !visionReady -> "AI models are not installed yet"
+            !visionReady -> "Validated AI models are missing"
             else -> "Live vision ready — press ARM"
         }
-        details.text = when {
-            !connected -> "Step 1: enable ROYAL AI under Android Accessibility settings."
-            !visionReady -> "LIVE ADAPTIVE MODE requires both validated models: battlefield troop detector and four-slot card recognizer. Random card cycling has been removed so the app will not waste elixir or ignore enemy pushes. ARM unlocks automatically when the trained model package is installed."
-            else -> "LIVE AI: reads the battlefield and hand, tracks visible enemy deployments, estimates elixir/cycle, chooses a defensive or offensive response, and verifies the hand transition after tapping the card and then its placement point. Keep Clash Royale in portrait mode. Press STOP to halt."
+        details.text = buildString {
+            append("Audio: ")
+            append(if (GameAudioCaptureService.isCapturing) "capturing game playback" else "not enabled")
+            append("\nAudio capture uses Android's explicit screen-capture consent and does not use the microphone or save recordings.")
+            append("\n")
+            if (!visionReady) {
+                append("LIVE AI still requires validated battlefield and four-card-hand model assets. Audio features alone are not treated as card identities, so the app will not guess or spend elixir.")
+            } else {
+                append("LIVE AI reads the battlefield and hand, tracks enemy deployments and elixir/cycle, chooses a response, and verifies card selection before placement. Press STOP ALL to halt.")
+            }
         }
     }
 }
