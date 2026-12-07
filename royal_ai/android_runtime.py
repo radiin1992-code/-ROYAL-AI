@@ -124,7 +124,7 @@ def _placement_coordinates(action, side, visible_units):
         for px, py in points:
             cluster = [
                 point for point in points
-                if math.hypot(point[0] - px, point[1] - py) <= 0.13
+                if math.hypot(point[0] - px, point[1] - py) <= 0.15
             ]
             if len(cluster) > len(best):
                 best = cluster
