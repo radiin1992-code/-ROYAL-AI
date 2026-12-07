@@ -202,11 +202,13 @@ class OnDeviceVision(private val context: Context) {
                 return null
             }
 
-            val handSlots = classifyHand(frame, hand)
+            val handRecognition = classifyHand(frame, hand)
+            val handSlots = handRecognition.map { it.card }
             if (handSlots.size != 4 || handSlots.none { it != null }) {
                 lastError = "Hand classifier produced no confident card identity"
                 return null
             }
+            val handSlotConfidences = JSONArray(handRecognition.map { it.confidence.toDouble() })
 
             val detections = detectArena(frame, det)
             val towerDetections = detectObjects(frame, towerModel, towerNames, TOWER_CONFIDENCE)
@@ -282,6 +284,7 @@ class OnDeviceVision(private val context: Context) {
                     else -> "overtime_or_finished"
                 })
                 put("hand_slots", JSONArray(handSlots))
+                put("hand_slot_confidences", handSlotConfidences)
                 put("available_cards", JSONArray(handSlots.filterNotNull()))
                 put("units", units)
                 put("towers", visibleTowers)
@@ -393,7 +396,9 @@ class OnDeviceVision(private val context: Context) {
      * Run the card-bar detector over the bottom hand region and assign detections
      * to the four known card slots. Ambiguous/missing slots remain null.
      */
-    private fun classifyHand(frame: Bitmap, model: Interpreter): List<String?> {
+    private data class HandRecognition(val card: String?, val confidence: Float)
+
+    private fun classifyHand(frame: Bitmap, model: Interpreter): List<HandRecognition> {
         val top = (frame.height * 0.755f).toInt().coerceIn(0, frame.height - 1)
         val crop = Bitmap.createBitmap(frame, 0, top, frame.width, frame.height - top)
         val detections = try {
@@ -403,10 +408,10 @@ class OnDeviceVision(private val context: Context) {
         }
         val centers = floatArrayOf(0.311f, 0.498f, 0.687f, 0.875f)
         return centers.map { center ->
-            detections
+            val best = detections
                 .filter { kotlin.math.abs(it.cx - center) <= 0.105f && it.cy in 0.10f..0.95f }
                 .maxByOrNull { it.confidence }
-                ?.let { canonicalCardName(it.name) }
+            HandRecognition(best?.let { canonicalCardName(it.name) }, best?.confidence ?: 0f)
         }
     }
 
