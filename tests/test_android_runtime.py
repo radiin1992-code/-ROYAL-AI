@@ -110,5 +110,46 @@ class AndroidRuntimeTests(unittest.TestCase):
         self.assertAlmostEqual(y, 0.37)
 
 
+    def test_malformed_json_is_rejected_with_reason(self):
+        result = json.loads(analyze_state("{not-json"))
+        self.assertFalse(result["ready"])
+        self.assertEqual(result["reason"], "malformed_json")
+        self.assertIsNone(result["command"])
+
+    def test_stale_observation_is_rejected(self):
+        import time
+        payload = {
+            "schema_version": 1,
+            "observed_at_ms": int(time.time() * 1000) - 10000,
+            "elixir": 5, "timer_seconds": 120,
+            "hand_slots": ["knight", "archers", "fireball", "hog_rider"],
+            "units": [],
+        }
+        result = json.loads(analyze_state(payload))
+        self.assertFalse(result["ready"])
+        self.assertEqual(result["reason"], "stale_observation")
+
+    def test_invalid_elixir_is_rejected(self):
+        payload = {
+            "elixir": 11, "timer_seconds": 120,
+            "hand_slots": ["knight", "archers", "fireball", "hog_rider"],
+            "units": [],
+        }
+        result = json.loads(analyze_state(payload))
+        self.assertFalse(result["ready"])
+        self.assertEqual(result["reason"], "invalid_elixir")
+
+    def test_unknown_hand_label_remains_unknown(self):
+        payload = {
+            "elixir": 5, "timer_seconds": 120,
+            "hand_slots": ["unmapped_model_label", None, None, None],
+            "units": [],
+        }
+        result = json.loads(analyze_state(payload))
+        self.assertFalse(result["ready"])
+        self.assertEqual(result["reason"], "vision_not_confident")
+
+
+
 if __name__ == "__main__":
     unittest.main()
