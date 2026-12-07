@@ -571,8 +571,13 @@ class OnDeviceVision(private val context: Context) {
         val canvas = Canvas(result)
         canvas.drawColor(Color.rgb(114, 114, 114))
         val scaled = Bitmap.createScaledBitmap(source, nw, nh, true)
-        canvas.drawBitmap(scaled, px, py, Paint(Paint.FILTER_BITMAP_FLAG))
-        scaled.recycle()
+        try {
+            canvas.drawBitmap(scaled, px, py, Paint(Paint.FILTER_BITMAP_FLAG))
+        } finally {
+            // Android may return the original Bitmap when no resize is needed.
+            // Never recycle the caller-owned screenshot in that case.
+            if (scaled !== source) scaled.recycle()
+        }
         return Letterbox(result, scale, px, py)
     }
 
