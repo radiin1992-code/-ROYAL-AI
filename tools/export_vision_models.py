@@ -81,6 +81,7 @@ def export_one(key: str, config: dict) -> None:
         encoding="utf-8",
     )
 
+    import numpy as np
     import tensorflow as tf
 
     interpreter = tf.lite.Interpreter(model_path=str(destination), num_threads=2)
@@ -91,8 +92,8 @@ def export_one(key: str, config: dict) -> None:
         raise RuntimeError(f"{key} export must have exactly one input and one output")
     input_shape = inputs[0]["shape"].tolist()
     output_shape = outputs[0]["shape"].tolist()
-    input_dtype = str(inputs[0]["dtype"])
-    output_dtype = str(outputs[0]["dtype"])
+    input_dtype = np.dtype(inputs[0]["dtype"]).name
+    output_dtype = np.dtype(outputs[0]["dtype"]).name
     if input_dtype != "float32" or output_dtype != "float32":
         raise RuntimeError(
             f"{key} export must use float32 tensors; "
