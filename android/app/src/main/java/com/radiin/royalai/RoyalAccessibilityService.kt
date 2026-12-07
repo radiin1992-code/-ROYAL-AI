@@ -227,29 +227,15 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                 val sameBlockedCommand = command != null &&
                                                     command.optString("card") == blocked &&
                                                     command.optInt("slot", -1) == blockedSlot
-                                                // A failed/uncertain gesture gets a short cooldown, not a
-                                                // permanent lock. Android dispatch success is not proof that
-                                                // the game consumed the card, so keep the guard during cooldown.
-                                                if (stillInSlot && sameBlockedCommand) {
-                                                    if (PlacementRetryGuard.isCoolingDown(
-                                                            command.optString("card"),
-                                                            command.optInt("slot", -1),
-                                                            blockedCard,
-                                                            blockedSlot,
-                                                            blockedUntilMs,
-                                                            now
-                                                        )) {
-                                                        return@post
-                                                    }
-                                                    blockedCard = null
-                                                    blockedSlot = -1
-                                                    blockedUntilMs = 0L
-                                                    lastActionStatus = "retry cooldown expired; rechecking current card and placement"
-                                                }
+                                                // Never repeat an unconfirmed drag while the same card
+                                                // is still visibly present in the same slot. A timer expiring
+                                                // cannot prove that the game consumed the card.
+                                                if (stillInSlot && sameBlockedCommand) return@post
                                                 if (!stillInSlot) {
                                                     blockedCard = null
                                                     blockedSlot = -1
                                                     blockedUntilMs = 0L
+                                                    lastActionStatus = "hand slot changed; retry guard released"
                                                 }
                                             }
                                             val action = state.optJSONObject("action")
