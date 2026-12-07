@@ -1,7 +1,6 @@
 package com.radiin.royalai
 
 import android.accessibilityservice.AccessibilityService
-import android.accessibilityservice.AccessibilityServiceInfo
 import android.accessibilityservice.GestureDescription
 import android.graphics.Bitmap
 import android.graphics.Path
@@ -52,6 +51,7 @@ class RoyalAccessibilityService : AccessibilityService() {
     @Volatile private var lastPackage: String? = null
     @Volatile private var lastPackageEventAtMs: Long = 0L
     @Volatile private var pythonReady = false
+    @Volatile private var modelAssetsReady = false
     @Volatile private var pendingCard: String? = null
     @Volatile private var pendingSlot: Int = -1
     @Volatile private var pendingAtMs: Long = 0L
@@ -68,9 +68,9 @@ class RoyalAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         serviceConnected = true
         pythonRuntimeStatus = "starting"
-        serviceInfo = serviceInfo.apply {
-            flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
-        }
+        // All required accessibility capabilities are declared in the XML service
+        // metadata. Do not mutate serviceInfo during connection: some OEM builds
+        // return an incomplete serviceInfo snapshot during initial binding.
         worker.execute {
             try {
                 if (!Python.isStarted()) Python.start(AndroidPlatform(applicationContext))
@@ -78,10 +78,23 @@ class RoyalAccessibilityService : AccessibilityService() {
                 pythonReady = true
                 pythonRuntimeStatus = "ready"
                 lastError = "none"
-            } catch (error: Exception) {
+            } catch (error: Throwable) {
                 pythonReady = false
                 pythonRuntimeStatus = "failed: " + error.javaClass.simpleName + ": " + error.message
                 lastError = "Python runtime startup failed: ${error.javaClass.simpleName}: ${error.message}"
+                if (error is VirtualMachineError || error is ThreadDeath) throw error
+            }
+
+            // Model integrity checks instantiate several TFLite interpreters.
+            // Run them off the main thread; never block AccessibilityService's
+            // binding/dispatch thread while Android is bringing the service up.
+            try {
+                modelAssetsReady = OnDeviceVision.hasRequiredAssets(applicationContext)
+                if (!modelAssetsReady) lastError = OnDeviceVision.lastError
+            } catch (error: Throwable) {
+                modelAssetsReady = false
+                lastError = "Model startup failed: ${error.javaClass.simpleName}: ${error.message}"
+                if (error is VirtualMachineError || error is ThreadDeath) throw error
             }
         }
         mainHandler.post(loop)
@@ -149,8 +162,8 @@ class RoyalAccessibilityService : AccessibilityService() {
                 placementScheduled.set(false)
                 preview.hide()
             }
-            val modelsReady = OnDeviceVision.hasRequiredAssets(applicationContext)
-            if (running && !modelsReady) lastError = OnDeviceVision.lastError
+            val modelsReady = modelAssetsReady
+            if (running && !modelsReady && OnDeviceVision.lastError.isNotBlank()) lastError = OnDeviceVision.lastError
             if (running && modelsReady &&
                 pythonReady && Build.VERSION.SDK_INT >= 30 &&
                 isGameForeground() && frameBusy.compareAndSet(false, true)) {
