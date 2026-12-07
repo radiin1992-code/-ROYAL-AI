@@ -333,7 +333,8 @@ class OnDeviceVision(private val context: Context) {
                 .maxByOrNull { it.confidence }
                 ?: return null
             match.cy < 0.55f
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            lastError = "Card-selection verification failed: " + error.javaClass.simpleName + ": " + (error.message ?: "no details")
             null
         }
     }
