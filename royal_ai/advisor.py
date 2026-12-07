@@ -48,6 +48,13 @@ class ScreenshotAdvisor:
 
     def analyze(self, screenshot):
         observation = self.observer.observe(screenshot)
+        # A fresh countdown indicates a new match; reset before interpreting
+        # this frame so new opponent deployments are not compared to old tracks.
+        if observation.timer_seconds is not None:
+            current_timer = int(observation.timer_seconds)
+            if self._last_timer is not None and current_timer - self._last_timer > 12:
+                self.start_match()
+            self._last_timer = current_timer
         player = PlayerState(
             elixir=float(observation.elixir if observation.elixir is not None else 0),
             hand=[name for name in observation.own_hand if name in CARDS],
@@ -116,13 +123,6 @@ class ScreenshotAdvisor:
                 screen_y=max(0.0, min(1.0, cy / max(1, observation.height))),
             ))
 
-        # A fresh countdown indicates a new match; do not carry the previous
-        # opponent deck or tracked troops into it.
-        if observation.timer_seconds is not None:
-            current_timer = int(observation.timer_seconds)
-            if self._last_timer is not None and current_timer - self._last_timer > 12:
-                self.start_match()
-            self._last_timer = current_timer
         # Advance opponent elixir on every readable timer frame, not only
         # when a new card is recorded.
         self.opponent_memory.update_clock(observation.timer_seconds)
