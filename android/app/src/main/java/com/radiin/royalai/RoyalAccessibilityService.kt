@@ -259,11 +259,11 @@ class RoyalAccessibilityService : AccessibilityService() {
             // no screenshot pipeline, so use the live display dimensions directly.
             if (!basicMode && (frameWidth < 300 || frameHeight < 500 ||
                 kotlin.math.abs(frameWidth.toFloat() / frameHeight -
-                    width / height) > 0.025f || width >= height)) {
+                    width / height) > 0.025f)) {
                 gestureBusy.set(false)
                 return
             }
-            if (width <= 0f || height <= 0f || width >= height) {
+            if (width <= 0f || height <= 0f) {
                 gestureBusy.set(false)
                 return
             }
