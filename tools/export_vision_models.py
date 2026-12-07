@@ -51,8 +51,16 @@ def export_one(key: str, config: dict) -> None:
         class_names = [str(names[index]) for index in sorted(names)]
     else:
         class_names = [str(value) for value in names]
-    if not class_names:
-        raise RuntimeError(f"{key} model has no class labels")
+    if any(not name.strip() for name in class_names):
+        raise RuntimeError(f"{key} model contains an empty class label")
+    if len({name.strip().casefold() for name in class_names}) != len(class_names):
+        raise RuntimeError(f"{key} model contains duplicate class labels")
+    minimum_classes = 50 if key == "troops" else 100
+    if len(class_names) < minimum_classes:
+        raise RuntimeError(
+            f"{key} model has {len(class_names)} classes; at least "
+            f"{minimum_classes} are required by the Android readiness gate"
+        )
 
     exported = model.export(
         format="tflite",
@@ -101,6 +109,10 @@ def export_one(key: str, config: dict) -> None:
         )
     if len(input_shape) != 4 or input_shape[0] != 1:
         raise RuntimeError(f"{key} input tensor shape is not rank 4: {input_shape}")
+    channels_first = input_shape[1] == 3 and input_shape[2] > 0 and input_shape[3] > 0
+    channels_last = input_shape[3] == 3 and input_shape[1] > 0 and input_shape[2] > 0
+    if not (channels_first or channels_last):
+        raise RuntimeError(f"{key} input tensor must be NCHW or NHWC RGB: {input_shape}")
     if len(output_shape) != 3 or output_shape[0] != 1:
         raise RuntimeError(f"{key} output tensor shape is not YOLO rank 3: {output_shape}")
     class_count = len(class_names)
