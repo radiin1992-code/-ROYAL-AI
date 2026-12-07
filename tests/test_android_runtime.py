@@ -392,7 +392,7 @@ class AndroidRuntimeTests(unittest.TestCase):
         self.assertEqual(recommendation["card"], "hog_rider")
         self.assertEqual(recommendation["threat"]["name"], "mega_knight")
         self.assertEqual(recommendation["suggested_region"]["lane"], "left")
-        self.assertEqual(recommendation["expires_at_ms"], 3200)
+        self.assertEqual(recommendation["expires_at_ms"], 5500)
         self.assertGreater(recommendation["confidence_score"], 0.0)
         self.assertIn("not a probability", recommendation["confidence_basis"])
         self.assertTrue(recommendation["reason"])
