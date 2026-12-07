@@ -153,6 +153,8 @@ class AndroidRuntimeTests(unittest.TestCase):
 
 
     def test_valid_landscape_geometry_is_accepted(self):
+        from royal_ai import android_runtime as runtime
+        runtime.reset_match()
         payload = {
             "schema_version": 1, "screen_width": 1920, "screen_height": 1080,
             "orientation": "landscape", "elixir": 5, "timer_seconds": 120,
@@ -163,6 +165,8 @@ class AndroidRuntimeTests(unittest.TestCase):
         self.assertTrue(result["ready"])
 
     def test_portrait_geometry_is_rejected_for_live_gameplay(self):
+        from royal_ai import android_runtime as runtime
+        runtime.reset_match()
         payload = {
             "schema_version": 1, "screen_width": 1080, "screen_height": 1920,
             "orientation": "portrait", "elixir": 5, "timer_seconds": 120,
