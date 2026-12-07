@@ -22,7 +22,7 @@ from royal_ai.opponent import OpponentCycle, canonical_card_for_unit
 from royal_ai.opponent_memory import OpponentMemory
 from royal_ai.models import Action
 
-WIDTH, HEIGHT = 576, 1024
+WIDTH, HEIGHT = 1024, 576
 
 
 def blank_frame():
