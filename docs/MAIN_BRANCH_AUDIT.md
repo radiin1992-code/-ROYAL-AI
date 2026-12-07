@@ -17,10 +17,10 @@ Audit baseline: `main` at `2bfd9f1b88fd44a671287d7c30c0acc271bef996`
 ## Source issues corrected
 
 1. **Screen orientation contract.** The Android screen geometry and frame
-   guards now consistently require portrait screenshots, matching the
-   calibrated hand-row and arena layout used by the Python observer.
+   guards now consistently require landscape screenshots, matching the
+   orientation of live Clash Royale matches and the calibrated hand-row/arena layout.
 2. **Arena coordinate guard.** The arena-target validator now applies the
-   same portrait geometry contract as card-slot mapping.
+   same landscape geometry contract as card-slot mapping.
 3. **Hand-card assignment.** A visual detection can populate at most one hand
    slot. Ambiguous overlapping slot windows are resolved by nearest-center
    assignment, with stronger confidence as a tie-breaker.
