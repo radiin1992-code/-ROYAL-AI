@@ -1,4 +1,4 @@
-"""End-to-end screenshot-to-advice pipeline for a single portrait match frame.
+"""End-to-end screenshot-to-advice pipeline for a single landscape match frame.
 
 It produces a proposed card and normalized placement. It does not tap the
 screen or operate the game client. Blue is the bottom/player side by default.
