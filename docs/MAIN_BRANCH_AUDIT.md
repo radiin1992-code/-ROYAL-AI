@@ -1,8 +1,7 @@
 # ROYAL AI main-branch audit
 
-Audit baseline: `main` at `89f6b081098c3b55a02d886652501123339358f4`
-(2026-12-07). This report records source-level findings, not physical-device
-validation.
+Audit baseline: `main` at `d34f2e6a5c90e6bc840d924d75fc88f9b8a5f485`
+(2026-12-07). This is a source review, not a physical-device acceptance report.
 
 ## Confirmed architecture
 
@@ -11,86 +10,69 @@ validation.
 - Python strategy: `royal_ai/`, mirrored under
   `android/app/src/main/python/royal_ai/`.
 - Shared card reference data: `assets/card_catalog.json`.
-- Android model assets are generated during the Android workflow; they are
-  not committed in the source tree.
-- The recursive main-branch tree contained only `android.yml` and
-  `python.yml` under `.github/workflows/`. README references to separate
-  model-training workflows were not present in that tree.
+- Android model assets are generated during the Android workflow and are not
+  committed as binary source files.
+- CI contains Python regression and Android model-export/build workflows.
 
-## Root causes and risks verified in source
+## Source issues corrected
 
-1. **Opaque vision failures.** `OnDeviceVision.analyze` returned `null` for
-   every exception and for missing hand/HUD observations. The UI could only
-   say that models were missing, not why a frame was rejected.
-2. **Weak model readiness gate.** Runtime readiness checked that manifests were
-   non-empty and that TFLite tensors had compatible ranks/types/class counts.
-   It did not enforce the documented minimum class coverage, duplicate-label
-   rejection, or prove that labels map to the live game's cards.
-3. **External model provenance.** `tools/export_vision_models.py` downloads
-   pinned `.pt` files from the CRBot GitHub revision and exports TFLite at
-   build time. This is conversion of upstream checkpoints, not model training.
-   Export shape checks do not establish precision/recall or current-game
-   recognition accuracy.
-4. **Selection verification bypassed.** The service contained a
-   `verifyCardSelection` screenshot-based verifier, but the live placement
-   path used a direct second tap instead. Thus it could send a placement tap
-   without confirming that the game had selected the intended card.
-5. **Stale Android instructions.** `android/README.md` described a separately
-   running localhost Python bridge and Termux, which contradicts the actual
-   embedded Chaquopy runtime.
-6. **Model filename documentation drift.** The Android runtime and export
-   script use `royal_ai_hand_detector.tflite`; the readiness document
-   previously listed `royal_ai_hand_classifier.tflite`.
+1. **Screen orientation contract.** The Android screen geometry and frame
+   guards now consistently require portrait screenshots, matching the
+   calibrated hand-row and arena layout used by the Python observer.
+2. **Arena coordinate guard.** The arena-target validator now applies the
+   same portrait geometry contract as card-slot mapping.
+3. **Hand-card assignment.** A visual detection can populate at most one hand
+   slot. Ambiguous overlapping slot windows are resolved by nearest-center
+   assignment, with stronger confidence as a tie-breaker.
+4. **Failed-action lockout.** An uncertain card selection or placement no
+   longer permanently locks that card until the game consumes it. A bounded
+   retry cooldown is applied to the affected card/slot, and a different
+   available card may still be played during that cooldown.
+5. **Mobile detector cost.** Candidate boxes are confidence-sorted and capped
+   at 400 before quadratic NMS to bound worst-case CPU work.
+6. **Model readiness cost.** Model integrity validation is synchronized and
+   both successful and failed results are cached for the process lifetime.
+   Android app assets are immutable after installation, so repeating three
+   model hash checks and interpreter initialization every second is unnecessary.
+7. **Live UI wording.** The main action is labelled START LIVE AI rather than
+   describing the app as a supervised test. The status still honestly reports
+   that real-match recognition and device touch calibration are unverified.
+8. **Python runtime parity.** The seven embedded strategy/runtime modules are
+   kept byte-identical to their root Python counterparts and checked by CI.
+9. **Fresh action commands.** Android validates command expiry before delayed
+   gesture dispatch and verifies card selection from a fresh screenshot before
+   sending the arena tap.
+10. **Diagnostics.** The app surfaces screenshot geometry, inference time,
+    detection count, hand recognition, tower detections, state parsing,
+    decision, action status, latency, and last error.
 
-## Changes made on main
+## Model and gameplay limits
 
-- `OnDeviceVision.kt`: report exact model-validation and frame-analysis
-  failures; retry failed readiness checks rather than permanently caching
-  `false`; enforce at least 50 detector labels and 100 hand labels and reject
-  duplicate manifest labels. A passing tensor check is explicitly not treated
-  as accuracy validation.
-- `RoyalAccessibilityService.kt`: use the existing fresh-screenshot
-  selection verifier before sending the arena tap; one clearly negative
-  selection result may be retried, while an unknown result aborts.
-- `MainActivity.kt`: show the current vision diagnostic string.
-- `android/README.md`: document the embedded Python runtime and the actual
-  model-export/build boundary.
+- The exporter converts three pinned upstream TFLite checkpoints: troops,
+  towers, and four-card hand. It does not train them.
+- Model hashes, license provenance, class manifests, tensor types/shapes, and
+  smoke inference are checked. Those checks do not prove semantic accuracy on
+  current Clash Royale footage.
+- The troop side classifier uses explicit class prefixes when available and
+  otherwise requires a confident health-bar color. Ambiguous ownership is
+  dropped instead of guessed.
+- Tower detections do not invent tower HP. No calibrated tower-health reader
+  is currently implemented.
+- The strategy is a heuristic policy built on simplified card profiles. It is
+  not a perfect clone of the live game engine and does not have held-out
+  accuracy measurements.
+- The card selection verifier, gesture callback, and later hand-slot change
+  are separate evidence stages. An Android gesture callback alone does not
+  prove the game accepted the move.
 
-## Still unverified / blockers
+## Verification status
 
-- The upstream detector and hand checkpoint label lists have not been
-  semantically reconciled with the current card catalog in this audit.
-- No held-out Redmi Note 11 gameplay frames were available, so detector
-  precision, hand top-1 accuracy, side classification, elixir reading, timer
-  OCR, and placement geometry remain unverified.
-- A successful Android build does not prove model quality or that the game
-  accepts a placement.
-- The current service does not yet expose a complete per-action status record
-  (recommended, dispatched, observed, confirmed/unconfirmed) in the dashboard.
-- The model training workflows described in the root README are absent from
-  the audited main-branch workflow tree and need reconciliation.
-
-## Follow-up implementation (2026-12-07)
-
-- Added `royal_ai/tracking.py` and the identical embedded Android module.
-  It performs one-to-one temporal association for detections with valid
-  normalized coordinates, assigns track IDs, records previous/current
-  positions, estimates normalized velocity and direction, and expires stale
-  tracks. Missing/invalid coordinates remain untracked.
-- Integrated tracked observations into the Python runtime response and reset
-  tracking at match reset. Added tracker regression tests and an embedded-source
-  synchronization assertion.
-- Added a failed-action latch in the Android service: if card selection or
-  placement remains unconfirmed, the same hand slot is not repeatedly acted
-  upon until its visible card changes.
-- Added live dashboard fields for foreground package, screenshot state and
-  geometry, last inference time, detection count, hand recognition, game-state
-  parsing, recommendation, action state, latency, and last error. Dashboard
-  refreshes while the activity is resumed.
-- Python CI initially exposed an embedded-runtime synchronization failure.
-  The embedded copy was synchronized and the subsequent Python workflow run
-  completed successfully (run 47789096697, commit
-  `d8828a71dfc8aed031a49cc11c05387d590b9bd6`).
-- Android builds for the latest Kotlin diagnostics and action-latch changes
-  have been queued; no APK artifact is claimed until a build completes and
-  the artifact is verified.
+- Automated Python and Android workflows are configured.
+- The latest observed workflow runs fail before any job steps are reported;
+  no runner/step logs are available from those attempts. This is not evidence
+  that the source tests passed or failed.
+- No current APK artifact has been verified from the latest source.
+- No Redmi Note 11 live-match run has been completed in this audit.
+- Do not call the app production-ready until both workflows complete, an APK
+  artifact is downloaded and inspected, and real-device placement/recognition
+  is measured in live matches.
