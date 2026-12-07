@@ -196,6 +196,8 @@ class MainActivity : Activity() {
             append(RoyalAccessibilityService.gameStateStatus)
             append("\nDecision: ")
             append(RoyalAccessibilityService.lastDecision)
+            append("\nPlacement stages: ")
+            append(PlacementTelemetry.snapshot())
             append("\nAction: ")
             append(RoyalAccessibilityService.lastActionStatus)
             append("\nProcessing latency: ")
