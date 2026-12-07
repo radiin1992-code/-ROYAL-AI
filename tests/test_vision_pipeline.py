@@ -211,6 +211,19 @@ class AndroidRuntimePlacementTests(unittest.TestCase):
         self.assertAlmostEqual(x, 0.74)
         self.assertAlmostEqual(y, 0.39)
 
+    def test_area_spell_ignores_distant_same_lane_outlier(self):
+        action = Action("play", "fireball", "right", "spell_cluster")
+        x, y = _placement_coordinates(
+            action, "blue",
+            [
+                {"side": "red", "lane": "right", "screen_x": 0.70, "screen_y": 0.35},
+                {"side": "red", "lane": "right", "screen_x": 0.78, "screen_y": 0.43},
+                {"side": "red", "lane": "right", "screen_x": 0.93, "screen_y": 0.18},
+            ],
+        )
+        self.assertAlmostEqual(x, 0.74)
+        self.assertAlmostEqual(y, 0.39)
+
 
 class AndroidRuntimeContractTests(unittest.TestCase):
     def test_wait_response_still_reports_the_proposed_action(self):
