@@ -223,3 +223,12 @@ Audit baseline: `main` at `ae7d4e4d20d75ba286a1eb26b8e4acb4b42243c8`
 - The current source archive has deployment-like sound files for only a subset of playable cards (78 of 123 in the inspected snapshot). Missing sound cues must remain unknown rather than being fabricated.
 - Added unit tests for label mapping, deployment-event filtering, and preference for base non-voice samples.
 - This is reference-data acquisition only. The Android capture service still emits generic acoustic features and does not yet classify a card from these samples. Do not claim audio card recognition until a fingerprint/classifier is implemented, evaluated on mixed live-game audio, and integrated into the runtime.
+
+
+## Audio feature and evidence-integrity corrections
+
+- Android playback capture now computes a real FFT-based magnitude-weighted spectral centroid and eight normalized spectral-band energy values from each captured PCM frame. The previous field name was incorrectly populated by a zero-crossing proxy; that mismatch is corrected.
+- These spectral values are descriptors, not card identities. The runtime still emits a null `card_match` until a validated card-specific template/classifier is implemented.
+- Removed the previous behavior that treated any recent sound event as corroboration for whichever enemy troop happened to appear in the same frame. Generic audio may be a tower hit, spell impact, emote, music, or another event; it must not increase opponent-cycle confidence or assign a card identity.
+- Root and Android-embedded opponent-cycle code are synchronized. Regression tests now assert that enabling a generic audio event cannot change the inferred card or confidence.
+- The deployment-audio reference downloader remains a local research-data tool. Its samples are not yet transformed into a validated classifier or integrated into the Android runtime.
