@@ -20,6 +20,7 @@ on:
       - "android/**"
       - "royal_ai/**"
       - "tools/**"
+      - "requirements-export.txt"
       - ".github/workflows/android.yml"
 jobs:
   build:
@@ -41,13 +42,13 @@ jobs:
           path: |
             .model-cache
             android/app/src/main/assets
-          key: royal-ai-models-\${{ hashFiles('tools/export_vision_models.py', 'requirements-export.txt') }}
+          key: royal-ai-models-${{ hashFiles('tools/export_vision_models.py', 'requirements-export.txt') }}
       - name: Install pinned CPU-only model export dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements-export.txt
           python -c "import torch, torchvision, tensorflow, onnx, ml_dtypes; assert hasattr(ml_dtypes, 'float4_e2m1fn'); print('Export stack:', torch.__version__, torchvision.__version__, tensorflow.__version__, onnx.__version__, ml_dtypes.__version__)"
-      - name: Export pinned card and troop models to Android TFLite
+      - name: Export pinned troop, tower and hand models to Android TFLite
         run: python tools/export_vision_models.py
       - uses: gradle/actions/setup-gradle@v4
         with:
