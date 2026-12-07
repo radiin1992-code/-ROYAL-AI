@@ -134,6 +134,8 @@ def analyze_state(payload):
         return json.dumps({"ready": False, "reason": "unsupported_schema_version", "command": None})
     observed_at = data.get("observed_at_ms")
     if observed_at is not None:
+        if isinstance(observed_at, bool):
+            return json.dumps({"ready": False, "reason": "invalid_observation_timestamp", "command": None})
         try:
             age_ms = time.time() * 1000.0 - float(observed_at)
         except (TypeError, ValueError):
@@ -168,6 +170,8 @@ def analyze_state(payload):
         return json.dumps({"ready": False, "reason": "invalid_match_phase", "command": None})
     confidence = data.get("vision_confidence")
     if confidence is not None:
+        if isinstance(confidence, bool):
+            return json.dumps({"ready": False, "reason": "invalid_vision_confidence", "command": None})
         try:
             confidence = float(confidence)
         except (TypeError, ValueError):
@@ -190,6 +194,8 @@ def analyze_state(payload):
         if not isinstance(name, str) or not name.strip():
             continue
         if side_value not in (None, "blue", "red") or type_value not in ("king", "princess", "unknown"):
+            continue
+        if any(isinstance(item.get(field), bool) for field in ("screen_x", "screen_y", "confidence")):
             continue
         try:
             x_value = float(item.get("screen_x"))
@@ -218,6 +224,8 @@ def analyze_state(payload):
         side_value = item.get("side")
         lane_value = item.get("lane")
         progress = item.get("progress")
+        if isinstance(progress, bool):
+            continue
         try:
             progress_value = float(progress)
         except (TypeError, ValueError):
@@ -229,10 +237,45 @@ def analyze_state(payload):
             continue
         item = dict(item)
         item["progress"] = progress_value
+        raw_confidence = item.get("confidence")
+        if raw_confidence is not None:
+            if isinstance(raw_confidence, bool):
+                continue
+            try:
+                confidence_value = float(raw_confidence)
+            except (TypeError, ValueError):
+                continue
+            if not math.isfinite(confidence_value) or not 0.28 <= confidence_value <= 1.0:
+                continue
+            item["confidence"] = confidence_value
+        numeric_valid = True
+        for field in ("hp", "max_hp", "damage"):
+            if field not in item:
+                continue
+            value = item[field]
+            if isinstance(value, bool):
+                numeric_valid = False
+                break
+            try:
+                numeric_value = float(value)
+            except (TypeError, ValueError):
+                numeric_valid = False
+                break
+            if not math.isfinite(numeric_value) or numeric_value < 0.0:
+                numeric_valid = False
+                break
+            if field == "max_hp" and numeric_value <= 0.0:
+                numeric_valid = False
+                break
+            item[field] = numeric_value
+        if not numeric_valid:
+            continue
         has_x, has_y = "screen_x" in item, "screen_y" in item
         if has_x != has_y:
             continue
         if has_x:
+            if isinstance(item["screen_x"], bool) or isinstance(item["screen_y"], bool):
+                continue
             try:
                 x_value, y_value = float(item["screen_x"]), float(item["screen_y"])
             except (TypeError, ValueError):
@@ -268,7 +311,9 @@ def analyze_state(payload):
     audio_observation = data.get("audio_observation") or {}
     # Only a recent sound event is passed as weak timing corroboration.
     # It never creates or names a card; a visible enemy deployment is required.
-    audio_event_recent = bool(audio_observation.get("sound_event_recent", False))
+    audio_event_recent = audio_observation.get("sound_event_recent", False)
+    if not isinstance(audio_event_recent, bool):
+        audio_event_recent = False
     opponent_state = _OPPONENT.update_frame(
         tracked_units, int(data["timer_seconds"]),
         audio_event_recent=audio_event_recent,
