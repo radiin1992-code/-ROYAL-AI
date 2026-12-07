@@ -18,7 +18,7 @@ copied into the APK unless their license and runtime compatibility are checked.
 
 | Source | What it provides | Integration decision |
 |---|---|---|
-| [AndreNijman/CRBot](https://github.com/AndreNijman/CRBot) | MIT-licensed project containing separate YOLO card-bar and troop model weights | Build workflow downloads the pinned card and troop weights, exports float32 TFLite, and validates class maps/tensor shapes before APK packaging. The upstream project documents its missing combined arena checkpoint; this integration does not claim tower detection. |
+| [AndreNijman/CRBot](https://github.com/AndreNijman/CRBot) | Pinned YOLO checkpoints used as separate troop, tower-object, and hand-card detectors | Build workflow attempts to export three float32 TFLite models (troops, towers, hand cards). The tower model is object detection only; it does not estimate tower HP. Conversion and tensor smoke tests do not establish live-match accuracy. |
 | [rohin19/ERA](https://github.com/rohin19/ERA) | YOLOv8 live opponent-card tracking example; published classes cover eight cards | Limited-class research baseline; not bundled because no repository license was declared. |
 | [shougangu/CycleTracker](https://github.com/shougangu/CycleTracker) | Card-cycle, elixir and timer tracking from screenshots | Algorithm reference for temporal state tracking. |
 | [wty-yy/Clash-Royale-Dataset](https://github.com/wty-yy/Clash-Royale-Dataset) | Visual object labels, OCR and hand-card dataset layout | Dataset/label reference. Some annotations are unfinished; not treated as a complete training set. |
@@ -39,9 +39,24 @@ treated as a card identity in the current app.
 
 - Android playback capture is user-approved, local-only, and does not use the microphone.
 - Audio currently emits timing/energy observations, not card identities.
-- A sound event can only weakly corroborate a newly visible enemy deployment; it cannot create a card play on its own.
-- The Android build fetches pinned public card-bar and troop model weights, converts them to TFLite at build time, and validates tensor/class-map compatibility. This is model export, not model training.
-- The troop model does not provide a complete tower-health detector. The strategy treats tower health as unknown unless a future validated model/OCR path provides it.
+- Generic sound events are not used to corroborate card identity or opponent-cycle confidence. They may be tower hits, spell impacts, emotes, music, or unrelated game audio.
+- The Android build fetches pinned public troop, tower-object, and hand-card checkpoints, converts them to TFLite at build time, and validates tensor/class-map compatibility. This is model export, not model training.
+- The tower-object model does not provide calibrated tower health. The strategy treats tower HP as unknown unless a validated OCR/HP reader is added.
 - The four-card hand is detected with a YOLO card-bar model rather than a separate image classifier.
 - The imported model outputs are experimental. A successful export/build is not a measured live-match accuracy result.
 - No offline or on-device training is part of live match operation.
+
+
+## Verified implementation status (main branch audit, 2026-12-07)
+
+- `GameAudioCaptureService` extracts FFT spectral descriptors (centroid and eight
+  normalized bands). It does not emit a card label: `card_match` remains null.
+- The sound-reference downloader is a research-data acquisition utility only.
+  It does not build a trained classifier, and its locally cached game sounds are
+  not bundled in the APK.
+- The opponent-cycle tracker deliberately ignores generic audio as card evidence.
+- The visual runtime uses the pinned troop, tower-object, and hand-card models
+  after export. Model conversion, hashes, and synthetic smoke inference are
+  not substitutes for held-out accuracy measurements on current match footage.
+- The repository does not currently demonstrate recognition of every playable
+  card, all spells, or reliable tower HP.
