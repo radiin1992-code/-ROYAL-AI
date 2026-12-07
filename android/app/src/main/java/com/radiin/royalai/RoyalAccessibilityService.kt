@@ -381,7 +381,7 @@ class RoyalAccessibilityService : AccessibilityService() {
             val frameWidth = lastFrameWidth
             val frameHeight = lastFrameHeight
             // AccessibilityService resources may not reflect the game's current
-            // display rotation. Vision moves therefore use the exact portrait
+            // display rotation. Vision moves therefore use the exact landscape
             // screenshot dimensions for both card and arena coordinates.
             val width: Float
             val height: Float
