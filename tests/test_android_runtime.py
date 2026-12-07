@@ -177,5 +177,47 @@ class AndroidRuntimeTests(unittest.TestCase):
 
 
 
+    def test_valid_tower_observations_are_preserved_without_inventing_hp(self):
+        payload = {
+            "elixir": 5, "timer_seconds": 120,
+            "hand_slots": ["knight", "archers", "fireball", "hog_rider"],
+            "units": [],
+            "towers": [{
+                "name": "ally_king_tower", "type": "king", "side": "blue",
+                "screen_x": 0.5, "screen_y": 0.91, "confidence": 0.93, "hp": None,
+            }],
+        }
+        result = json.loads(analyze_state(payload))
+        self.assertTrue(result["ready"])
+        self.assertEqual(len(result["visible_towers"]), 1)
+        self.assertEqual(result["visible_towers"][0]["type"], "king")
+        self.assertIsNone(result["visible_towers"][0]["hp"])
+
+    def test_invalid_tower_geometry_is_dropped_not_guessed(self):
+        payload = {
+            "elixir": 5, "timer_seconds": 120,
+            "hand_slots": ["knight", "archers", "fireball", "hog_rider"],
+            "units": [],
+            "towers": [{
+                "name": "enemy_princess_tower", "type": "princess", "side": "red",
+                "screen_x": 1.4, "screen_y": 0.4, "confidence": 0.9,
+            }],
+        }
+        result = json.loads(analyze_state(payload))
+        self.assertTrue(result["ready"])
+        self.assertEqual(result["visible_towers"], [])
+
+    def test_malformed_tower_collection_is_rejected(self):
+        payload = {
+            "elixir": 5, "timer_seconds": 120,
+            "hand_slots": ["knight", "archers", "fireball", "hog_rider"],
+            "units": [], "towers": {"king": "unknown"},
+        }
+        result = json.loads(analyze_state(payload))
+        self.assertFalse(result["ready"])
+        self.assertEqual(result["reason"], "invalid_towers_payload")
+
+
+
 if __name__ == "__main__":
     unittest.main()
