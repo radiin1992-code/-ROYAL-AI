@@ -1,6 +1,6 @@
 # ROYAL AI main-branch audit
 
-Audit baseline: `main` at `7f3a181b683c94fd0313ed3adf7b81061c48753c`
+Audit baseline: `main` at `2e42f8be5a66604c41b281101227be14f076940e`
 (2026-12-07). This is a source review, not a physical-device acceptance report.
 
 ## Confirmed architecture
@@ -35,7 +35,8 @@ Audit baseline: `main` at `7f3a181b683c94fd0313ed3adf7b81061c48753c`
 6. **Motion-aware lane urgency.** Tracked unit motion vectors now flow into the
    tactical state. An enemy moving toward the player's tower adds a bounded
    urgency bonus to that lane; malformed or non-finite motion values are
-   rejected. The strategy never treats audio alone as a card identity.
+   rejected. The normalized motion vector is carried through the root and
+   embedded Unit models. The strategy never treats audio alone as a card identity.
 7. **Mobile detector cost.** Candidate boxes are confidence-sorted and capped
    at 400 before quadratic NMS to bound worst-case CPU work.
 8. **Model readiness cost.** Model integrity validation is synchronized and
