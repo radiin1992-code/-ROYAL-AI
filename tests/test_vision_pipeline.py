@@ -181,6 +181,26 @@ class AdvisorPerceptionTests(unittest.TestCase):
             self.assertEqual(advice.action.card, "fireball")
             self.assertEqual(advice.action.placement, "spell_cluster")
 
+    def test_opponent_play_memory_does_not_repeat_when_timer_is_unreadable(self):
+        class FakeObserver:
+            layout = Layout()
+
+            def observe(self, _source):
+                return Observation(
+                    width=WIDTH, height=HEIGHT, elixir=5,
+                    own_hand=["giant"], hand_slots=["giant"],
+                    timer_seconds=None,
+                    visible_units=[Detection("hog", 0.9, (140, 200, 190, 260))],
+                )
+
+        with tempfile.TemporaryDirectory() as folder:
+            memory = OpponentMemory(Path(folder) / "memory.json")
+            advisor = ScreenshotAdvisor(observer=FakeObserver(), opponent_memory=memory)
+            advisor.start_match("timer-unreadable")
+            advisor.analyze("frame")
+            advisor.analyze("frame")
+            self.assertEqual(memory.plays, [])
+
     def test_arena_detection_reaches_the_strategy_as_a_card(self):
         class FakeObserver:
             layout = Layout()
