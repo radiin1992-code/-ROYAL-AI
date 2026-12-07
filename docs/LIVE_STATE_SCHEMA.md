@@ -13,7 +13,7 @@ remain null and are never converted into guessed cards.
 | `schema_version` | integer | Contract version; currently 1 |
 | `observed_at_ms` | integer | Android wall-clock observation time |
 | `screen_width`, `screen_height` | integer | Exact screenshot dimensions |
-| `orientation` | string | `portrait` or `landscape` |
+| `orientation` | string | `landscape` for live Clash Royale gameplay |
 | `match_phase` | string | OCR timer-derived broad phase |
 | `timer_seconds` | integer | OCR-read match timer |
 | `elixir` | integer | Visually estimated 0–10 elixir |
@@ -47,6 +47,7 @@ exists. The strategy must not invent tower HP from a detection box.
 - Malformed unit records and unknown side/lane values are excluded.
 - Tower records require a valid type, optional known side, normalized position,
   and finite confidence in [0, 1].
+- Live Android observations must be landscape, with width greater than height; portrait frames are rejected before tactical decisions.
 - Android screenshot dimensions and orientation are retained as source facts.
 
 The Python test adapter may omit timestamps for deterministic fixtures.
