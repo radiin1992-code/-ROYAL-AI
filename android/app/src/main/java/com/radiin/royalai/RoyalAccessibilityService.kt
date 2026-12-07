@@ -203,7 +203,8 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                 val stillInSlot = slots != null &&
                                                     blockedSlot in 0 until slots.length() &&
                                                     slots.optString(blockedSlot) == blocked
-                                                val sameBlockedCommand = command?.optString("card") == blocked &&
+                                                val sameBlockedCommand = command != null &&
+                                                    command.optString("card") == blocked &&
                                                     command.optInt("slot", -1) == blockedSlot
                                                 if (stillInSlot && now < blockedUntilMs && sameBlockedCommand) {
                                                     return@post
