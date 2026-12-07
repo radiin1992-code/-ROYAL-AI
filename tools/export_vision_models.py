@@ -110,8 +110,22 @@ def runtime_labels(key: str, raw_labels: list[str]) -> list[str]:
             "Hand model labels map outside the canonical card catalogue: "
             + ", ".join(invalid[:20])
         )
-    if len(set(mapped)) != len(mapped):
-        raise RuntimeError("Hand model labels collide after canonical card mapping")
+    # A detector can contain multiple visual classes for one playable card
+    # (for example alternate/evolution artwork). Android requires unique label
+    # strings, while the duplicate class must never become a second playable
+    # hand card. Keep the first canonical mapping and preserve later class
+    # indices with unique, deliberately non-playable sentinels.
+    seen = {}
+    for index, (raw, canonical) in enumerate(zip(raw_labels, mapped)):
+        if canonical in seen:
+            mapped[index] = f"unknown_card_duplicate_{index}"
+            print(
+                f"Hand model label {raw!r} duplicates canonical card "
+                f"{canonical!r} from {seen[canonical]!r}; "
+                "preserving this class as a non-playable sentinel"
+            )
+        else:
+            seen[canonical] = raw
     return mapped
 
 
