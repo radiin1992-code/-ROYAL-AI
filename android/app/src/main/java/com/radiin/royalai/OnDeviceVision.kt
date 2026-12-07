@@ -52,8 +52,9 @@ class OnDeviceVision(private val context: Context) {
         @Volatile var lastError: String = "Models have not been checked"
             private set
 
+        @Synchronized
         fun hasRequiredAssets(context: Context): Boolean {
-            if (assetCheckCache == true) return true
+            assetCheckCache?.let { return it }
             val valid = try {
                 val manifest = JSONObject(context.assets.open(MODEL_MANIFEST).bufferedReader().use { it.readText() })
                 require(manifest.optInt("schema_version", -1) == 1) { "Unsupported model manifest schema" }
