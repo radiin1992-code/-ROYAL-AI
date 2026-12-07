@@ -1,0 +1,18 @@
+package com.radiin.royalai
+
+/** Fail-closed foreground check when Accessibility events are the only evidence. */
+internal object ForegroundGuard {
+    const val MAX_EVENT_AGE_MS = 1500L
+
+    fun isGameForeground(
+        rootPackage: String?,
+        lastEventPackage: String?,
+        lastEventAgeMs: Long,
+        gamePackage: String = "com.supercell.clashroyale"
+    ): Boolean {
+        val observedPackage = rootPackage ?: lastEventPackage.takeIf {
+            lastEventAgeMs in 0L..MAX_EVENT_AGE_MS
+        }
+        return observedPackage == gamePackage
+    }
+}
