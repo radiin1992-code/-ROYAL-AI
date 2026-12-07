@@ -20,6 +20,10 @@ internal object PlacementTelemetry {
         lastStage = stage.name
     }
 
+    /** Only a positively recognized replacement in the same slot proves consumption. */
+    fun confirmsCardConsumed(slotObserved: Boolean, currentCard: String?, expectedCard: String): Boolean =
+        slotObserved && !currentCard.isNullOrBlank() && currentCard != expectedCard
+
     @Synchronized fun snapshot(): String =
         "CARD_TAP_SENT=$cardTapSent | CARD_SELECTED=$cardSelected | ARENA_TAP_SENT=$arenaTapSent | CARD_PLAY_CONFIRMED=$cardPlayConfirmed | last=$lastStage"
 
