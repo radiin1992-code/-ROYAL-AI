@@ -50,6 +50,7 @@ class RoyalAccessibilityService : AccessibilityService() {
     private val placementScheduled = AtomicBoolean(false)
     private val preview by lazy { PlacementPreviewOverlay(this) }
     @Volatile private var lastPackage: String? = null
+    @Volatile private var lastPackageEventAtMs: Long = 0L
     @Volatile private var pythonReady = false
     @Volatile private var pendingCard: String? = null
     @Volatile private var pendingSlot: Int = -1
@@ -86,7 +87,10 @@ class RoyalAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        lastPackage = event?.packageName?.toString()
+        event?.packageName?.toString()?.let { packageName ->
+            lastPackage = packageName
+            lastPackageEventAtMs = SystemClock.elapsedRealtime()
+        }
         currentForegroundPackage = lastPackage ?: "unknown"
     }
 
@@ -109,9 +113,18 @@ class RoyalAccessibilityService : AccessibilityService() {
     }
 
     private fun isGameForeground(): Boolean {
-        val foreground = rootInActiveWindow?.packageName?.toString() ?: lastPackage
+        val rootPackage = rootInActiveWindow?.packageName?.toString()
+        val eventAgeMs = SystemClock.elapsedRealtime() - lastPackageEventAtMs
+        val foreground = rootPackage ?: lastPackage.takeIf {
+            eventAgeMs in 0L..ForegroundGuard.MAX_EVENT_AGE_MS
+        }
         currentForegroundPackage = foreground ?: "unknown"
-        return foreground == GAME_PACKAGE
+        return ForegroundGuard.isGameForeground(
+            rootPackage = rootPackage,
+            lastEventPackage = lastPackage,
+            lastEventAgeMs = eventAgeMs,
+            gamePackage = GAME_PACKAGE
+        )
     }
 
     private val loop = object : Runnable {
