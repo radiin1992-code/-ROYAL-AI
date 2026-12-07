@@ -1,17 +1,23 @@
 package com.radiin.royalai
 
-/**
- * A dispatched gesture is not proof that the game consumed a card.
- * Keep the same card/slot blocked until a fresh screenshot shows that slot changed.
- */
+/** Bounded retries for cards that Android dispatched but the game did not consume. */
 internal object PlacementRetryGuard {
-    fun blocksSameUnconsumedCard(
+    const val MAX_ATTEMPTS = 3
+
+    fun shouldBlockRetry(
         card: String,
         slot: Int,
         blockedCard: String?,
-        blockedSlot: Int
+        blockedSlot: Int,
+        blockedUntilMs: Long,
+        nowMs: Long,
+        attempts: Int
     ): Boolean {
         if (card.isBlank() || slot !in 0..3) return true
-        return card == blockedCard && slot == blockedSlot
+        if (card != blockedCard || slot != blockedSlot) return false
+        return attempts >= MAX_ATTEMPTS || nowMs < blockedUntilMs
     }
+
+    fun nextAttempt(card: String, slot: Int, blockedCard: String?, blockedSlot: Int, attempts: Int): Int =
+        if (card == blockedCard && slot == blockedSlot) attempts + 1 else 1
 }
