@@ -31,6 +31,22 @@ class Tests(unittest.TestCase):
   BattleEngine().tick(state,1)
   self.assertEqual(first.hp,200)
   self.assertEqual(second.hp,200)
+ def test_spell_does_not_hit_distant_troops_in_the_same_lane(self):
+  state=BattleState(players={"blue":PlayerState(5,["fireball"],[]),"red":PlayerState()})
+  first=Unit("Archers","red","left",500,500,50,1,3,"ranged",screen_x=.20,screen_y=.25)
+  second=Unit("Musketeer","red","left",500,500,80,1,3,"ranged",screen_x=.80,screen_y=.75)
+  state.units.extend([first,second])
+  self.assertTrue(BattleEngine().apply(state,"blue",Action("play","fireball","left","spell_cluster")))
+  self.assertEqual(first.hp,500)
+  self.assertEqual(second.hp,500)
+ def test_spell_hits_each_member_of_the_selected_cluster(self):
+  state=BattleState(players={"blue":PlayerState(5,["fireball"],[]),"red":PlayerState()})
+  first=Unit("Archers","red","left",500,500,50,1,3,"ranged",screen_x=.40,screen_y=.38)
+  second=Unit("Musketeer","red","left",500,500,80,1,3,"ranged",screen_x=.46,screen_y=.42)
+  state.units.extend([first,second])
+  self.assertTrue(BattleEngine().apply(state,"blue",Action("play","fireball","left","spell_cluster")))
+  self.assertEqual(first.hp,240)
+  self.assertEqual(second.hp,240)
  def test_four_card_hand_cycles_after_each_play(self):
   state=self.make();engine=BattleEngine();player=state.players["blue"]
   for _ in range(12):
