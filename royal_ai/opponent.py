@@ -290,7 +290,8 @@ class OpponentCycle:
             "next_cycle_card": list(self.observed)[-4] if len(self.observed) >= 4 else None,
             "recently_played": [name.replace("_", " ") for name in list(self.observed)[-8:]],
             "play_counts": dict(self.counts),
-            "confidence": "vision-observed; audio-timing-corroboration-only",
+            "confidence": "observed-history-only",
+            "audio_corroboration": "timing-only",
             "audio_correlated_plays": self.audio_correlated_plays,
             "last_play_audio_correlated": self.last_play_audio_correlated,
         }
