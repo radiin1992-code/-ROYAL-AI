@@ -24,10 +24,19 @@ _LAST_TIMER_SECONDS = None
 
 
 def _observe_hand_transition(slots):
+    """Count a play only after one known slot change is stable across frames.
+
+    Unknown slots are allowed in the baseline and in unchanged positions. A
+    transition involving an unknown slot is never counted, because it may be
+    a classifier dropout rather than the game's card-cycle animation.
+    """
     global _PLAYER_PLAYS, _LAST_HAND_SLOTS
     global _PENDING_HAND_SLOTS, _PENDING_HAND_STREAK
-    current = tuple(str(card) if card else None for card in slots[:4])
-    if len(current) != 4 or any(card is None for card in current):
+    current = tuple(
+        str(card) if card and str(card) in CARDS else None
+        for card in slots[:4]
+    )
+    if len(current) != 4:
         _PENDING_HAND_SLOTS = None
         _PENDING_HAND_STREAK = 0
         return _PLAYER_PLAYS
@@ -38,12 +47,24 @@ def _observe_hand_transition(slots):
         _PENDING_HAND_SLOTS = None
         _PENDING_HAND_STREAK = 0
         return _PLAYER_PLAYS
-    changed = sum(a != b for a, b in zip(_LAST_HAND_SLOTS, current))
-    if changed != 1:
-        # Do not infer a play from a broad classifier mismatch or animation.
+
+    changed_slots = [
+        index for index, (previous, observed) in
+        enumerate(zip(_LAST_HAND_SLOTS, current))
+        if previous != observed
+    ]
+    if len(changed_slots) != 1:
+        # Multiple changes or a known/unknown boundary are recognition noise.
         _PENDING_HAND_SLOTS = None
         _PENDING_HAND_STREAK = 0
         return _PLAYER_PLAYS
+    changed_index = changed_slots[0]
+    if (_LAST_HAND_SLOTS[changed_index] is None or
+            current[changed_index] is None):
+        _PENDING_HAND_SLOTS = None
+        _PENDING_HAND_STREAK = 0
+        return _PLAYER_PLAYS
+
     if current == _PENDING_HAND_SLOTS:
         _PENDING_HAND_STREAK += 1
     else:
