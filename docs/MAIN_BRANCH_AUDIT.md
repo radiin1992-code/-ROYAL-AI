@@ -58,6 +58,8 @@ Audit baseline: `main` at `2bfd9f1b88fd44a671287d7c30c0acc271bef996`
     detection count, hand recognition, tower detections, state parsing,
     decision, action status, latency, and last error.
 
+15. **Python screenshot observer alignment.** The offline screenshot observer now rejects portrait frames, uses the landscape hand/elixir geometry, and reads the centered match clock rather than a top-right crop. Card-template ambiguity is calculated between distinct card identities (not scale variants of the same template), and a single card template cannot fill multiple hand slots. Regression coverage was added for landscape validation, centered clock geometry, and duplicate template assignment.
+
 14. **Landscape gameplay guard.** The live game frame, hand-card slot mapping, arena coordinates, and card-selection verification now all require landscape screenshots. Python also rejects portrait dimensions before it can emit a live command. Regression tests cover accepted landscape geometry and rejected portrait geometry.
 
 ## Sandbox combat correctness fixes
