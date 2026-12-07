@@ -249,19 +249,26 @@ class RoyalAccessibilityService : AccessibilityService() {
         }
 
         try {
-            val metrics = resources.displayMetrics
-            val width = metrics.widthPixels.toFloat()
-            val height = metrics.heightPixels.toFloat()
             val basicMode = command.optBoolean("basic_mode", false)
             val frameWidth = lastFrameWidth
             val frameHeight = lastFrameHeight
-            // Vision-driven moves must match screenshot geometry. Basic mode has
-            // no screenshot pipeline, so use the live display dimensions directly.
-            if (!basicMode && (frameWidth < 500 || frameHeight < 250 ||
-                kotlin.math.abs(frameWidth.toFloat() / frameHeight -
-                    width / height) > 0.025f)) {
-                gestureBusy.set(false)
-                return
+            // AccessibilityService resources can retain ROYAL AI's portrait
+            // configuration while Clash Royale is landscape. For vision moves,
+            // gesture coordinates must use the exact screenshot dimensions;
+            // comparing them to the service's resource metrics rejects every move.
+            val width: Float
+            val height: Float
+            if (basicMode) {
+                val metrics = resources.displayMetrics
+                width = metrics.widthPixels.toFloat()
+                height = metrics.heightPixels.toFloat()
+            } else {
+                if (frameWidth < 500 || frameHeight < 250) {
+                    gestureBusy.set(false)
+                    return
+                }
+                width = frameWidth.toFloat()
+                height = frameHeight.toFloat()
             }
             if (width <= 0f || height <= 0f) {
                 gestureBusy.set(false)
