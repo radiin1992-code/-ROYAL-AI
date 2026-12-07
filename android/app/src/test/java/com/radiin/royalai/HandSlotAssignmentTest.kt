@@ -47,6 +47,20 @@ class HandSlotAssignmentTest {
     }
 
     @Test
+    fun duplicateCardDetectionsCannotFillTwoHandSlots() {
+        val result = HandSlotAssignment.assign(
+            listOf(
+                HandSlotAssignment.Candidate(0.311f, "hog_rider", 0.88f),
+                HandSlotAssignment.Candidate(0.687f, "hog_rider", 0.96f)
+            ),
+            centers,
+            0.105f
+        )
+        assertEquals(1, result.count { it != null })
+        assertEquals("hog_rider", result.single { it != null }?.card)
+    }
+
+    @Test
     fun invalidCandidatesAreIgnored() {
         val result = HandSlotAssignment.assign(
             listOf(
