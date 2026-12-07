@@ -177,6 +177,36 @@ def analyze_state(payload):
     raw_units = data.get("units", [])
     if not isinstance(raw_units, list) or any(not isinstance(item, dict) for item in raw_units):
         return json.dumps({"ready": False, "reason": "invalid_units_payload", "command": None})
+    raw_towers = data.get("towers", [])
+    if raw_towers is None:
+        raw_towers = []
+    if not isinstance(raw_towers, list) or any(not isinstance(item, dict) for item in raw_towers):
+        return json.dumps({"ready": False, "reason": "invalid_towers_payload", "command": None})
+    valid_towers = []
+    for item in raw_towers:
+        name = item.get("name")
+        side_value = item.get("side")
+        type_value = item.get("type", "unknown")
+        if not isinstance(name, str) or not name.strip():
+            continue
+        if side_value not in (None, "blue", "red") or type_value not in ("king", "princess", "unknown"):
+            continue
+        try:
+            x_value = float(item.get("screen_x"))
+            y_value = float(item.get("screen_y"))
+            confidence_value = float(item.get("confidence"))
+        except (TypeError, ValueError):
+            continue
+        if (not all(math.isfinite(v) for v in (x_value, y_value, confidence_value))
+                or not 0.0 <= x_value <= 1.0 or not 0.0 <= y_value <= 1.0
+                or not 0.0 <= confidence_value <= 1.0):
+            continue
+        tower = dict(item)
+        tower["screen_x"] = x_value
+        tower["screen_y"] = y_value
+        tower["confidence"] = confidence_value
+        valid_towers.append(tower)
+    data["towers"] = valid_towers
     audio_value = data.get("audio_observation", {})
     if not isinstance(audio_value, dict):
         return json.dumps({"ready": False, "reason": "invalid_audio_observation", "command": None})
@@ -295,6 +325,7 @@ def analyze_state(payload):
             "action": {"card": action.card, "lane": action.lane,
                        "placement": action.placement},
             "opponent": opponent_state,
+            "visible_towers": data["towers"],
             "tracked_units": tracked_units,
             "active_tracks": _TRACKER.active_tracks(),
         })
@@ -305,6 +336,7 @@ def analyze_state(payload):
         "reason": "strategy_decision",
         "action": {"card": action.card, "lane": action.lane, "placement": action.placement},
         "opponent": opponent_state,
+        "visible_towers": data["towers"],
         "tracked_units": tracked_units,
         "active_tracks": _TRACKER.active_tracks(),
         "command": {"card": action.card, "slot": slot, "x": x, "y": y},
