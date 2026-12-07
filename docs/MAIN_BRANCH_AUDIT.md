@@ -232,3 +232,9 @@ Audit baseline: `main` at `ae7d4e4d20d75ba286a1eb26b8e4acb4b42243c8`
 - Removed the previous behavior that treated any recent sound event as corroboration for whichever enemy troop happened to appear in the same frame. Generic audio may be a tower hit, spell impact, emote, music, or another event; it must not increase opponent-cycle confidence or assign a card identity.
 - Root and Android-embedded opponent-cycle code are synchronized. Regression tests now assert that enabling a generic audio event cannot change the inferred card or confidence.
 - The deployment-audio reference downloader remains a local research-data tool. Its samples are not yet transformed into a validated classifier or integrated into the Android runtime.
+
+
+## Runtime schema type validation
+
+- The live state parser now rejects booleans and non-integer values for `schema_version`. Python treats `True == 1`; without an explicit type guard, a malformed boolean version could pass the protocol gate.
+- Added a regression test and synchronized the Android-embedded runtime with the root package.
