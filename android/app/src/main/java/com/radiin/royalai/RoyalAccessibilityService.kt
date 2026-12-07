@@ -249,15 +249,17 @@ class RoyalAccessibilityService : AccessibilityService() {
                                             val slots = state.optJSONArray("hand_slots")
                                             val pending = pendingCard
                                             if (pending != null) {
-                                                val sameSlotStillHasCard = slots != null &&
-                                                    pendingSlot in 0 until slots.length() &&
-                                                    slots.optString(pendingSlot) == pending
-                                                // Prefer a confirmed hand-slot change. If a gesture was
-                                                // accepted by Android but the game ignored it, release the
-                                                // pending lock after a bounded timeout so the policy can retry.
-                                                if (!sameSlotStillHasCard) {
+                                                val slotObserved = slots != null && pendingSlot in 0 until slots.length()
+                                                val currentSlotCard = if (slotObserved) slots!!.optString(pendingSlot).takeIf { it.isNotBlank() } else null
+                                                val sameSlotStillHasCard = currentSlotCard == pending
+                                                val cardConsumptionConfirmed = PlacementTelemetry.confirmsCardConsumed(
+                                                    slotObserved, currentSlotCard, pending
+                                                )
+                                                // A missing/empty/uncertain slot is NOT proof of consumption.
+                                                // Require a positively recognized replacement card in that slot.
+                                                if (cardConsumptionConfirmed) {
                                                     PlacementTelemetry.record(PlacementTelemetry.Stage.CARD_PLAY_CONFIRMED)
-                                                    lastActionStatus = "CARD_PLAY_CONFIRMED: hand slot changed; game consumed card"
+                                                    lastActionStatus = "CARD_PLAY_CONFIRMED: replacement card recognized in hand slot"
                                                 }
                                                 if (sameSlotStillHasCard &&
                                                     now - pendingAtMs < 3200L) return@post
