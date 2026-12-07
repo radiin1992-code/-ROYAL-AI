@@ -17,6 +17,7 @@ object HandSlotAssignment {
         require(slotCenters.all { it.isFinite() && it in 0f..1f })
         val result = MutableList<Candidate?>(slotCenters.size) { null }
         val used = HashSet<Int>()
+        val usedCards = HashSet<String>()
 
         // Lock the least ambiguous detections first. A detection centered
         // on slot 2 must not steal slot 2 from a stronger exact-center match
@@ -44,7 +45,7 @@ object HandSlotAssignment {
                     kotlin.math.abs(candidate.x - slotCenters[it]) <= tolerance }
                 .minByOrNull { kotlin.math.abs(candidate.x - slotCenters[it]) }
                 ?: continue
-            if (used.add(index)) result[slot] = candidate
+            if (used.add(index) && usedCards.add(candidate.card)) result[slot] = candidate
         }
         return result
     }
