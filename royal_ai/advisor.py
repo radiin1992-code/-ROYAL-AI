@@ -98,6 +98,9 @@ class ScreenshotAdvisor:
                 screen_y=max(0.0, min(1.0, cy / max(1, observation.height))),
             ))
 
+        # Advance the opponent elixir model on every readable timer frame,
+        # not only when a new card is recorded.
+        self.opponent_memory.update_clock(observation.timer_seconds)
         memory = self.opponent_memory.estimate()
         action = self.agent.choose(
             state, self.player_side,
