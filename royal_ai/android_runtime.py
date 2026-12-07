@@ -155,6 +155,25 @@ def analyze_state(payload):
         return json.dumps({"ready": False, "reason": "invalid_hand_slot_type", "command": None})
     if data.get("player_side", "blue") not in ("blue", "red"):
         return json.dumps({"ready": False, "reason": "invalid_player_side", "command": None})
+    width, height = data.get("screen_width"), data.get("screen_height")
+    if width is not None or height is not None:
+        if (isinstance(width, bool) or not isinstance(width, int) or width < 500
+                or isinstance(height, bool) or not isinstance(height, int) or height < 250):
+            return json.dumps({"ready": False, "reason": "invalid_screen_geometry", "command": None})
+        expected_orientation = "landscape" if width > height else "portrait"
+        if data.get("orientation", expected_orientation) != expected_orientation:
+            return json.dumps({"ready": False, "reason": "orientation_geometry_mismatch", "command": None})
+    phase = data.get("match_phase")
+    if phase is not None and phase not in ("opening", "normal", "double_elixir", "overtime_or_finished"):
+        return json.dumps({"ready": False, "reason": "invalid_match_phase", "command": None})
+    confidence = data.get("vision_confidence")
+    if confidence is not None:
+        try:
+            confidence = float(confidence)
+        except (TypeError, ValueError):
+            return json.dumps({"ready": False, "reason": "invalid_vision_confidence", "command": None})
+        if not math.isfinite(confidence) or not 0.0 <= confidence <= 1.0:
+            return json.dumps({"ready": False, "reason": "invalid_vision_confidence", "command": None})
     raw_units = data.get("units", [])
     if not isinstance(raw_units, list) or any(not isinstance(item, dict) for item in raw_units):
         return json.dumps({"ready": False, "reason": "invalid_units_payload", "command": None})
@@ -180,6 +199,18 @@ def analyze_state(payload):
             continue
         item = dict(item)
         item["progress"] = progress_value
+        has_x, has_y = "screen_x" in item, "screen_y" in item
+        if has_x != has_y:
+            continue
+        if has_x:
+            try:
+                x_value, y_value = float(item["screen_x"]), float(item["screen_y"])
+            except (TypeError, ValueError):
+                continue
+            if (not math.isfinite(x_value) or not math.isfinite(y_value)
+                    or not 0.0 <= x_value <= 1.0 or not 0.0 <= y_value <= 1.0):
+                continue
+            item["screen_x"], item["screen_y"] = x_value, y_value
         valid_units.append(item)
     data["units"] = valid_units
     global _LAST_TIMER_SECONDS
