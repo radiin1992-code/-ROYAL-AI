@@ -1,6 +1,6 @@
 # ROYAL AI main-branch audit
 
-Audit baseline: `main` at `1675b8b0dd892e430ef50cc6067516b464f79409`
+Audit baseline: `main` at `ae7d4e4d20d75ba286a1eb26b8e4acb4b42243c8`
 (2026-12-07). This is a source review, not a physical-device acceptance report.
 
 ## Confirmed architecture
