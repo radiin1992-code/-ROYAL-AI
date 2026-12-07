@@ -198,8 +198,8 @@ class OnDeviceVision(private val context: Context) {
                 lastError = "Tower detector interpreter is unavailable"
                 return null
             }
-            if (!ScreenGeometry.isValidLandscape(frame.width, frame.height)) {
-                lastError = "Expected a landscape match screenshot; received " + frame.width + "x" + frame.height
+            if (!ScreenGeometry.isValidPortrait(frame.width, frame.height)) {
+                lastError = "Expected a portrait match screenshot; received " + frame.width + "x" + frame.height
                 return null
             }
 
@@ -430,7 +430,7 @@ class OnDeviceVision(private val context: Context) {
      */
     @Synchronized
     fun isCardSelected(frame: Bitmap, slot: Int, expectedCard: String): Boolean? {
-        if (slot !in 0..3 || !ScreenGeometry.isValidLandscape(frame.width, frame.height)) return null
+        if (slot !in 0..3 || !ScreenGeometry.isValidPortrait(frame.width, frame.height)) return null
         return try {
             ensureModels()
             val model = handDetector ?: return null
