@@ -167,6 +167,7 @@ class OpponentCycle:
         self.last_time_left = None
         self._tracks = []
         self._last_play_at = {}
+        self._processed_track_ids = set()
         self.audio_correlated_plays = 0
         self.last_play_audio_correlated = False
 
@@ -236,31 +237,54 @@ class OpponentCycle:
                 # position, and inventing one corrupts the cycle estimate.
                 continue
             progress = float(unit.get("progress", 0.5))
+            track_id = unit.get("track_id")
+            try:
+                track_id = int(track_id) if track_id is not None else None
+            except (TypeError, ValueError):
+                track_id = None
             matched = None
-            for track in self._tracks:
-                if track["card"] == card and track["lane"] == lane and abs(track["progress"] - progress) <= 0.22:
-                    matched = track
-                    break
+            if track_id is not None:
+                matched = next((track for track in self._tracks
+                                if track.get("track_id") == track_id
+                                and track["card"] == card and track["lane"] == lane), None)
+            if matched is None:
+                for track in self._tracks:
+                    if track["card"] == card and track["lane"] == lane and abs(track["progress"] - progress) <= 0.22:
+                        matched = track
+                        break
             if matched is not None:
                 matched["progress"] = progress
                 matched["seen_at"] = now
+                if track_id is not None:
+                    matched["track_id"] = track_id
                 refreshed.append(matched)
             else:
                 key = (card, lane)
                 last = self._last_play_at.get(key, -9999.0)
-                # Several members of a swarm or repeated boxes from one spell
-                # in the same frame count as one card play.
-                if key not in frame_new and now - last >= 1.6:
-                    if self.record_play(card):
-                        frame_new.add(key)
-                        self._last_play_at[key] = now
-                        if audio_event_recent:
-                            self.audio_correlated_plays += 1
-                            self.last_play_audio_correlated = True
-                            self.uncertainty = max(1.2, self.uncertainty - 0.25)
-                        else:
-                            self.uncertainty = max(1.2, self.uncertainty - 0.15)
-                refreshed.append({"card": card, "lane": lane, "progress": progress, "seen_at": now})
+                # A stable ObjectTracker ID is stronger evidence than a single
+                # frame's box. Count each newly-created enemy track only once.
+                # If coordinates are unavailable, retain the conservative
+                # card/lane/time fallback instead of inventing an identity.
+                should_count = (
+                    track_id not in self._processed_track_ids
+                    if track_id is not None
+                    else key not in frame_new and now - last >= 1.6
+                )
+                if should_count and self.record_play(card):
+                    frame_new.add(key)
+                    self._last_play_at[key] = now
+                    if track_id is not None:
+                        self._processed_track_ids.add(track_id)
+                    if audio_event_recent:
+                        self.audio_correlated_plays += 1
+                        self.last_play_audio_correlated = True
+                        self.uncertainty = max(1.2, self.uncertainty - 0.25)
+                    else:
+                        self.uncertainty = max(1.2, self.uncertainty - 0.15)
+                refreshed.append({
+                    "card": card, "lane": lane, "progress": progress,
+                    "seen_at": now, "track_id": track_id,
+                })
         # Keep recently visible tracks; a continuous troop must not be re-counted.
         self._tracks = [t for t in (self._tracks + refreshed) if now - t["seen_at"] <= 7.0]
         # Remove duplicates created by multiple boxes for the same troop in one frame.
@@ -270,6 +294,8 @@ class OpponentCycle:
             if k not in unique or track["seen_at"] > unique[k]["seen_at"]:
                 unique[k] = track
         self._tracks = list(unique.values())
+        active_track_ids = {track.get("track_id") for track in self._tracks if track.get("track_id") is not None}
+        self._processed_track_ids.intersection_update(active_track_ids)
         return self.estimate()
 
     def estimate(self):
