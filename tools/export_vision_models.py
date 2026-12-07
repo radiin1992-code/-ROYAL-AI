@@ -91,8 +91,13 @@ def export_one(key: str, config: dict) -> None:
         raise RuntimeError(f"{key} export must have exactly one input and one output")
     input_shape = inputs[0]["shape"].tolist()
     output_shape = outputs[0]["shape"].tolist()
-    if inputs[0]["dtype"] != "float32" or outputs[0]["dtype"] != "float32":
-        raise RuntimeError(f"{key} export must use float32 tensors")
+    input_dtype = str(inputs[0]["dtype"])
+    output_dtype = str(outputs[0]["dtype"])
+    if input_dtype != "float32" or output_dtype != "float32":
+        raise RuntimeError(
+            f"{key} export must use float32 tensors; "
+            f"got input={input_dtype}, output={output_dtype}"
+        )
     if len(input_shape) != 4 or input_shape[0] != 1:
         raise RuntimeError(f"{key} input tensor shape is not rank 4: {input_shape}")
     if len(output_shape) != 3 or output_shape[0] != 1:
