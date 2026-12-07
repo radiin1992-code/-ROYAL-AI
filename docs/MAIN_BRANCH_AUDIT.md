@@ -58,6 +58,8 @@ Audit baseline: `main` at `2bfd9f1b88fd44a671287d7c30c0acc271bef996`
     detection count, hand recognition, tower detections, state parsing,
     decision, action status, latency, and last error.
 
+14. **Landscape gameplay guard.** The live game frame, hand-card slot mapping, arena coordinates, and card-selection verification now all require landscape screenshots. Python also rejects portrait dimensions before it can emit a live command. Regression tests cover accepted landscape geometry and rejected portrait geometry.
+
 ## Sandbox combat correctness fixes
 
 - Splash troops now apply one hit to each of up to three nearby targets rather
