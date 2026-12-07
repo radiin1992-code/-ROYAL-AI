@@ -144,10 +144,12 @@ class ScreenshotObserver:
                 continue
             slot = cv2.cvtColor(slot_crop, cv2.COLOR_BGR2GRAY)
             best_name, best_score, second_score = None, -1.0, -1.0
-            # Search a small scale range to tolerate device density and crop
-            # differences. Templates should still come from the same game UI.
+            # Compare card identities, not scale variants of the same card.
+            # Otherwise a single correct template can appear as both the best
+            # and runner-up match and be rejected as ambiguous.
             for name, template in templates.items():
                 th, tw = template.shape[:2]
+                template_best_score = -1.0
                 for scale in (0.82, 0.90, 0.96, 1.0, 1.04, 1.10, 1.18):
                     rw, rh = int(tw * scale), int(th * scale)
                     if rw < 8 or rh < 8 or rw > slot.shape[1] or rh > slot.shape[0]:
@@ -155,14 +157,16 @@ class ScreenshotObserver:
                     candidate = cv2.resize(template, (rw, rh), interpolation=cv2.INTER_AREA if scale < 1 else cv2.INTER_CUBIC)
                     score_map = cv2.matchTemplate(slot, candidate, cv2.TM_CCOEFF_NORMED)
                     score = float(cv2.minMaxLoc(score_map)[1])
-                    if score > best_score:
-                        second_score = best_score
-                        best_name, best_score = name, score
-                    elif score > second_score:
-                        second_score = score
+                    if np.isfinite(score):
+                        template_best_score = max(template_best_score, score)
+                if template_best_score > best_score:
+                    second_score = best_score
+                    best_name, best_score = name, template_best_score
+                elif template_best_score > second_score:
+                    second_score = template_best_score
             # Reject close matches rather than guessing between similar card art.
             if (best_name is not None and best_score >= self.confidence_threshold
-                    and best_score - second_score >= 0.035):
+                    and (second_score < 0.0 or best_score - second_score >= 0.035)):
                 found.append(best_name)
             else:
                 found.append(None)
