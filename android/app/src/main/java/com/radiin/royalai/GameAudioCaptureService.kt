@@ -166,7 +166,7 @@ class GameAudioCaptureService : Service() {
             val rms = sqrt(sumSquares / count)
             // Real FFT-derived spectral centroid and normalized band energies.
             // These are acoustic descriptors only; they do not identify a card.
-            val spectrum = calculateSpectrum(samples, count, sampleRate)
+            val spectrum = AudioSpectrum.calculate(samples, count, sampleRate)
             val now = SystemClock.elapsedRealtime()
             rmsValue = rms
             peakValue = peak
@@ -178,95 +178,6 @@ class GameAudioCaptureService : Service() {
             wasAboveNoise = aboveNoise
         }
         isCapturing = false
-    }
-
-    /**
-     * Radix-2 FFT over a Hann-windowed PCM frame.
-     * Returns a true magnitude-weighted spectral centroid (Hz) and eight
-     * normalized frequency-band energies. No card label is inferred here.
-     */
-    private fun calculateSpectrum(
-        samples: ShortArray,
-        count: Int,
-        sampleRate: Int
-    ): Pair<Double, DoubleArray> {
-        val size = 2048
-        val real = DoubleArray(size)
-        val imaginary = DoubleArray(size)
-        val used = minOf(count, size)
-        if (used < 2) return Pair(0.0, DoubleArray(8))
-
-        for (i in 0 until used) {
-            val hann = 0.5 - 0.5 * kotlin.math.cos(2.0 * Math.PI * i / (used - 1))
-            real[i] = (samples[i].toInt() / 32768.0) * hann
-        }
-
-        var j = 0
-        for (i in 1 until size) {
-            var bit = size shr 1
-            while ((j and bit) != 0) {
-                j = j xor bit
-                bit = bit shr 1
-            }
-            j = j xor bit
-            if (i < j) {
-                val temp = real[i]; real[i] = real[j]; real[j] = temp
-                val imagTemp = imaginary[i]; imaginary[i] = imaginary[j]; imaginary[j] = imagTemp
-            }
-        }
-
-        var length = 2
-        while (length <= size) {
-            val angle = -2.0 * Math.PI / length
-            val stepReal = kotlin.math.cos(angle)
-            val stepImaginary = kotlin.math.sin(angle)
-            var start = 0
-            while (start < size) {
-                var wr = 1.0
-                var wi = 0.0
-                val half = length shr 1
-                for (offset in 0 until half) {
-                    val even = start + offset
-                    val odd = even + half
-                    val tr = wr * real[odd] - wi * imaginary[odd]
-                    val ti = wr * imaginary[odd] + wi * real[odd]
-                    real[odd] = real[even] - tr
-                    imaginary[odd] = imaginary[even] - ti
-                    real[even] += tr
-                    imaginary[even] += ti
-                    val nextWr = wr * stepReal - wi * stepImaginary
-                    wi = wr * stepImaginary + wi * stepReal
-                    wr = nextWr
-                }
-                start += length
-            }
-            length = length shl 1
-        }
-
-        val nyquistBins = size / 2
-        val bandEnergy = DoubleArray(8)
-        var totalEnergy = 0.0
-        var magnitudeSum = 0.0
-        var weightedFrequency = 0.0
-        for (bin in 1..nyquistBins) {
-            val magnitudeSquared = real[bin] * real[bin] +
-                imaginary[bin] * imaginary[bin]
-            if (magnitudeSquared <= 0.0) continue
-            val magnitude = kotlin.math.sqrt(magnitudeSquared)
-            val frequency = bin.toDouble() * sampleRate / size
-            totalEnergy += magnitudeSquared
-            magnitudeSum += magnitude
-            weightedFrequency += frequency * magnitude
-            val band = minOf(7, ((bin - 1) * 8) / nyquistBins)
-            bandEnergy[band] += magnitudeSquared
-        }
-        val centroid = if (magnitudeSum > 1e-12) {
-            weightedFrequency / magnitudeSum
-        } else 0.0
-        val normalized = if (totalEnergy > 1e-12) {
-            DoubleArray(8) { bandEnergy[it] / totalEnergy }
-        } else DoubleArray(8)
-        return Pair(centroid, normalized)
     }
 
     private fun stopCapture() {
