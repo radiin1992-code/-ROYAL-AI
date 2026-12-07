@@ -20,4 +20,23 @@ internal object PlacementRetryGuard {
 
     fun nextAttempt(card: String, slot: Int, blockedCard: String?, blockedSlot: Int, attempts: Int): Int =
         if (card == blockedCard && slot == blockedSlot) attempts + 1 else 1
+
+    fun shouldDispatch(
+        card: String,
+        slot: Int,
+        blockedCard: String?,
+        blockedSlot: Int,
+        blockedSlotStillVisible: Boolean,
+        blockedUntilMs: Long,
+        nowMs: Long,
+        attempts: Int
+    ): Boolean {
+        if (card.isBlank() || slot !in 0..3) return false
+        val sameBlockedCard = card == blockedCard && slot == blockedSlot
+        if (!sameBlockedCard || !blockedSlotStillVisible) return true
+        return !shouldBlockRetry(
+            card, slot, blockedCard, blockedSlot,
+            blockedUntilMs, nowMs, attempts
+        )
+    }
 }
