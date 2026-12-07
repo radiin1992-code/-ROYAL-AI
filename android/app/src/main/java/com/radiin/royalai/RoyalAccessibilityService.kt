@@ -139,6 +139,8 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                 now - lastGestureAtMs >= 1200L &&
                                                 placementScheduled.compareAndSet(false, true)) {
                                                 command.put("card", action?.optString("card", "") ?: "")
+                                                command.put("lane", action?.optString("lane", "") ?: "")
+                                                command.put("placement", action?.optString("placement", "") ?: "")
                                                 val x = command.optDouble("x", -1.0).toFloat()
                                                 val y = command.optDouble("y", -1.0).toFloat()
                                                 val card = command.optString("card", "card")
