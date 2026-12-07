@@ -6,43 +6,38 @@ import org.junit.Test
 
 class PlacementRetryGuardTest {
     @Test
-    fun blocksSameCardAndSlotEvenAfterCooldownDeadline() {
+    fun blocksSameCardAndSlotUntilTheVisibleSlotChanges() {
         assertTrue(
-            PlacementRetryGuard.isCoolingDown(
-                "knight", 1, "knight", 1, 5000L, 5000L
-            )
-        )
-        assertTrue(
-            PlacementRetryGuard.isCoolingDown(
-                "knight", 1, "knight", 1, 5000L, 90000L
+            PlacementRetryGuard.blocksSameUnconsumedCard(
+                "knight", 1, "knight", 1
             )
         )
     }
 
     @Test
-    fun differentCardOrSlotCanProceed() {
+    fun allowsDifferentCardOrDifferentSlot() {
         assertFalse(
-            PlacementRetryGuard.isCoolingDown(
-                "archers", 1, "knight", 1, 5000L, 1000L
+            PlacementRetryGuard.blocksSameUnconsumedCard(
+                "archers", 1, "knight", 1
             )
         )
         assertFalse(
-            PlacementRetryGuard.isCoolingDown(
-                "knight", 2, "knight", 1, 5000L, 1000L
+            PlacementRetryGuard.blocksSameUnconsumedCard(
+                "knight", 2, "knight", 1
             )
         )
     }
 
     @Test
-    fun invalidCommandIsRejected() {
+    fun rejectsInvalidCardOrSlot() {
         assertTrue(
-            PlacementRetryGuard.isCoolingDown(
-                "", 1, null, -1, 0L, 1000L
+            PlacementRetryGuard.blocksSameUnconsumedCard(
+                "", 1, null, -1
             )
         )
         assertTrue(
-            PlacementRetryGuard.isCoolingDown(
-                "knight", 4, null, -1, 0L, 1000L
+            PlacementRetryGuard.blocksSameUnconsumedCard(
+                "knight", 4, null, -1
             )
         )
     }
