@@ -238,3 +238,6 @@ Audit baseline: `main` at `ae7d4e4d20d75ba286a1eb26b8e4acb4b42243c8`
 
 - The live state parser now rejects booleans and non-integer values for `schema_version`. Python treats `True == 1`; without an explicit type guard, a malformed boolean version could pass the protocol gate.
 - Added a regression test and synchronized the Android-embedded runtime with the root package.
+
+
+- Extracted the FFT feature processor into a small testable Kotlin component. Android unit tests cover a 1 kHz synthetic tone, silence, normalized band-energy totals, and invalid sample rates. These tests validate the signal-processing implementation, not card-recognition accuracy.
