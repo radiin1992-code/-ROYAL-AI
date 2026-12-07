@@ -66,7 +66,14 @@ class StrategyAgent:
             tower = towers[lane]
             danger[lane] = sum(
                 (u.damage * 2.4 + u.hp * 0.035) *
-                (1.0 + max(0.0, u.progress - 0.35))
+                (1.0 + max(0.0, u.progress - 0.35)) *
+                (
+                    1.0 + min(0.25, abs(float(u.velocity_y)) * 0.45)
+                    if u.velocity_y is not None and
+                    ((side == "blue" and u.velocity_y > 0) or
+                     (side == "red" and u.velocity_y < 0))
+                    else 1.0
+                )
                 for u in incoming
             )
             if tower.hp < 650:
