@@ -93,7 +93,9 @@ class ScreenshotAdvisor:
                 name=card.name, side=side, lane=lane,
                 hp=card.hp, max_hp=card.hp, damage=card.damage,
                 speed=card.speed, attack_range=card.range, role=card.role,
-                splash=card.splash, air=card.air, progress=progress
+                splash=card.splash, air=card.air, progress=progress,
+                screen_x=max(0.0, min(1.0, cx / max(1, observation.width))),
+                screen_y=max(0.0, min(1.0, cy / max(1, observation.height))),
             ))
 
         memory = self.opponent_memory.estimate()
