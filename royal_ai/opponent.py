@@ -188,7 +188,9 @@ class OpponentCycle:
         self.elixir = max(0.0, self.elixir - float(cost))
         return True
 
-    def update_frame(self, units, time_left, *, audio_event_recent=False):
+    def update_frame(self, units, time_left, *, audio_event_recent=False, opponent_side="red"):
+        if opponent_side not in ("blue", "red"):
+            raise ValueError("opponent_side must be blue or red")
         """Update from vision; recent game audio is only a secondary timing cue.
 
         A sound event never identifies a card. It modestly corroborates a newly
@@ -225,7 +227,7 @@ class OpponentCycle:
         frame_new = set()
         refreshed = []
         for unit in units or []:
-            if str(unit.get("side", "")) != "red":
+            if str(unit.get("side", "")) != opponent_side:
                 continue
             raw = str(unit.get("name", "")).lower()
             card = canonical_card_for_unit(raw)
