@@ -287,48 +287,93 @@ class RoyalAccessibilityService : AccessibilityService() {
 
             val selected = dispatchTap(startX, startY, onCompleted = {
                 mainHandler.postDelayed({
-                    if (!running || !isGameForeground()) {
-                        if (pendingCard == card) {
-                            pendingCard = null
-                            pendingSlot = -1
-                        }
-                        gestureBusy.set(false)
-                        return@postDelayed
-                    }
-                    val placed = dispatchTap(endX, endY, onCompleted = {
-                        lastGestureAtMs = SystemClock.elapsedRealtime()
-                        gestureBusy.set(false)
-                    }, onCancelled = {
-                        if (pendingCard == card) {
-                            pendingCard = null
-                            pendingSlot = -1
-                        }
-                        gestureBusy.set(false)
-                    })
-                    if (!placed) {
-                        if (pendingCard == card) {
-                            pendingCard = null
-                            pendingSlot = -1
-                        }
-                        gestureBusy.set(false)
-                    }
-                }, 120L)
+                    verifyCardSelection(
+                        card, slot, startX, startY, endX, endY, attempt = 0
+                    )
+                }, 180L)
             }, onCancelled = {
-                if (pendingCard == card) {
-                    pendingCard = null
-                    pendingSlot = -1
-                }
-                gestureBusy.set(false)
+                clearPendingGesture(card)
             })
-            if (!selected) {
-                if (pendingCard == card) {
-                    pendingCard = null
-                    pendingSlot = -1
-                }
-                gestureBusy.set(false)
-            }
+            if (!selected) clearPendingGesture(card)
         } catch (_: Exception) {
             gestureBusy.set(false)
         }
+    }
+
+    /**
+     * Do not place until a fresh screenshot confirms that the intended card
+     * has visibly lifted from its hand slot. One re-tap is allowed on a clear
+     * negative result; an unknown result aborts the move.
+     */
+    private fun verifyCardSelection(
+        card: String,
+        slot: Int,
+        startX: Float,
+        startY: Float,
+        endX: Float,
+        endY: Float,
+        attempt: Int
+    ) {
+        if (!running || !isGameForeground() || pendingCard != card) {
+            clearPendingGesture(card)
+            return
+        }
+        takeScreenshot(Display.DEFAULT_DISPLAY, worker, object : TakeScreenshotCallback {
+            override fun onSuccess(screenshot: ScreenshotResult) {
+                var frame: Bitmap? = null
+                val selected = try {
+                    val buffer = screenshot.hardwareBuffer
+                    try {
+                        frame = Bitmap.wrapHardwareBuffer(buffer, screenshot.colorSpace)
+                            ?.copy(Bitmap.Config.ARGB_8888, false)
+                    } finally {
+                        buffer.close()
+                    }
+                    frame?.let { vision.isCardSelected(it, slot, card) }
+                } catch (_: Exception) {
+                    null
+                } finally {
+                    frame?.recycle()
+                }
+                mainHandler.post {
+                    if (!running || !isGameForeground() || pendingCard != card) {
+                        clearPendingGesture(card)
+                    } else if (selected == true) {
+                        val placed = dispatchTap(endX, endY, onCompleted = {
+                            lastGestureAtMs = SystemClock.elapsedRealtime()
+                            gestureBusy.set(false)
+                        }, onCancelled = {
+                            clearPendingGesture(card)
+                        })
+                        if (!placed) clearPendingGesture(card)
+                    } else if (selected == false && attempt == 0) {
+                        val retried = dispatchTap(startX, startY, onCompleted = {
+                            mainHandler.postDelayed({
+                                verifyCardSelection(
+                                    card, slot, startX, startY, endX, endY, attempt = 1
+                                )
+                            }, 180L)
+                        }, onCancelled = {
+                            clearPendingGesture(card)
+                        })
+                        if (!retried) clearPendingGesture(card)
+                    } else {
+                        clearPendingGesture(card)
+                    }
+                }
+            }
+
+            override fun onFailure(errorCode: Int) {
+                mainHandler.post { clearPendingGesture(card) }
+            }
+        })
+    }
+
+    private fun clearPendingGesture(card: String) {
+        if (pendingCard == card) {
+            pendingCard = null
+            pendingSlot = -1
+        }
+        gestureBusy.set(false)
     }
 }

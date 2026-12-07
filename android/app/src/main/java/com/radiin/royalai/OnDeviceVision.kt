@@ -280,6 +280,39 @@ class OnDeviceVision(private val context: Context) {
         }
     }
 
+    /**
+     * Verify the selected card visually before placing it. In Clash Royale a
+     * selected card is lifted above its normal hand-row position. Unknown
+     * detections return null so the service aborts instead of placing blindly.
+     */
+    @Synchronized
+    fun isCardSelected(frame: Bitmap, slot: Int, expectedCard: String): Boolean? {
+        if (slot !in 0..3 || frame.width < 300 || frame.height < 500) return null
+        return try {
+            ensureModels()
+            val model = handDetector ?: return null
+            val top = (frame.height * 0.755f).toInt().coerceIn(0, frame.height - 1)
+            val crop = Bitmap.createBitmap(frame, 0, top, frame.width, frame.height - top)
+            val detections = try {
+                detectObjects(crop, model, handNames, HAND_CONFIDENCE)
+            } finally {
+                crop.recycle()
+            }
+            val centers = floatArrayOf(0.311f, 0.498f, 0.687f, 0.875f)
+            val expected = canonicalKey(expectedCard)
+            val match = detections
+                .filter {
+                    kotlin.math.abs(it.cx - centers[slot]) <= 0.105f &&
+                    canonicalKey(it.name) == expected
+                }
+                .maxByOrNull { it.confidence }
+                ?: return null
+            match.cy < 0.55f
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun detectArena(frame: Bitmap, model: Interpreter): List<Detection> =
         detectObjects(frame, model, detectorNames, DETECTOR_CONFIDENCE)
 
