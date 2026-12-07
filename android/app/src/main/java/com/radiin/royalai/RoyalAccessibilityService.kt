@@ -101,9 +101,13 @@ class RoyalAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        event?.packageName?.toString()?.let { packageName ->
-            lastPackage = packageName
-            lastPackageEventAtMs = SystemClock.elapsedRealtime()
+        event?.packageName?.toString()?.let { observedPackage ->
+            // Events emitted by ROYAL AI itself (including its optional overlay)
+            // must never replace the last observed external application.
+            if (observedPackage != packageName) {
+                lastPackage = observedPackage
+                lastPackageEventAtMs = SystemClock.elapsedRealtime()
+            }
         }
         currentForegroundPackage = lastPackage ?: "unknown"
     }
@@ -127,18 +131,31 @@ class RoyalAccessibilityService : AccessibilityService() {
     }
 
     private fun isGameForeground(): Boolean {
-        val rootPackage = rootInActiveWindow?.packageName?.toString()
+        val ownPackage = packageName
+        // Accessibility overlays can become the active root window even while
+        // the game remains visible underneath. Prefer the actual game window
+        // from the interactive-window list, and never treat our own window as
+        // proof that the game is foreground.
+        val visibleGameWindow = windows?.any { window ->
+            window.root?.packageName?.toString() == GAME_PACKAGE
+        } == true
+        val rawRootPackage = rootInActiveWindow?.packageName?.toString()
+        val rootPackage = rawRootPackage?.takeIf { it != ownPackage }
         val eventAgeMs = SystemClock.elapsedRealtime() - lastPackageEventAtMs
-        val foreground = rootPackage ?: lastPackage.takeIf {
-            eventAgeMs in 0L..ForegroundGuard.MAX_EVENT_AGE_MS
-        }
-        currentForegroundPackage = foreground ?: "unknown"
-        return ForegroundGuard.isGameForeground(
+        val gameForeground = visibleGameWindow || ForegroundGuard.isGameForeground(
             rootPackage = rootPackage,
             lastEventPackage = lastPackage,
             lastEventAgeMs = eventAgeMs,
-            gamePackage = GAME_PACKAGE
+            gamePackage = GAME_PACKAGE,
+            ownPackage = ownPackage
         )
+        currentForegroundPackage = when {
+            visibleGameWindow -> GAME_PACKAGE
+            rootPackage != null -> rootPackage
+            lastPackage != null && eventAgeMs in 0L..ForegroundGuard.MAX_EVENT_AGE_MS -> lastPackage!!
+            else -> "unknown"
+        }
+        return gameForeground
     }
 
     private val loop = object : Runnable {
@@ -440,8 +457,8 @@ class RoyalAccessibilityService : AccessibilityService() {
             val frameWidth = lastFrameWidth
             val frameHeight = lastFrameHeight
             // AccessibilityService resources may not reflect the game's current
-            // display rotation. Vision moves therefore use the exact landscape
-            // screenshot dimensions for both card and arena coordinates.
+            // display geometry. Use the exact captured frame dimensions for
+            // both card and arena coordinates.
             val width: Float
             val height: Float
             if (basicMode) {
@@ -449,7 +466,7 @@ class RoyalAccessibilityService : AccessibilityService() {
                 width = metrics.widthPixels.toFloat()
                 height = metrics.heightPixels.toFloat()
             } else {
-                if (!ScreenGeometry.isValidLandscape(frameWidth, frameHeight)) {
+                if (!ScreenGeometry.isValidFrame(frameWidth, frameHeight)) {
                     gestureBusy.set(false)
                     return
                 }
@@ -463,7 +480,7 @@ class RoyalAccessibilityService : AccessibilityService() {
             val cardPoint = ScreenGeometry.cardCenter(width.toInt(), height.toInt(), slot)
             val arenaPoint = ScreenGeometry.arenaTarget(width.toInt(), height.toInt(), x.toFloat(), y.toFloat())
             if (cardPoint == null || arenaPoint == null) {
-                lastActionStatus = "blocked: screenshot geometry is not a valid landscape match"
+                lastActionStatus = "blocked: screenshot geometry is invalid"
                 gestureBusy.set(false)
                 return
             }
