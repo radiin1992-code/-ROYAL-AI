@@ -59,3 +59,13 @@ e synchronized. Regression tests now assert that enabling a generic audio event 
   pull-request synchronization event to request fresh Python and Android CI.
 - Passing CI and a newly uploaded APK artifact are still required before
   declaring the build complete.
+
+
+## Hand-model label contract repair (2026-12-07)
+
+- The pinned upstream hand checkpoint contains label variants not accepted by the prior runtime mapper: `beserker`, `mega-miner`, `mirror`, `mystery-card`, `snowball`, `snowball-evo`, and `spirit-empress`.
+- Added explicit aliases for the misspelled Berserker label, Mega Miner to the catalogue's Mighty Miner key, Snowball, and Snowball Evolution. The evolution retains a distinct detector label and reuses the base Giant Snowball combat profile.
+- The exporter now validates recognized names against the complete card catalogue, not only the subset with fixed-elixir combat profiles. This allows identification of catalogue cards such as Mirror and Spirit Empress without claiming their action policy has a supported cost/effect model.
+- The upstream mystery-card placeholder is retained as `unknown_card`; it is not present in the playable profile table, so the policy must not issue a placement for it.
+- Root and Chaquopy-embedded opponent/card modules are synchronized. New regression tests cover these exact label variants and placeholder handling.
+- CI must pass on the final synchronized commit before a current APK is available.
