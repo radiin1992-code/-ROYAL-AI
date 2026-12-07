@@ -20,6 +20,10 @@ AIR_UNITS = {
 def _is_air_threat(unit):
     name = str(getattr(unit, "name", "") or "").strip().lower()
     name = name.replace(" ", "_").replace("-", "_")
+    for prefix in ("enemy_", "red_", "ally_", "blue_"):
+        if name.startswith(prefix):
+            name = name[len(prefix):]
+            break
     return name in AIR_UNITS
 
 
@@ -87,7 +91,11 @@ class StrategyAgent:
                 foes = enemy_by_lane[lane]
                 # Never deploy a ground-only answer against an air-only push.
                 # Card.air describes whether the card can target flying troops.
-                if any(_is_air_threat(u) for u in foes) and not card.air:
+                air_threats = [u for u in foes if _is_air_threat(u)]
+                has_air_support = any(
+                    u.air and u.hp > 0 for u in allies if u.lane == lane
+                )
+                if air_threats and not card.air and not has_air_support:
                     continue
                 urgent = danger[lane] > 0 and lane == defend_lane
                 support = [u for u in allies if u.lane == lane]
