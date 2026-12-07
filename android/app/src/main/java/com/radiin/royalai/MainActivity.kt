@@ -14,6 +14,7 @@ import android.provider.Settings
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 
@@ -93,7 +94,11 @@ class MainActivity : Activity() {
             setPadding(0, 24, 0, 0)
         }
         root.addView(details)
-        setContentView(root)
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(root)
+        }
+        setContentView(scroll)
         refresh()
     }
 
