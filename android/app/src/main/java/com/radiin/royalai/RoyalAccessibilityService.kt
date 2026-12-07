@@ -167,7 +167,8 @@ class RoyalAccessibilityService : AccessibilityService() {
             if (running && modelsReady &&
                 pythonReady && Build.VERSION.SDK_INT >= 30 &&
                 isGameForeground() && frameBusy.compareAndSet(false, true)) {
-                takeScreenshot(Display.DEFAULT_DISPLAY, worker, object : TakeScreenshotCallback {
+                try {
+                    takeScreenshot(Display.DEFAULT_DISPLAY, worker, object : TakeScreenshotCallback {
                     override fun onSuccess(screenshot: ScreenshotResult) {
                         screenshotStatus = "captured"
                         var frame: Bitmap? = null
@@ -311,7 +312,13 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                 }
                                                 if (x in 0.03f..0.97f && y in 0.12f..0.82f) {
                                                     lastActionStatus = "recommendation generated: $card; awaiting selection"
-                                                    preview.show(x, y, "AI • $card • $lane • $zone • $enemySummary")
+                                                    try {
+                                                        preview.show(x, y, "AI • $card • $lane • $zone • $enemySummary")
+                                                    } catch (error: Exception) {
+                                                        // A preview overlay is optional; overlay failures must not
+                                                        // disable the actual accessibility service.
+                                                        lastError = "Preview overlay failed: ${error.javaClass.simpleName}: ${error.message}"
+                                                    }
                                                     // Give the player a short visual preview before the
                                                     // guarded gesture. The overlay is non-touchable.
                                                     mainHandler.postDelayed({
@@ -351,7 +358,15 @@ class RoyalAccessibilityService : AccessibilityService() {
                         lastError = screenshotStatus
                         frameBusy.set(false)
                     }
-                })
+                    })
+                } catch (error: Exception) {
+                    // OEMs can reject screenshot requests transiently (rotation,
+                    // display transition, or projection state). Never let that
+                    // exception terminate the AccessibilityService process.
+                    screenshotStatus = "request failed: ${error.javaClass.simpleName}: ${error.message}"
+                    lastError = screenshotStatus
+                    frameBusy.set(false)
+                }
             }
             mainHandler.postDelayed(this, 900)
         }
