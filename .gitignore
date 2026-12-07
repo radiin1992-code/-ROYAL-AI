@@ -1,0 +1,26 @@
+# Generated Android build outputs and exported model assets
+android/.gradle/
+android/**/build/
+android/app/src/main/assets/
+.model-cache/
+
+# Python bytecode and local environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Local model checkpoints and experiment outputs
+*.pt
+*.onnx
+*.tflite
+runs/
+datasets/
+logs/
+
+# Local secrets and editor files
+.env
+.env.*
+.idea/
+.vscode/
+.DS_Store
