@@ -183,8 +183,21 @@ class OnDeviceVision(private val context: Context) {
                 return null
             }
             JSONObject().apply {
+                put("schema_version", 1)
+                put("observed_at_ms", System.currentTimeMillis())
+                put("screen_width", frame.width)
+                put("screen_height", frame.height)
+                put("orientation", if (frame.width > frame.height) "landscape" else "portrait")
+                put("match_phase", when {
+                    hud.second > 120 -> "opening"
+                    hud.second > 60 -> "normal"
+                    hud.second > 0 -> "double_elixir"
+                    else -> "overtime_or_finished"
+                })
                 put("hand_slots", JSONArray(handSlots))
+                put("available_cards", JSONArray(handSlots.filterNotNull()))
                 put("units", units)
+                put("towers", JSONObject.NULL)
                 put("player_side", "blue")
                 put("elixir", hud.first)
                 put("timer_seconds", hud.second)
