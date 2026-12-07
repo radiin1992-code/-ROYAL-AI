@@ -105,15 +105,15 @@ class BattleEngine:
             for side in ("blue", "red"):
                 enemy = "red" if side == "blue" else "blue"
                 for lane in ("left", "right"):
-                    own = [u for u in state.units if u.side == side and u.lane == lane]
-                    foes = [u for u in state.units if u.side == enemy and u.lane == lane]
+                    own = [u for u in state.units if u.side == side and u.lane == lane and u.hp > 0]
+                    foes = [u for u in state.units if u.side == enemy and u.lane == lane and u.hp > 0]
                     for unit in own:
                         unit.cooldown = max(0, unit.cooldown - 1)
                         world = _world_position(unit)
                         reach = max(0.035, unit.attack_range / ARENA_LENGTH_TILES)
                         targets = [
                             foe for foe in foes
-                            if abs(world - _world_position(foe)) <= reach
+                            if foe.hp > 0 and abs(world - _world_position(foe)) <= reach
                         ]
                         if targets and unit.cooldown <= 0:
                             ordered_targets = sorted(
@@ -149,7 +149,7 @@ class BattleEngine:
                     tower.cooldown = max(0, tower.cooldown - 1)
                     threats = [
                         unit for unit in state.units
-                        if unit.side == enemy and unit.lane == lane
+                        if unit.side == enemy and unit.hp > 0 and unit.lane == lane
                         and abs(tower_world - _world_position(unit))
                         <= tower.attack_range / ARENA_LENGTH_TILES
                     ]
