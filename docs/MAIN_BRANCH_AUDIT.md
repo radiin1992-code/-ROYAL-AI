@@ -96,6 +96,16 @@ Audit baseline: `main` at `2bfd9f1b88fd44a671287d7c30c0acc271bef996`
   export and APK assembly, so a build cannot be published with a broken Python
   strategy package.
 
+## Sandbox and foreground edge cases
+
+- Screenshot-free sandbox matches now cluster spell targets by simulated lane
+  progress. This restores spell damage in deterministic policy matches without
+  fabricating screenshot coordinates; distant troops remain outside the radius.
+- Explicit empty or duplicate eight-card sandbox decks are rejected rather than
+  silently replacing an empty deck with the starter deck.
+- Android automation falls back to Accessibility package events only while
+  the event is fresh; a stale remembered game package cannot authorize a move.
+
 ## Model and gameplay limits
 
 - The exporter converts three pinned upstream TFLite checkpoints: troops,
