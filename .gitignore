@@ -24,3 +24,7 @@ logs/
 .idea/
 .vscode/
 .DS_Store
+
+# Locally downloaded copyrighted reference assets (never commit)
+.audio-reference-cache/
+assets/card_art/
