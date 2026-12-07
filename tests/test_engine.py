@@ -135,6 +135,14 @@ class Tests(unittest.TestCase):
   state=simulate(15,blue,red,StrategyAgent(),CycleOpponent())
   self.assertLessEqual(state.time_left,180)
   self.assertFalse(any(line.startswith("INVALID_ACTION:") for line in state.log))
+ def test_explicit_empty_deck_is_rejected(self):
+  with self.assertRaises(ValueError):
+   new_match(blue_deck=[])
+ def test_duplicate_cards_in_deck_are_rejected(self):
+  duplicate=["knight","knight","giant","fireball","skeletons","musketeer","mini_pekka","zap"]
+  with self.assertRaises(ValueError):
+   new_match(blue_deck=duplicate)
+
  def test_elixir_regeneration_uses_normal_and_double_rates(self):
   state=new_match()
   engine=BattleEngine()
