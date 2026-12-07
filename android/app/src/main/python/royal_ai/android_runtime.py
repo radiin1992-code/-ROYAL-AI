@@ -1,5 +1,7 @@
 """On-device strategy entry point; all state is kept locally in this process."""
 import json
+import math
+import time
 
 from .agent import StrategyAgent
 from .cards import CARDS
@@ -122,7 +124,64 @@ def _placement_coordinates(action, side, visible_units):
 
 
 def analyze_state(payload):
-    data = json.loads(payload) if isinstance(payload, str) else dict(payload or {})
+    try:
+        data = json.loads(payload) if isinstance(payload, str) else dict(payload or {})
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return json.dumps({"ready": False, "reason": "malformed_json", "command": None})
+    if not isinstance(data, dict):
+        return json.dumps({"ready": False, "reason": "invalid_state_object", "command": None})
+    if data.get("schema_version", 1) != 1:
+        return json.dumps({"ready": False, "reason": "unsupported_schema_version", "command": None})
+    observed_at = data.get("observed_at_ms")
+    if observed_at is not None:
+        try:
+            age_ms = time.time() * 1000.0 - float(observed_at)
+        except (TypeError, ValueError):
+            return json.dumps({"ready": False, "reason": "invalid_observation_timestamp", "command": None})
+        if not math.isfinite(age_ms) or age_ms < -1500 or age_ms > 5000:
+            return json.dumps({"ready": False, "reason": "stale_observation", "command": None})
+    elixir_value = data.get("elixir")
+    timer_value = data.get("timer_seconds")
+    if (isinstance(elixir_value, bool) or not isinstance(elixir_value, (int, float))
+            or not math.isfinite(float(elixir_value)) or not 0 <= float(elixir_value) <= 10):
+        return json.dumps({"ready": False, "reason": "invalid_elixir", "command": None})
+    if (isinstance(timer_value, bool) or not isinstance(timer_value, int)
+            or not 0 <= timer_value <= 600):
+        return json.dumps({"ready": False, "reason": "invalid_match_timer", "command": None})
+    raw_slots = data.get("hand_slots")
+    if not isinstance(raw_slots, list) or len(raw_slots) != 4:
+        return json.dumps({"ready": False, "reason": "invalid_hand_slots", "command": None})
+    if not all(card is None or isinstance(card, str) for card in raw_slots):
+        return json.dumps({"ready": False, "reason": "invalid_hand_slot_type", "command": None})
+    if data.get("player_side", "blue") not in ("blue", "red"):
+        return json.dumps({"ready": False, "reason": "invalid_player_side", "command": None})
+    raw_units = data.get("units", [])
+    if not isinstance(raw_units, list) or any(not isinstance(item, dict) for item in raw_units):
+        return json.dumps({"ready": False, "reason": "invalid_units_payload", "command": None})
+    audio_value = data.get("audio_observation", {})
+    if not isinstance(audio_value, dict):
+        return json.dumps({"ready": False, "reason": "invalid_audio_observation", "command": None})
+    # Unknown hand labels are kept unknown, never coerced into a playable card.
+    data["hand_slots"] = [card if card in CARDS else None for card in raw_slots]
+    valid_units = []
+    for item in raw_units:
+        name = item.get("name")
+        side_value = item.get("side")
+        lane_value = item.get("lane")
+        progress = item.get("progress")
+        try:
+            progress_value = float(progress)
+        except (TypeError, ValueError):
+            continue
+        if (not isinstance(name, str) or not name.strip()
+                or side_value not in ("blue", "red")
+                or lane_value not in ("left", "right")
+                or not math.isfinite(progress_value) or not 0.0 <= progress_value <= 1.0):
+            continue
+        item = dict(item)
+        item["progress"] = progress_value
+        valid_units.append(item)
+    data["units"] = valid_units
     global _LAST_TIMER_SECONDS
     timer_seconds = data.get("timer_seconds")
     if timer_seconds is not None:
@@ -133,11 +192,10 @@ def analyze_state(payload):
         if _LAST_TIMER_SECONDS is not None and current_timer - _LAST_TIMER_SECONDS > 12:
             reset_match()
         _LAST_TIMER_SECONDS = current_timer
-    slots = list(data.get("hand_slots") or [None, None, None, None])[:4]
-    slots += [None] * (4 - len(slots))
+    slots = list(data["hand_slots"])
     played_count = _observe_hand_transition(slots)
     hand = [str(name) for name in slots if name and str(name) in CARDS]
-    if data.get("elixir") is None or data.get("timer_seconds") is None or not hand:
+    if not hand:
         return json.dumps({"ready": False, "reason": "vision_not_confident", "command": None})
 
     side = str(data.get("player_side") or "blue")
