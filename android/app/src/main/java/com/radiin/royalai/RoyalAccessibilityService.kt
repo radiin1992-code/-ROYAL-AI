@@ -415,7 +415,7 @@ class RoyalAccessibilityService : AccessibilityService() {
                 // confirmation before sending the arena tap.
                 mainHandler.postDelayed({
                     verifyCardSelection(
-                        card, slot, startX, startY, endX, endY, attempt = 0
+                        card, slot, startX, startY, endX, endY, expiresAtMs, attempt = 0
                     )
                 }, 180L)
             }, onCancelled = {
@@ -440,8 +440,14 @@ class RoyalAccessibilityService : AccessibilityService() {
         startY: Float,
         endX: Float,
         endY: Float,
+        expiresAtMs: Long,
         attempt: Int
     ) {
+        if (System.currentTimeMillis() >= expiresAtMs) {
+            lastActionStatus = "blocked: placement command expired during selection verification"
+            clearPendingGesture(card)
+            return
+        }
         if (!running || !isGameForeground() || pendingCard != card) {
             clearPendingGesture(card)
             return
@@ -467,6 +473,9 @@ class RoyalAccessibilityService : AccessibilityService() {
                 mainHandler.post {
                     if (!running || !isGameForeground() || pendingCard != card) {
                         clearPendingGesture(card)
+                    } else if (System.currentTimeMillis() >= expiresAtMs) {
+                        lastActionStatus = "blocked: placement command expired before arena tap"
+                        clearPendingGesture(card)
                     } else if (selected == true) {
                         lastActionStatus = "card selection visually confirmed; arena tap pending"
                         val placed = dispatchTap(endX, endY, onCompleted = {
@@ -481,7 +490,7 @@ class RoyalAccessibilityService : AccessibilityService() {
                         val retried = dispatchTap(startX, startY, onCompleted = {
                             mainHandler.postDelayed({
                                 verifyCardSelection(
-                                    card, slot, startX, startY, endX, endY, attempt = 1
+                                    card, slot, startX, startY, endX, endY, expiresAtMs, attempt = 1
                                 )
                             }, 180L)
                         }, onCancelled = {
