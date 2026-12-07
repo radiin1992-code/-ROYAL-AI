@@ -22,6 +22,7 @@ class RoyalAccessibilityService : AccessibilityService() {
     companion object {
         @Volatile var running: Boolean = false
         @Volatile var serviceConnected: Boolean = false
+        @Volatile var pythonRuntimeStatus: String = "not started"
         @Volatile var frameWidth: Int = 0
         @Volatile var frameHeight: Int = 0
         @Volatile var screenshotStatus: String = "not started"
@@ -63,6 +64,7 @@ class RoyalAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         serviceConnected = true
+        pythonRuntimeStatus = "starting"
         serviceInfo = serviceInfo.apply {
             flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
         }
@@ -71,9 +73,11 @@ class RoyalAccessibilityService : AccessibilityService() {
                 if (!Python.isStarted()) Python.start(AndroidPlatform(applicationContext))
                 Python.getInstance().getModule("royal_ai.android_runtime").callAttr("health_check")
                 pythonReady = true
+                pythonRuntimeStatus = "ready"
                 lastError = "none"
             } catch (error: Exception) {
                 pythonReady = false
+                pythonRuntimeStatus = "failed: " + error.javaClass.simpleName + ": " + error.message
                 lastError = "Python runtime startup failed: ${error.javaClass.simpleName}: ${error.message}"
             }
         }
@@ -93,6 +97,8 @@ class RoyalAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         serviceConnected = false
+        pythonReady = false
+        pythonRuntimeStatus = "stopped"
         running = false
         mainHandler.removeCallbacksAndMessages(null)
         try { preview.hide() } catch (_: Exception) { }
