@@ -189,13 +189,13 @@ class OpponentCycle:
         return True
 
     def update_frame(self, units, time_left, *, audio_event_recent=False, opponent_side="red"):
-        if opponent_side not in ("blue", "red"):
-            raise ValueError("opponent_side must be blue or red")
         """Update from vision; recent game audio is only a secondary timing cue.
 
         A sound event never identifies a card. It modestly corroborates a newly
         visible enemy deployment and cannot create a play without visual evidence.
         """
+        if opponent_side not in ("blue", "red"):
+            raise ValueError("opponent_side must be blue or red")
         self.last_play_audio_correlated = False
         if time_left is not None:
             current = int(time_left)
