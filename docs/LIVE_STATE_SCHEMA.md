@@ -2,9 +2,9 @@
 
 Contract version: `schema_version: 1`.
 
-The Android vision layer emits one JSON object per accepted screenshot. The
-Python runtime rejects malformed base state and stale timestamped observations.
-Unknown card labels remain null and are never converted into a guessed card.
+Android emits one JSON object for each accepted screenshot. Python rejects
+malformed base state and stale timestamped observations. Unknown card labels
+remain null and are never converted into guessed cards.
 
 ## Fields
 
@@ -20,15 +20,20 @@ Unknown card labels remain null and are never converted into a guessed card.
 | `player_side` | string | `blue` or `red` |
 | `hand_slots` | array[4] | Canonical card key or null for each slot |
 | `available_cards` | array[string] | Non-null recognized hand cards |
-| `units` | array[object] | Visible battlefield detections |
-| `towers` | null/object | Null until tower HP is calibrated |
-| `vision_confidence` | number | Highest accepted detector confidence |
+| `units` | array[object] | Visible battlefield troop detections |
+| `towers` | array[object] | Visible tower detections; may be empty |
+| `vision_confidence` | number | Highest accepted troop/tower detector score |
 | `audio_observation` | object | Optional timing-only audio metadata |
 
 Each unit may contain `name`, `side`, `lane`, `progress`,
 `screen_x`, `screen_y`, and `confidence`. Normalized screen coordinates
 are in [0, 1]. Side and lane must be explicitly classified before a unit can
 influence tactical state. Missing coordinates remain untracked.
+
+Each tower contains `name`, `type` (`king`, `princess`, or `unknown`),
+`side` (`blue`, `red`, or null), normalized `screen_x`/`screen_y`,
+and `confidence`. `hp` remains null until a calibrated tower-health reader
+exists. The strategy must not invent tower HP from a detection box.
 
 ## Validation
 
@@ -40,8 +45,10 @@ influence tactical state. Missing coordinates remain untracked.
 - Exactly four hand slots are required.
 - Unknown card labels become null; they are never playable.
 - Malformed unit records and unknown side/lane values are excluded.
+- Tower records require a valid type, optional known side, normalized position,
+  and finite confidence in [0, 1].
 - Android screenshot dimensions and orientation are retained as source facts.
 
-The Python test adapter may omit the timestamp for deterministic fixtures.
-Android live observations always include it. A valid JSON contract does not
+The Python test adapter may omit timestamps for deterministic fixtures.
+Android live observations always include them. A valid JSON contract does not
 prove model accuracy or game acceptance of an action.
