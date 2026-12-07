@@ -92,53 +92,29 @@ can be enabled.
 Card balance and abilities change over time. The card profile table is a
 simplified research abstraction, not a live authoritative game-stat feed.
 
-## Repeatable battlefield detector training
+## Model asset provenance and training status
 
-A manual GitHub Actions workflow, **Train battlefield detector candidate**, now
-downloads the public Roboflow Clash Royale dataset by bobwatson (CC BY 4.0,
-145 classes, approximately 1.8k images), trains a YOLO11n candidate, evaluates
-it, and exports a TFLite candidate plus its class manifest and validation
-metrics as a workflow artifact.
+The current Android build invokes `tools/export_vision_models.py`. That script
+downloads two pinned upstream CRBot PyTorch checkpoints and converts them to
+float32 TFLite assets. This is checkpoint conversion, not training.
 
-Before running it, add a Roboflow API key as the repository Actions secret
-`ROBOFLOW_API_KEY`. Then open Actions → Train battlefield detector candidate
-→ Run workflow. The default run uses 25 epochs, 416px images, and CPU training.
-The workflow is manual so it does not consume Actions minutes on every push.
+The export script checks file size, tensor rank/type, and whether the output
+feature dimension agrees with the downloaded class-manifest length. These
+checks do not establish that the labels map correctly to the current Clash
+Royale card catalog, nor do they measure detector precision/recall or hand
+top-1 accuracy on held-out gameplay.
 
-This produces a **candidate detector only**. It is not automatically copied
-into the Android app: dataset labels and runtime class mapping must first be
-checked against ROYAL AI's expected unit names, and the model must pass
-held-out match footage evaluation. The dataset publisher reports 145 classes
-and CC BY 4.0; its published metrics are not a guarantee of accuracy on this
-app's screenshots. Attribution and license details are retained in the
-training workflow and source dataset page.
+The generated TFLite files and manifests exist only in the build workspace;
+they are not committed model assets. The audited `main` branch contains no
+detector-training or hand-classifier-training workflow files, despite earlier
+descriptions of such workflows. Do not treat a successful APK build or the
+presence of exported checkpoints as proof of a production-ready live player.
 
-## Four-card hand recognition training
-
-A second workflow, **Train hand-card classifier candidate**, uses the public
-EVGENY Roboflow classification dataset v12 (22,656 processed images, 109 classes, CC BY 4.0).
-It normalizes folder labels to the app's canonical card keys, checks that train
-and validation classes match, trains YOLO11n-cls, exports float32 TFLite, and
-stores validation metrics and a class manifest as an artifact. The workflow
-starts when its training code changes or can be run manually from Actions.
-The dataset covers 109 classes, not all 123 playable catalog entries, so
-unrepresented cards remain unrecognized rather than guessed. Its source
-images are a useful training base but are not a substitute for held-out
-screenshots from the actual in-game hand on the target phone. The model stays
-an artifact candidate until that device validation is completed.
-
-## Build the APK with both trained models
-
-After both training workflows have completed successfully and uploaded their
-artifacts, **Build Android APK with trained models** starts automatically. It
-locates the latest successful detector and hand-classifier runs, downloads
-both artifacts, checks model file sizes and class manifests, and enforces
-minimum validation gates (detector mAP50 0.25; hand-classifier top-1 accuracy
-0.60) before copying the four model files into Android assets and building the
-APK. The output artifact is named `royal-ai-trained-models-debug-apk`. The
-workflow can also be started manually from Actions. If either model is missing
-or fails its validation gate, it stops instead of packaging an incomplete or
-low-confidence app.
+Before enabling a release candidate, add legally usable, documented datasets;
+train and evaluate the battlefield detector and hand classifier separately;
+reconcile every model label against canonical card/unit keys; then test
+held-out gameplay screenshots from multiple devices, including the target
+Redmi Note 11. Keep unknown classes unknown and preserve the fail-closed gate.
 
 ## Tests
 
