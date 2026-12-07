@@ -170,16 +170,20 @@ class OnDeviceVision(private val context: Context) {
     private data class Geometry(val scale: Float, val padX: Float, val padY: Float)
     private var detector: Interpreter? = null
     private var handDetector: Interpreter? = null
+    private var towerDetector: Interpreter? = null
     private var detectorNames: List<String> = emptyList()
     private var handNames: List<String> = emptyList()
+    private var towerNames: List<String> = emptyList()
     private val textRecognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
 
     @Synchronized
     fun close() {
         detector?.close()
         handDetector?.close()
+        towerDetector?.close()
         detector = null
         handDetector = null
+        towerDetector = null
     }
 
     @Synchronized
@@ -188,6 +192,7 @@ class OnDeviceVision(private val context: Context) {
             ensureModels()
             val det = detector ?: return null
             val hand = handDetector ?: return null
+            val towerModel = towerDetector ?: return null
             if (frame.width < 500 || frame.height < 250) {
                 lastError = "Screenshot dimensions are too small: ${frame.width}x${frame.height}"
                 return null
@@ -200,7 +205,9 @@ class OnDeviceVision(private val context: Context) {
             }
 
             val detections = detectArena(frame, det)
+            val towerDetections = detectObjects(frame, towerModel, towerNames, TOWER_CONFIDENCE)
             val units = JSONArray()
+            val visibleTowers = JSONArray()
             for (d in detections) {
                 val y = d.cy
                 // Ignore detections outside the arena; side is estimated from half.
@@ -231,6 +238,29 @@ class OnDeviceVision(private val context: Context) {
                     put("confidence", d.confidence.toDouble())
                 })
             }
+            for (d in towerDetections) {
+                if (d.cy < 0.08f || d.cy > 0.82f) continue
+                val rawName = canonicalKey(d.name)
+                val side = when {
+                    rawName.startsWith("ally_") || rawName.startsWith("blue_") -> "blue"
+                    rawName.startsWith("enemy_") || rawName.startsWith("red_") -> "red"
+                    else -> null
+                }
+                val type = when {
+                    rawName.contains("king") -> "king"
+                    rawName.contains("princess") -> "princess"
+                    else -> "unknown"
+                }
+                visibleTowers.put(JSONObject().apply {
+                    put("name", rawName)
+                    put("type", type)
+                    put("side", side ?: JSONObject.NULL)
+                    put("screen_x", d.cx.toDouble())
+                    put("screen_y", d.cy.toDouble())
+                    put("confidence", d.confidence.toDouble())
+                    put("hp", JSONObject.NULL)
+                })
+            }
             val hud = readHud(frame) ?: run {
                 lastError = "Match timer or elixir meter could not be read confidently"
                 return null
@@ -250,11 +280,11 @@ class OnDeviceVision(private val context: Context) {
                 put("hand_slots", JSONArray(handSlots))
                 put("available_cards", JSONArray(handSlots.filterNotNull()))
                 put("units", units)
-                put("towers", JSONObject.NULL)
+                put("towers", visibleTowers)
                 put("player_side", "blue")
                 put("elixir", hud.first)
                 put("timer_seconds", hud.second)
-                put("vision_confidence", detections.maxOfOrNull { it.confidence }?.toDouble() ?: 0.0)
+                put("vision_confidence", (detections + towerDetections).maxOfOrNull { it.confidence }?.toDouble() ?: 0.0)
             }
         } catch (error: Exception) {
             lastError = "Frame analysis failed: ${error.javaClass.simpleName}: ${error.message ?: "no details"}"
@@ -267,15 +297,20 @@ class OnDeviceVision(private val context: Context) {
         close()
         detectorNames = readNames(DETECTOR_CLASSES)
         handNames = readNames(HAND_CLASSES)
-        require(detectorNames.isNotEmpty() && handNames.isNotEmpty())
+        towerNames = readNames(TOWER_CLASSES)
+        require(detectorNames.isNotEmpty() && handNames.isNotEmpty() && towerNames.isNotEmpty())
         detector = Interpreter(loadAsset(DETECTOR), Interpreter.Options().setNumThreads(2))
         handDetector = Interpreter(loadAsset(HAND), Interpreter.Options().setNumThreads(2))
+        towerDetector = Interpreter(loadAsset(TOWER), Interpreter.Options().setNumThreads(2))
         validateFloatModel(detector!!)
         validateFloatModel(handDetector!!)
+        validateFloatModel(towerDetector!!)
         require(detector!!.getInputTensor(0).shape().size == 4)
         require(handDetector!!.getInputTensor(0).shape().size == 4)
+        require(towerDetector!!.getInputTensor(0).shape().size == 4)
         requireYoloOutput(detector!!, detectorNames.size)
         requireYoloOutput(handDetector!!, handNames.size)
+        requireYoloOutput(towerDetector!!, towerNames.size)
     }
 
     private fun readNames(asset: String): List<String> {
