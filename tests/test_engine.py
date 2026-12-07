@@ -40,6 +40,19 @@ class Tests(unittest.TestCase):
   s=BattleState(players={"blue":PlayerState(5,["giant"],[]),"red":PlayerState()});a=StrategyAgent().choose(s,"blue");self.assertEqual(a.card,"giant");self.assertEqual(a.placement,"back")
  def test_spell_not_wasted_on_small_single_target(self):
   s=BattleState(players={"blue":PlayerState(5,["fireball"],[]),"red":PlayerState()});s.units.append(Unit("Skeletons","red","left",100,100,25,1.5,1,"swarm",progress=.1));self.assertEqual(StrategyAgent().choose(s,"blue").kind,"wait")
+ def test_spell_targets_a_real_screen_space_cluster(self):
+  state=BattleState(players={"blue":PlayerState(5,["fireball"],[]),"red":PlayerState()})
+  state.units.append(Unit("archers","red","left",300,300,50,1,3,"ranged",progress=.6,screen_x=.40,screen_y=.38))
+  state.units.append(Unit("musketeer","red","left",400,400,80,1,3,"ranged",progress=.62,screen_x=.46,screen_y=.42))
+  action=StrategyAgent().choose(state,"blue")
+  self.assertEqual(action.card,"fireball")
+  self.assertEqual(action.placement,"spell_cluster")
+ def test_spell_is_not_wasted_on_spread_troops_in_the_same_lane(self):
+  state=BattleState(players={"blue":PlayerState(5,["fireball"],[]),"red":PlayerState()})
+  state.units.append(Unit("archers","red","left",300,300,50,1,3,"ranged",progress=.6,screen_x=.20,screen_y=.25))
+  state.units.append(Unit("musketeer","red","left",400,400,80,1,3,"ranged",progress=.62,screen_x=.80,screen_y=.75))
+  action=StrategyAgent().choose(state,"blue")
+  self.assertEqual(action.kind,"wait")
  def test_defend_lane_under_pressure(self):
   s=BattleState(players={"blue":PlayerState(5,["mini_pekka"],[]),"red":PlayerState()});s.units.append(Unit("Giant","red","right",1500,1500,150,0.6,1,"win_condition",progress=.7));a=StrategyAgent().choose(s,"blue");self.assertEqual(a.lane,"right");self.assertEqual(a.placement,"defensive")
  def test_match(self):self.assertLessEqual(simulate(20).time_left,180)
