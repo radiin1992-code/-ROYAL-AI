@@ -120,7 +120,7 @@ class OnDeviceVision(private val context: Context) {
             ensureModels()
             val det = detector ?: return null
             val hand = handDetector ?: return null
-            if (frame.width < 300 || frame.height < 500) return null
+            if (frame.width < 500 || frame.height < 250) return null
 
             val handSlots = classifyHand(frame, hand)
             if (handSlots.size != 4 || handSlots.none { it != null }) return null
@@ -235,7 +235,7 @@ class OnDeviceVision(private val context: Context) {
      * this tiny HUD element; the bar is a direct visual measurement.
      */
     private fun readElixirBar(frame: Bitmap): Int? {
-        if (frame.width < 400 || frame.height < 700) return null
+        if (frame.width < 700 || frame.height < 350) return null
         val y = (frame.height * 0.981f).toInt().coerceIn(2, frame.height - 3)
         val x0 = (frame.width * 0.285f).toInt().coerceIn(0, frame.width - 1)
         val x1 = (frame.width * 0.955f).toInt().coerceIn(x0 + 1, frame.width)
@@ -287,7 +287,7 @@ class OnDeviceVision(private val context: Context) {
      */
     @Synchronized
     fun isCardSelected(frame: Bitmap, slot: Int, expectedCard: String): Boolean? {
-        if (slot !in 0..3 || frame.width < 300 || frame.height < 500) return null
+        if (slot !in 0..3 || frame.width < 500 || frame.height < 250) return null
         return try {
             ensureModels()
             val model = handDetector ?: return null
