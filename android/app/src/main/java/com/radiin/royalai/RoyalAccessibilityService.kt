@@ -116,6 +116,14 @@ class RoyalAccessibilityService : AccessibilityService() {
 
     private val loop = object : Runnable {
         override fun run() {
+            val pendingNow = pendingCard
+            if (running && pendingNow != null &&
+                SystemClock.elapsedRealtime() - pendingAtMs > 5000L) {
+                // A failed screenshot/OCR frame must not leave the gesture lock
+                // held forever. Release it even when no valid state reaches the
+                // normal hand-transition timeout path.
+                clearPendingGesture(pendingNow)
+            }
             if (!running) {
                 pendingCard = null
                 pendingSlot = -1
