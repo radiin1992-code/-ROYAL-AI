@@ -63,7 +63,7 @@ class MainActivity : Activity() {
         }
         root.addView(audioButton)
         armButton = Button(this).apply {
-            text = "3. ARM LIVE AI (SUPERVISED TEST)"
+            text = "3. START LIVE AI"
             setOnClickListener {
                 if (!RoyalAccessibilityService.serviceConnected) {
                     Toast.makeText(this@MainActivity, "اول Accessibility را برای ROYAL AI فعال کن", Toast.LENGTH_LONG).show()
@@ -74,7 +74,7 @@ class MainActivity : Activity() {
                 } else {
                     RoyalAccessibilityService.setAutomationEnabled(true)
                     refresh()
-                    Toast.makeText(this@MainActivity, "مدل‌ها از نظر فنی معتبرند؛ دقت واقعی هنوز تأیید نشده است. فقط با نظارت آزمایش کن.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, "Live AI started. Keep the game visible and monitor the live diagnostics.", Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -152,11 +152,11 @@ class MainActivity : Activity() {
         val pythonStatus = RoyalAccessibilityService.pythonRuntimeStatus
         armButton.isEnabled = connected && visionReady && pythonStatus == "ready"
         status.text = when {
-            enabled -> "LIVE AI ACTIVE — REAL-MATCH ACCURACY NOT VALIDATED"
+            enabled -> "LIVE AI ACTIVE — GAMEPLAY PERCEPTION IS STILL UNCALIBRATED"
             !connected -> "Accessibility service is OFF"
             !visionReady -> "Required model assets are missing or incompatible"
             pythonStatus != "ready" -> "Python runtime: $pythonStatus"
-            else -> "Model integrity checks passed — supervised test only"
+            else -> "Model integrity checks passed — ready for live mode"
         }
         details.text = buildString {
             append("Audio: ")
@@ -198,9 +198,9 @@ class MainActivity : Activity() {
             append(RoyalAccessibilityService.lastError)
             append("\n")
             if (!visionReady) {
-                append("LIVE AI still requires validated battlefield and four-card-hand model assets. Audio features alone are not treated as card identities, so the app will not guess or spend elixir.")
+                append("Live mode requires compatible battlefield and four-card-hand model assets. Audio features alone are not treated as card identities, so the app will not guess or spend elixir.")
             } else {
-                append("Model files, checksums and tensor compatibility passed. Real-game recognition accuracy and Redmi Note 11 placement coordinates are not validated; use only as a supervised test. The app reports observed towers without inventing tower HP. Press STOP ALL to halt.")
+                append("Model files, checksums and tensor compatibility passed. Real-match recognition accuracy and device touch calibration are not yet verified. Watch the live diagnostics closely and press STOP ALL to halt immediately if a move is misplaced. The app reports observed towers without inventing tower HP.")
             }
         }
     }
