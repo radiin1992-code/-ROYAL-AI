@@ -17,6 +17,12 @@ AIR_UNITS = {
 }
 
 
+def _is_air_threat(unit):
+    name = str(getattr(unit, "name", "") or "").strip().lower()
+    name = name.replace(" ", "_").replace("-", "_")
+    return name in AIR_UNITS
+
+
 class StrategyAgent:
     def choose(self, state, side="blue", opponent_elixir=None, opponent_uncertainty=3.0,
                opponent_unavailable_cards=(), opponent_probable_hand=()):
@@ -81,7 +87,7 @@ class StrategyAgent:
                 foes = enemy_by_lane[lane]
                 # Never deploy a ground-only answer against an air-only push.
                 # Card.air describes whether the card can target flying troops.
-                if any(u.name in AIR_UNITS for u in foes) and not card.air:
+                if any(_is_air_threat(u) for u in foes) and not card.air:
                     continue
                 urgent = danger[lane] > 0 and lane == defend_lane
                 support = [u for u in allies if u.lane == lane]
