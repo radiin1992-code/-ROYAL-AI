@@ -1,55 +1,65 @@
-# Model artifacts
+# Model artifacts and provenance
 
-No detector weights or hand-card classifier weights are committed. A usable
-Android build needs both models:
+No trained weights are committed to this repository. The Android workflow
+downloads three pinned checkpoints from the public CRBot repository and
+converts them to float32 TFLite:
 
-1. `royal_ai_detector.tflite` for battlefield units, buildings, spells,
-   evolutions, heroes, and tower objects.
-2. `royal_ai_hand_classifier.tflite` for the four visible hand cards, with a
-   class list matching the canonical card keys.
+1. troops.pt → royal_ai_detector.tflite (battlefield troop detections).
+2. towers.pt → royal_ai_tower_detector.tflite (tower-object detections).
+3. cards.pt → royal_ai_hand_detector.tflite (four-card hand detections).
 
-A battlefield detector alone does not identify the four cards in the player's
-hand. Both models must be trained on licensed data and validated on held-out
-footage from multiple devices before live automation can be enabled.
+The upstream repository revision and MIT license are pinned in
+tools/export_vision_models.py. The exporter writes model and label SHA-256
+hashes, source revision, class counts, tensor shapes/types, preprocessing
+assumptions, and smoke-inference status to
+royal_ai_model_manifest.json. It also canonicalizes hand labels against
+royal_ai.cards.CARDS; unknown or colliding labels stop the export instead
+of becoming playable card identities.
 
-## Prepare a screen recording for annotation
+This process is checkpoint conversion, not training. The upstream CRBot README
+describes its current combined arena model as a separate ignored training
+artifact, not as the checked-in troops.pt checkpoint. Therefore the
+separately exported troop and tower checkpoints are treated as distinct
+detectors and are not represented as one fully validated all-object model.
 
-The repository includes `training/prepare_screen_recording.py`. It extracts
-sampled battlefield frames and the four hand-card crops, then writes a CSV
-template for verified labels. It deliberately does not guess card names.
+The repository does not currently contain the training/ scripts previously
+referenced by older documentation. No manual annotation or training workflow
+is required to build the app. However, the available public checkpoints have
+not been validated against a held-out set of current Clash Royale matches.
+The model manifest proves asset integrity and TFLite compatibility only; it
+does not prove detector precision/recall, card top-1 accuracy, or successful
+gameplay automation.
 
-Example:
-```bash
-python -m pip install opencv-python
-python training/prepare_screen_recording.py --video match.mp4 --out datasets/match_01 --battle-start 60 --interval 1
-```
+## Reproduce the Android model export
 
-Review `datasets/match_01/hand_labels.csv` and fill in the canonical
-`card_key` for each crop only when the card is visually certain. Battlefield
-frames still need object bounding-box annotations in YOLO format. Split
-recordings by match/player into train and validation sets; do not put adjacent
-frames from the same match in both splits.
+Run:
+  python -m pip install -r requirements-export.txt
+  python tools/export_vision_models.py
 
-## Training
+The exporter:
+- downloads only the pinned upstream revision,
+- verifies the reviewed MIT license text,
+- validates class counts and unique labels,
+- rejects hand labels that do not map to canonical playable card keys,
+- exports float32 TFLite without embedded NMS,
+- verifies NCHW/NHWC input and YOLO output dimensions,
+- invokes each TFLite interpreter with a finite smoke input,
+- writes provenance and checksums for Android runtime verification.
 
-Arena detector:
-```bash
-python -m pip install -r training/requirements.txt
-python training/train_detector.py --data datasets/clash_royale/data.yaml --output models/royal_ai_detector
-```
+Unknown tower side and tower HP remain unknown. The app must not derive HP from
+a bounding box or assume a tower label is correct merely because a model file
+exists.
 
-Hand-card classifier:
-```bash
-python training/train_hand_classifier.py --data datasets/card_crops --output models/royal_ai_hand_classifier
-```
+## Model quality acceptance
 
-The public Hugging Face dataset
-`SudhishNeel/clash-royale-detection` advertises 208 arena classes, but its
-license field is `other`; its redistribution/training terms must be clarified
-before use. The public Roboflow dataset with CC BY 4.0 advertises 107 classes
-and notes imperfect annotations and incomplete coverage, so it is insufficient
-for a full-card model by itself.
+Before calling this a production-ready live player, evaluate on held-out
+screenshots and recordings from multiple devices, including the target Redmi
+Note 11. Report per-class precision/recall, confusion matrices, missed-object
+rates, hand top-1 accuracy, elixir error, timer OCR error, and end-to-end
+latency. Keep match/player splits separate so adjacent frames from one match
+cannot leak across training and evaluation sets.
 
-Only copy validated exported models and their class manifests into
-`android/app/src/main/assets/`. The Android adapter remains fail-closed while
-either required model or its decoder is missing.
+The upstream project license applies to the upstream software; it does not
+independently establish ownership or licensing of Clash Royale artwork or
+training imagery. This is an unofficial project and is not affiliated with
+Supercell.
