@@ -493,7 +493,7 @@ def analyze_state(payload):
     state = BattleState(time_left=int(data["timer_seconds"]),
                         players={side: player, opponent: enemy})
 
-    for item in visible_units:
+    for item in tracked_units:
         name = str(item.get("name") or "")
         profile = CARDS.get(name)
         if profile is None or profile.role in ("spell", "unsupported_spell"):
