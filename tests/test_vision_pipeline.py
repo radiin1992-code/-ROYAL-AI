@@ -282,6 +282,18 @@ class AndroidRuntimePlacementTests(unittest.TestCase):
         self.assertAlmostEqual(x, 0.25)
         self.assertAlmostEqual(y, 0.69)
 
+    def test_defensive_placement_leads_an_approaching_tracked_troop(self):
+        action = Action("play", "mini_pekka", "left", "defensive")
+        x, y = _placement_coordinates(
+            action, "blue",
+            [{
+                "side": "red", "lane": "left", "screen_y": 0.58,
+                "velocity_y": 0.20,
+            }],
+        )
+        self.assertAlmostEqual(x, 0.25)
+        self.assertAlmostEqual(y, 0.666)
+
     def test_defensive_building_is_centered_to_pull_a_win_condition(self):
         action = Action("play", "cannon", "right", "defensive")
         x, y = _placement_coordinates(
