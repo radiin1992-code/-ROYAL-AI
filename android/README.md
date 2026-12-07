@@ -29,7 +29,8 @@ against the current game and evaluated on held-out screenshots.
 - A card tap is followed by a fresh screenshot; the arena tap is sent only
   after the selected card is visually confirmed.
 - A confirmed Android gesture callback is not treated as proof that the game
-  accepted the placement. The next frame must show the expected hand change.
+  accepted the placement. Subsequent frames are used to detect a hand-slot
+  transition; the dashboard still needs a richer explicit per-action status.
 - Vision errors and model readiness failures are surfaced in the app status.
 
 Accessibility permission is sensitive and must be granted manually by the
