@@ -41,6 +41,28 @@ def _spell_cluster_targets(units, radius=0.13):
             best = cluster
     if best:
         return best
+
+    # Sandbox troops always have side-relative progress, even when they do not
+    # originate from screenshots. Use that one-dimensional lane coordinate as
+    # the simulation's spell geometry; never invent screen coordinates.
+    progress_points = []
+    for unit in units:
+        try:
+            progress = float(unit.progress)
+        except (AttributeError, TypeError, ValueError):
+            continue
+        if math.isfinite(progress) and 0.0 <= progress <= 1.0:
+            progress_points.append((unit, progress))
+    progress_best = []
+    for _, progress in progress_points:
+        cluster = [
+            unit for unit, other_progress in progress_points
+            if abs(other_progress - progress) <= radius
+        ]
+        if len(cluster) > len(progress_best):
+            progress_best = cluster
+    if progress_best:
+        return progress_best
     return units if len(units) == 1 else []
 
 
