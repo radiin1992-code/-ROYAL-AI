@@ -156,6 +156,31 @@ class UnitLabelMappingTests(unittest.TestCase):
 
 
 class AdvisorPerceptionTests(unittest.TestCase):
+    def test_advisor_passes_screen_positions_for_area_spell_clustering(self):
+        class FakeObserver:
+            layout = Layout()
+
+            def observe(self, _source):
+                return Observation(
+                    width=WIDTH, height=HEIGHT, elixir=5,
+                    own_hand=["fireball"], hand_slots=["fireball"],
+                    timer_seconds=120,
+                    visible_units=[
+                        Detection("archers", 0.94, (190, 250, 220, 280)),
+                        Detection("musketeer", 0.93, (225, 260, 255, 290)),
+                    ],
+                )
+
+        with tempfile.TemporaryDirectory() as folder:
+            advisor = ScreenshotAdvisor(
+                observer=FakeObserver(),
+                opponent_memory=OpponentMemory(Path(folder) / "memory.json"),
+            )
+            advisor.start_match("spell-cluster-test")
+            advice = advisor.analyze("frame")
+            self.assertEqual(advice.action.card, "fireball")
+            self.assertEqual(advice.action.placement, "spell_cluster")
+
     def test_arena_detection_reaches_the_strategy_as_a_card(self):
         class FakeObserver:
             layout = Layout()
