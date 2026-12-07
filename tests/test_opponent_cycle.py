@@ -33,6 +33,27 @@ class OpponentCycleTests(unittest.TestCase):
         state = tracker.update_frame(units, 175)
         self.assertEqual(state["play_counts"].get("goblins"), 1)
 
+    def test_audio_only_never_creates_enemy_card_play(self):
+        tracker = OpponentCycle()
+        state = tracker.update_frame([], 170, audio_event_recent=True)
+        self.assertEqual(state["recently_played"], [])
+        self.assertEqual(state["audio_correlated_plays"], 0)
+
+    def test_recent_audio_only_corroborates_visible_enemy_deployment(self):
+        tracker = OpponentCycle()
+        units = [{"name": "hog_rider", "side": "red", "lane": "left", "progress": 0.20}]
+        state = tracker.update_frame(units, 170, audio_event_recent=True)
+        self.assertEqual(state["recently_played"], ["hog rider"])
+        self.assertEqual(state["audio_correlated_plays"], 1)
+        self.assertTrue(state["last_play_audio_correlated"])
+
+    def test_old_or_missing_audio_does_not_corroborate_deployment(self):
+        tracker = OpponentCycle()
+        units = [{"name": "hog_rider", "side": "red", "lane": "left", "progress": 0.20}]
+        state = tracker.update_frame(units, 170, audio_event_recent=False)
+        self.assertEqual(state["audio_correlated_plays"], 0)
+        self.assertFalse(state["last_play_audio_correlated"])
+
     def test_elixir_regenerates_with_double_elixir_phase(self):
         tracker = OpponentCycle()
         tracker.update_frame([], 65)

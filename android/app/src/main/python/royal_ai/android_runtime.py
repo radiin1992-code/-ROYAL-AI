@@ -140,7 +140,16 @@ def analyze_state(payload):
     side = str(data.get("player_side") or "blue")
     opponent = "red" if side == "blue" else "blue"
     visible_units = data.get("units") or []
-    opponent_state = _OPPONENT.update_frame(visible_units, int(data["timer_seconds"]))
+    audio_observation = data.get("audio_observation") or {}
+    # Only a recent sound event is passed as weak timing corroboration.
+    # It never creates or names a card; a visible enemy deployment is required.
+    audio_event_recent = bool(audio_observation.get("sound_event_recent", False))
+    opponent_state = _OPPONENT.update_frame(
+        visible_units, int(data["timer_seconds"]),
+        audio_event_recent=audio_event_recent,
+    )
+    opponent_state["audio_capture_active"] = bool(audio_observation.get("capture_active", False))
+    opponent_state["audio_event_recent"] = audio_event_recent
     player = PlayerState(elixir=float(data["elixir"]), hand=hand, draw_pile=[], played=played_count)
     enemy = PlayerState(elixir=opponent_state["elixir"], hand=opponent_state["probable_hand"], draw_pile=[])
     state = BattleState(time_left=int(data["timer_seconds"]),

@@ -42,15 +42,23 @@ class GameAudioCaptureService : Service() {
         @Volatile private var lastEventAt: Long = 0L
         @Volatile private var lastReadAt: Long = 0L
 
-        fun snapshot(): JSONObject = JSONObject().apply {
-            put("capture_active", isCapturing)
-            put("rms", rmsValue)
-            put("peak", peakValue)
-            put("spectral_centroid_hz", centroidValue)
-            put("last_sound_event_elapsed_ms", lastEventAt)
-            put("last_audio_frame_elapsed_ms", lastReadAt)
-            put("card_match", JSONObject.NULL)
-            put("match_confidence", 0.0)
+        fun snapshot(): JSONObject {
+            val now = SystemClock.elapsedRealtime()
+            val eventAge = if (lastEventAt > 0L) now - lastEventAt else -1L
+            val recent = eventAge in 0L..1500L
+            return JSONObject().apply {
+                put("capture_active", isCapturing)
+                put("rms", rmsValue)
+                put("peak", peakValue)
+                put("spectral_centroid_hz", centroidValue)
+                put("last_sound_event_elapsed_ms", lastEventAt)
+                put("last_audio_frame_elapsed_ms", lastReadAt)
+                put("sound_event_age_ms", eventAge)
+                put("sound_event_recent", recent)
+                // No card label is emitted by generic energy/zero-crossing features.
+                put("card_match", JSONObject.NULL)
+                put("match_confidence", 0.0)
+            }
         }
     }
 

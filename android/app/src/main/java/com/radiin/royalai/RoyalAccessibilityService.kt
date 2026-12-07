@@ -202,6 +202,8 @@ class RoyalAccessibilityService : AccessibilityService() {
         lastFrameHeight = bitmap.height
         // No move is possible until both trained models and tensor decoders exist.
         val state = vision.analyze(bitmap) ?: return null
+        // Audio is a secondary timing cue only. It never names a card by itself.
+        state.put("audio_observation", GameAudioCaptureService.snapshot())
         return try {
             val result = Python.getInstance()
                 .getModule("royal_ai.android_runtime")

@@ -27,6 +27,14 @@ The Android Accessibility source uses the Android screenshot and gesture APIs.
 The companion APK build is checked by the **Android companion build** GitHub
 Actions workflow.
 
+## External research intake
+
+The reviewed audio, vision, cycle-tracking, dataset, and Android capture sources,
+including licensing and compatibility decisions, are recorded in
+[`docs/EXTERNAL_RESEARCH.md`](docs/EXTERNAL_RESEARCH.md). Audio playback
+currently supplies only a secondary timing cue; it does not yet identify a
+card by name. See that document for the precise integration boundary.
+
 ## Important vision/model status
 
 The app does **not** yet contain trained detector weights or a trained
