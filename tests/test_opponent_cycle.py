@@ -39,13 +39,17 @@ class OpponentCycleTests(unittest.TestCase):
         self.assertEqual(state["recently_played"], [])
         self.assertEqual(state["audio_correlated_plays"], 0)
 
-    def test_recent_audio_only_corroborates_visible_enemy_deployment(self):
-        tracker = OpponentCycle()
+    def test_generic_audio_event_does_not_change_card_identity_or_confidence(self):
         units = [{"name": "hog_rider", "side": "red", "lane": "left", "progress": 0.20}]
-        state = tracker.update_frame(units, 170, audio_event_recent=True)
-        self.assertEqual(state["recently_played"], ["hog rider"])
-        self.assertEqual(state["audio_correlated_plays"], 1)
-        self.assertTrue(state["last_play_audio_correlated"])
+        with_audio = OpponentCycle()
+        without_audio = OpponentCycle()
+        state_with_audio = with_audio.update_frame(units, 170, audio_event_recent=True)
+        state_without_audio = without_audio.update_frame(units, 170, audio_event_recent=False)
+        self.assertEqual(state_with_audio["recently_played"], ["hog rider"])
+        self.assertEqual(state_with_audio["recently_played"], state_without_audio["recently_played"])
+        self.assertEqual(state_with_audio["audio_correlated_plays"], 0)
+        self.assertFalse(state_with_audio["last_play_audio_correlated"])
+        self.assertEqual(with_audio.uncertainty, without_audio.uncertainty)
 
     def test_old_or_missing_audio_does_not_corroborate_deployment(self):
         tracker = OpponentCycle()
