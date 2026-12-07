@@ -40,6 +40,8 @@ class RoyalAccessibilityService : AccessibilityService() {
     @Volatile private var pendingCard: String? = null
     @Volatile private var pendingSlot: Int = -1
     @Volatile private var pendingAtMs: Long = 0L
+    @Volatile private var blockedCard: String? = null
+    @Volatile private var blockedSlot: Int = -1
     @Volatile private var lastGestureAtMs: Long = 0L
     @Volatile private var lastFrameWidth: Int = 0
     @Volatile private var lastFrameHeight: Int = 0
@@ -130,12 +132,27 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                 // pending lock after a bounded timeout so the policy can retry.
                                                 if (sameSlotStillHasCard &&
                                                     now - pendingAtMs < 3200L) return@post
+                                                if (sameSlotStillHasCard) {
+                                                    // Latch an unconfirmed placement until the hand slot changes.
+                                                    blockedCard = pending
+                                                    blockedSlot = pendingSlot
+                                                }
                                                 pendingCard = null
                                                 pendingSlot = -1
+                                            }
+                                            val blocked = blockedCard
+                                            if (blocked != null) {
+                                                val stillInSlot = slots != null &&
+                                                    blockedSlot in 0 until slots.length() &&
+                                                    slots.optString(blockedSlot) == blocked
+                                                if (stillInSlot) return@post
+                                                blockedCard = null
+                                                blockedSlot = -1
                                             }
                                             val command = state.optJSONObject("command")
                                             val action = state.optJSONObject("action")
                                             if (command != null && pendingCard == null &&
+                                                command.optString("card") != blockedCard &&
                                                 now - lastGestureAtMs >= 1200L &&
                                                 placementScheduled.compareAndSet(false, true)) {
                                                 command.put("card", action?.optString("card", "") ?: "")
@@ -386,6 +403,8 @@ class RoyalAccessibilityService : AccessibilityService() {
 
     private fun clearPendingGesture(card: String) {
         if (pendingCard == card) {
+            blockedCard = card
+            blockedSlot = pendingSlot
             pendingCard = null
             pendingSlot = -1
         }
