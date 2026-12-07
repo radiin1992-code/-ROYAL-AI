@@ -205,6 +205,29 @@ class AdvisorPerceptionTests(unittest.TestCase):
             after = memory.estimate()["opponent_elixir_estimate"]
             self.assertGreater(after, before)
 
+    def test_persistent_opponent_troop_is_not_counted_as_a_new_play(self):
+        class FakeObserver:
+            layout = Layout()
+            timer = 150
+
+            def observe(self, _source):
+                return Observation(
+                    width=WIDTH, height=HEIGHT, elixir=5,
+                    own_hand=["giant"], hand_slots=["giant"],
+                    timer_seconds=self.timer,
+                    visible_units=[Detection("hog", 0.9, (140, 200, 190, 260))],
+                )
+
+        with tempfile.TemporaryDirectory() as folder:
+            observer = FakeObserver()
+            memory = OpponentMemory(Path(folder) / "memory.json")
+            advisor = ScreenshotAdvisor(observer=observer, opponent_memory=memory)
+            advisor.start_match("persistent-troop")
+            advisor.analyze("frame")
+            observer.timer = 144
+            advisor.analyze("frame")
+            self.assertEqual(memory.estimate()["play_counts"].get("hog_rider"), 1)
+
     def test_opponent_play_memory_does_not_repeat_when_timer_is_unreadable(self):
         class FakeObserver:
             layout = Layout()
