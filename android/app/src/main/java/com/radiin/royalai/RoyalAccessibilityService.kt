@@ -28,6 +28,7 @@ class RoyalAccessibilityService : AccessibilityService() {
         @Volatile var currentForegroundPackage: String = "unknown"
         @Volatile var lastInferenceAtMs: Long = 0L
         @Volatile var detectionCount: Int = 0
+        @Volatile var towerDetectionCount: Int = 0
         @Volatile var handRecognitionStatus: String = "unknown"
         @Volatile var gameStateStatus: String = "unknown"
         @Volatile var lastDecision: String = "none"
@@ -143,6 +144,7 @@ class RoyalAccessibilityService : AccessibilityService() {
                                     if (state != null) {
                                         lastInferenceAtMs = System.currentTimeMillis()
                                         detectionCount = state.optJSONArray("units")?.length() ?: 0
+                                        towerDetectionCount = state.optJSONArray("visible_towers")?.length() ?: 0
                                         val slotsForStatus = state.optJSONArray("hand_slots")
                                         handRecognitionStatus = if (slotsForStatus != null &&
                                             (0 until slotsForStatus.length()).any { !slotsForStatus.isNull(it) }) {
@@ -265,7 +267,7 @@ class RoyalAccessibilityService : AccessibilityService() {
         lastFrameHeight = bitmap.height
         frameWidth = bitmap.width
         frameHeight = bitmap.height
-        // No move is possible until both trained models and tensor decoders exist.
+        // No move is possible until all required model assets and tensor decoders exist.
         val state = vision.analyze(bitmap) ?: run {
             lastError = OnDeviceVision.lastError
             gameStateStatus = "vision rejected frame"
