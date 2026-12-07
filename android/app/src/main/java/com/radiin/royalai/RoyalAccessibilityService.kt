@@ -217,8 +217,7 @@ class RoyalAccessibilityService : AccessibilityService() {
                                 return
                             }
                             worker.execute {
-                                try {
-                                    val startedAt = SystemClock.elapsedRealtime()
+                                try {                                    val startedAt = SystemClock.elapsedRealtime()
                                     lastInferenceAtMs = System.currentTimeMillis()
                                     visionAttemptCount += 1
                                     val state = analyzeFrame(copy)
@@ -257,7 +256,8 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                 // accepted by Android but the game ignored it, release the
                                                 // pending lock after a bounded timeout so the policy can retry.
                                                 if (!sameSlotStillHasCard) {
-                                                    lastActionStatus = "hand slot changed after placement; game consumption observed"
+                                                    PlacementTelemetry.record(PlacementTelemetry.Stage.CARD_PLAY_CONFIRMED)
+                                                    lastActionStatus = "CARD_PLAY_CONFIRMED: hand slot changed; game consumed card"
                                                 }
                                                 if (sameSlotStillHasCard &&
                                                     now - pendingAtMs < 3200L) return@post
@@ -437,8 +437,7 @@ class RoyalAccessibilityService : AccessibilityService() {
     }
 
     private fun dispatchTap(
-        x: Float,
-        y: Float,
+        x: Float,        y: Float,
         onCompleted: () -> Unit,
         onCancelled: () -> Unit
     ): Boolean {
@@ -521,7 +520,8 @@ class RoyalAccessibilityService : AccessibilityService() {
             // Use the game's native two-tap flow after Android confirms the
             // selection tap was dispatched, rather than silently aborting.
             val selected = dispatchTap(startX, startY, onCompleted = {
-                lastActionStatus = "card-selection gesture dispatched; awaiting visual verification"
+                PlacementTelemetry.record(PlacementTelemetry.Stage.CARD_TAP_SENT)
+                lastActionStatus = "CARD_TAP_SENT: selection tap completed; awaiting visual verification"
                 // Android accepting the tap is not proof that Clash Royale
                 // selected the card. Capture a fresh frame and require visual
                 // confirmation before sending the arena tap.
@@ -589,10 +589,12 @@ class RoyalAccessibilityService : AccessibilityService() {
                         lastActionStatus = "blocked: placement command expired before arena tap"
                         clearPendingGesture(card)
                     } else if (selected == true) {
-                        lastActionStatus = "card selection visually confirmed; arena tap pending"
+                        PlacementTelemetry.record(PlacementTelemetry.Stage.CARD_SELECTED)
+                        lastActionStatus = "CARD_SELECTED: visual selection confirmed; arena tap pending"
                         val placed = dispatchTap(endX, endY, onCompleted = {
+                            PlacementTelemetry.record(PlacementTelemetry.Stage.ARENA_TAP_SENT)
                             lastGestureAtMs = SystemClock.elapsedRealtime()
-                            lastActionStatus = "arena gesture callback completed; awaiting next-frame hand verification"
+                            lastActionStatus = "ARENA_TAP_SENT: arena gesture completed; awaiting CARD_PLAY_CONFIRMED"
                             gestureBusy.set(false)
                         }, onCancelled = {
                             clearPendingGesture(card)
@@ -600,6 +602,8 @@ class RoyalAccessibilityService : AccessibilityService() {
                         if (!placed) clearPendingGesture(card)
                     } else if (selected == false && attempt == 0) {
                         val retried = dispatchTap(startX, startY, onCompleted = {
+                            PlacementTelemetry.record(PlacementTelemetry.Stage.CARD_TAP_SENT)
+                            lastActionStatus = "CARD_TAP_SENT: retry completed; rechecking selection"
                             mainHandler.postDelayed({
                                 verifyCardSelection(
                                     card, slot, startX, startY, endX, endY, expiresAtMs, attempt = 1
