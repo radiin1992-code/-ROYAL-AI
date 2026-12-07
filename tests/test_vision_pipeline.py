@@ -45,6 +45,15 @@ def draw_hand(frame, patterns):
 
 
 class HandSlotGeometryTests(unittest.TestCase):
+    def test_timer_crop_is_centered_on_the_landscape_match_clock(self):
+        left, top, right, bottom = Layout().timer
+        self.assertLess(left, 0.5)
+        self.assertGreater(right, 0.5)
+        self.assertGreaterEqual(left, 0.30)
+        self.assertLessEqual(right, 0.70)
+        self.assertLess(top, bottom)
+        self.assertLess(bottom, 0.25)
+
     def test_portrait_capture_is_rejected_for_live_game_layout(self):
         observer = ScreenshotObserver(template_dir="missing", unit_template_dir="missing")
         portrait = np.zeros((1024, 576, 3), dtype=np.uint8)
