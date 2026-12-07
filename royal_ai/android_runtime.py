@@ -205,9 +205,20 @@ def analyze_state(payload):
             continue
         if (not all(math.isfinite(v) for v in (x_value, y_value, confidence_value))
                 or not 0.0 <= x_value <= 1.0 or not 0.0 <= y_value <= 1.0
-                or not 0.0 <= confidence_value <= 1.0):
+                or not 0.30 <= confidence_value <= 1.0):
             continue
+        hp_value = item.get("hp")
+        if hp_value is not None:
+            if isinstance(hp_value, bool):
+                continue
+            try:
+                hp_value = float(hp_value)
+            except (TypeError, ValueError):
+                continue
+            if not math.isfinite(hp_value) or hp_value < 0.0:
+                continue
         tower = dict(item)
+        tower["hp"] = hp_value
         tower["screen_x"] = x_value
         tower["screen_y"] = y_value
         tower["confidence"] = confidence_value
@@ -318,7 +329,8 @@ def analyze_state(payload):
         tracked_units, int(data["timer_seconds"]),
         audio_event_recent=audio_event_recent,
     )
-    opponent_state["audio_capture_active"] = bool(audio_observation.get("capture_active", False))
+    capture_active = audio_observation.get("capture_active", False)
+    opponent_state["audio_capture_active"] = capture_active if isinstance(capture_active, bool) else False
     opponent_state["audio_event_recent"] = audio_event_recent
     player = PlayerState(elixir=float(data["elixir"]), hand=hand, draw_pile=[], played=played_count)
     enemy = PlayerState(elixir=opponent_state["elixir"], hand=opponent_state["probable_hand"], draw_pile=[])
