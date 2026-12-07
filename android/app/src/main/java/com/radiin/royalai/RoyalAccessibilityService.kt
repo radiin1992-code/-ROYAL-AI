@@ -351,7 +351,7 @@ class RoyalAccessibilityService : AccessibilityService() {
                 width = metrics.widthPixels.toFloat()
                 height = metrics.heightPixels.toFloat()
             } else {
-                if (frameWidth < 500 || frameHeight < 250) {
+                if (!ScreenGeometry.isValidPortrait(frameWidth, frameHeight)) {
                     gestureBusy.set(false)
                     return
                 }
@@ -365,7 +365,7 @@ class RoyalAccessibilityService : AccessibilityService() {
             val cardPoint = ScreenGeometry.cardCenter(width.toInt(), height.toInt(), slot)
             val arenaPoint = ScreenGeometry.arenaTarget(width.toInt(), height.toInt(), x.toFloat(), y.toFloat())
             if (cardPoint == null || arenaPoint == null) {
-                lastActionStatus = "blocked: screenshot geometry is not a valid landscape match"
+                lastActionStatus = "blocked: screenshot geometry is not a valid portrait match"
                 gestureBusy.set(false)
                 return
             }
