@@ -37,42 +37,30 @@ card by name. See that document for the precise integration boundary.
 
 ## Important vision/model status
 
-The app does **not** yet contain trained detector weights or a trained
-hand-card classifier. The on-device decoder and preprocessing pipeline are
-implemented, but the adapter intentionally returns no action until both
-validated TFLite models and matching class manifests are packaged.
-This is fail-closed behavior: it will not guess a card or drag a random slot.
+The Android app is intentionally fail-closed. Live automation is armed only
+when three pinned TFLite models (troops, towers, and hand cards), exact class
+manifests, a source-license copy, and a SHA-256 provenance manifest are present
+and pass runtime tensor checks.
 
-The Python engine can consume a structured state containing the four hand
-slots, measured elixir, timer, and detected arena units. The hand crops use
-the four calibrated card centers instead of splitting the screen into equal
-quarters. The elixir value is measured from the pink meter pixels rather than
-relying on OCR for a tiny numeral. The Android detector must
-produce that state from the screenshot before the strategy can make a live
-decision. The app now contains a float32 TFLite YOLO decoder (YOLOv8/11 and
-YOLOv5-style output layouts), four-slot hand classifier preprocessing, NMS,
-letterbox coordinate restoration, and on-device OCR for the match timer and
-elixir HUD. It refuses to act when either OCR value or model confidence is
-missing.
+The build converts upstream CRBot checkpoints; it does not train models.
+Hand labels are canonicalized against the current Python card keys during
+export. Unknown or colliding hand labels stop the export. TFLite smoke inference
+checks graph execution and tensor compatibility, not real-game accuracy.
 
-## Model training
+The troop and tower checkpoints are separate. Tower detections report object
+type, visible side only when explicitly encoded in the class label, position,
+and confidence. Tower HP remains null until a calibrated reader exists.
+Neither a model file nor a successful APK build proves that the model recognizes
+current Clash Royale footage correctly.
 
-Training code is in `training/train_detector.py`. It accepts a properly
-licensed YOLO-format dataset and exports a TFLite model. The pipeline is
-documented in `models/README.md`.
+The on-device pipeline includes float32 YOLO decoding, NMS, letterbox
+coordinate restoration, four-slot hand detection, timer OCR, and visual elixir
+meter estimation. Unknown card labels remain unknown. The service verifies
+card selection with a fresh screenshot before sending the arena tap and
+reports subsequent hand-slot change separately from gesture dispatch.
 
-Public dataset coverage is incomplete or license-limited:
-- The Hugging Face dataset `SudhishNeel/clash-royale-detection` advertises
-  208 arena classes, but its license field is `other`; terms must be clarified
-  before using it for a distributed model.
-- The Roboflow CC BY 4.0 dataset advertises 107 classes and warns that its
-  annotations are imperfect and its coverage is incomplete. It cannot alone
-  satisfy a complete all-card detector.
-
-Arena troop detection and hand-card recognition are distinct tasks. Both must
-be validated on held-out footage from multiple devices before live automation
-can be enabled.
-
+See android/MODEL_READINESS.md and models/README.md for the model contract,
+provenance, and the remaining physical-device acceptance tests.
 ## Strategy and memory
 
 - Card reference snapshot and matchup rules for major threats.
@@ -92,55 +80,42 @@ can be enabled.
 Card balance and abilities change over time. The card profile table is a
 simplified research abstraction, not a live authoritative game-stat feed.
 
-## Model asset provenance and training status
+## Model asset provenance and validation
 
-The current Android build invokes `tools/export_vision_models.py`. That script
-downloads two pinned upstream CRBot PyTorch checkpoints and converts them to
-float32 TFLite assets. This is checkpoint conversion, not training.
+The Android build invokes tools/export_vision_models.py. It downloads pinned
+troops.pt, towers.pt, and cards.pt checkpoints from the reviewed CRBot revision,
+exports float32 TFLite, canonicalizes hand labels, checks tensor dimensions and
+types, runs a finite-input interpreter smoke test, and writes model/label
+checksums plus provenance metadata.
 
-The export script checks file size, tensor rank/type, and whether the output
-feature dimension agrees with the downloaded class-manifest length. These
-checks do not establish that the labels map correctly to the current Clash
-Royale card catalog, nor do they measure detector precision/recall or hand
-top-1 accuracy on held-out gameplay.
+This is checkpoint conversion, not training. The repository does not contain
+the training/ scripts described by older documentation. The upstream CRBot
+README identifies its current combined arena detector as a separate ignored
+training artifact; the checked-in troop and tower checkpoints are therefore
+packaged as distinct detectors rather than described as a validated combined
+model.
 
-The generated TFLite files and manifests exist only in the build workspace;
-they are not committed model assets. The audited `main` branch contains no
-detector-training or hand-classifier-training workflow files, despite earlier
-descriptions of such workflows. Do not treat a successful APK build or the
-presence of exported checkpoints as proof of a production-ready live player.
-
-Before enabling a release candidate, add legally usable, documented datasets;
-train and evaluate the battlefield detector and hand classifier separately;
-reconcile every model label against canonical card/unit keys; then test
-held-out gameplay screenshots from multiple devices, including the target
-Redmi Note 11. Keep unknown classes unknown and preserve the fail-closed gate.
+The generated models are produced in the build workspace and are not committed
+as binary source assets. The runtime verifies the exact manifest hashes before
+arming. This establishes asset integrity and TFLite compatibility only; held-out
+precision/recall, hand top-1 accuracy, current-game class coverage, and
+physical-device behavior remain unverified.
 
 ## Tests
 
 ```bash
-python -m pip install opencv-python
+python -m pip install -r requirements-test.txt
 python -m unittest discover -s tests -v
 python -m royal_ai
 ```
 
 ## Current verification
 
-- Python regression tests run in GitHub Actions (55 tests, including the
-  perception tests below).
-- Android APK compilation runs in GitHub Actions.
-- The APK has not yet been installed or tested on a physical Redmi Note 11.
-- Screenshot geometry is now shared between the Python observer and the Kotlin
-  classifier: hand slots are cropped at the calibrated card centers
-  (0.311 / 0.498 / 0.687 / 0.875) instead of equal quarters of the hand bar,
-  and the elixir crop covers the whole meter (0.285–0.955 screen width).
-- Every troop and building in the card catalogue now maps to a canonical arena
-  unit key, so detected `hog` / `mortar` / `skeleton_dragons` etc. reach the
-  strategy and the opponent cycle instead of being silently dropped.
-- `tests/test_vision_pipeline.py` checks the hand-slot crops, the elixir meter
-  measurement and the unit-label mapping on generated frames. These are
-  geometry and plumbing checks, not accuracy measurements on real gameplay.
-- No trained all-card model is packaged, so the app is not yet a working
-  autonomous live-match player. The classifier and detector must still be
-  trained on the matching datasets, copied into Android assets, and evaluated
-  on Redmi Note 11 screenshots before any live gesture is enabled.
+- Python regression tests run in GitHub Actions with pinned dependencies.
+- Android CI converts and validates the three model checkpoints, then builds
+  the debug APK and uploads it only if the artifact exists.
+- Generated-frame tests verify geometry and contract behavior; they do not
+  measure recognition accuracy on real matches.
+- No physical Redmi Note 11 validation has been completed.
+- The APK must not be described as a production-ready autonomous player until
+  held-out vision metrics and real-device action verification pass.
