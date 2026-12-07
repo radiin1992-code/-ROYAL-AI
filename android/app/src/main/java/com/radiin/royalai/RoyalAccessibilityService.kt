@@ -296,7 +296,7 @@ class RoyalAccessibilityService : AccessibilityService() {
             })
             if (!selected) clearPendingGesture(card)
         } catch (_: Exception) {
-            gestureBusy.set(false)
+            clearPendingGesture(card)
         }
     }
 
