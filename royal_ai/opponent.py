@@ -267,6 +267,8 @@ class OpponentCycle:
                 # card/lane/time fallback instead of inventing an identity.
                 should_count = (
                     track_id not in self._processed_track_ids
+                    and key not in frame_new
+                    and now - last >= 1.6
                     if track_id is not None
                     else key not in frame_new and now - last >= 1.6
                 )
