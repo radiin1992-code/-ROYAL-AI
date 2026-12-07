@@ -1,19 +1,37 @@
 # ROYAL AI Android companion
 
-This is a source companion, not a pre-installed or pre-authorized bot.
+The Android app embeds the Python strategy package with Chaquopy. It does not
+require Termux, a separately running localhost bridge, or a second process.
 
 ## Requirements
+
 - Android 11 (API 30) or newer.
-- The ROYAL AI Python bridge running on the same phone at 127.0.0.1:8765.
-- Real card and unit templates installed in the Python project's assets folders.
+- ARM64 device (the current APK filters to `arm64-v8a`).
+- User-granted Accessibility permission for screenshot capture and gestures.
+- Clash Royale installed.
 
 ## Build
-The GitHub Actions Android workflow builds a debug APK artifact. Install it manually, open it, enable the accessibility service in Android Settings, then start the bridge and explicitly arm the companion.
 
-## Safety and limitations
-- The service is disarmed by default and has a visible STOP control.
-- It sends gestures only when the active package is com.supercell.clashroyale.
-- Accessibility permission is sensitive and is granted manually by the device owner.
-- Screenshot recognition quality depends on actual templates and screen calibration.
-- The app does not evade anti-cheat, modify the game, or guarantee a successful deployment.
-- The bridge is loopback-only; do not expose it on a LAN or public interface.
+The Android companion build workflow exports two upstream YOLO checkpoints
+into float32 TFLite assets, validates their tensor layouts and class manifests,
+then runs `gradle assembleDebug`. The output is a debug APK artifact.
+
+The build-time export is not model training and is not proof of real-game
+accuracy. The app now requires at least 50 detector labels and 100 hand labels,
+plus compatible float32 tensors. This is only a packaging/readiness gate.
+The exact upstream class manifests and model provenance must still be checked
+against the current game and evaluated on held-out screenshots.
+
+## Runtime behavior
+
+- Accessibility is disarmed by default and has a visible STOP ALL control.
+- The service only processes frames while Clash Royale is foregrounded.
+- A card tap is followed by a fresh screenshot; the arena tap is sent only
+  after the selected card is visually confirmed.
+- A confirmed Android gesture callback is not treated as proof that the game
+  accepted the placement. The next frame must show the expected hand change.
+- Vision errors and model readiness failures are surfaced in the app status.
+
+Accessibility permission is sensitive and must be granted manually by the
+device owner. The app does not modify the game client, bypass anti-cheat, or
+guarantee that a dispatched action is accepted.
