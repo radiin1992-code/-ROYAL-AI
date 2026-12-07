@@ -14,8 +14,8 @@ class HandSlotAssignmentTest {
             centers,
             0.105f
         )
-        assertEquals("hog_rider", result.count { it != null }.let { if (it == 1) result.firstOrNull { v -> v != null }?.card else null })
         assertEquals(1, result.count { it != null })
+        assertEquals("hog_rider", result.single { it != null }?.card)
     }
 
     @Test
