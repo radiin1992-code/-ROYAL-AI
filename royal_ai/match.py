@@ -11,9 +11,11 @@ from .agent import StrategyAgent
 
 
 def _validate_deck(deck, label):
-    values = list(deck or STARTER_DECK)
+    values = list(STARTER_DECK if deck is None else deck)
     if len(values) != 8:
         raise ValueError(f"{label} deck must contain exactly 8 cards")
+    if len(set(values)) != 8:
+        raise ValueError(f"{label} deck must contain 8 unique cards")
     unknown = [card for card in values if card not in CARDS]
     if unknown:
         raise ValueError(f"{label} deck contains unknown cards: {unknown}")
