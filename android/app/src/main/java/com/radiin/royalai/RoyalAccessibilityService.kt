@@ -298,18 +298,13 @@ class RoyalAccessibilityService : AccessibilityService() {
             // Use the game's native two-tap flow after Android confirms the
             // selection tap was dispatched, rather than silently aborting.
             val selected = dispatchTap(startX, startY, onCompleted = {
+                // Android accepting the tap is not proof that Clash Royale
+                // selected the card. Capture a fresh frame and require visual
+                // confirmation before sending the arena tap.
                 mainHandler.postDelayed({
-                    if (!running || !isGameForeground() || pendingCard != card) {
-                        clearPendingGesture(card)
-                    } else {
-                        val placed = dispatchTap(endX, endY, onCompleted = {
-                            lastGestureAtMs = SystemClock.elapsedRealtime()
-                            gestureBusy.set(false)
-                        }, onCancelled = {
-                            clearPendingGesture(card)
-                        })
-                        if (!placed) clearPendingGesture(card)
-                    }
+                    verifyCardSelection(
+                        card, slot, startX, startY, endX, endY, attempt = 0
+                    )
                 }, 180L)
             }, onCancelled = {
                 clearPendingGesture(card)
