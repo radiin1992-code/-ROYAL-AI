@@ -27,6 +27,7 @@ class RoyalAccessibilityService : AccessibilityService() {
         @Volatile var screenshotStatus: String = "not started"
         @Volatile var currentForegroundPackage: String = "unknown"
         @Volatile var lastInferenceAtMs: Long = 0L
+        @Volatile var visionAttemptCount: Int = 0
         @Volatile var detectionCount: Int = 0
         @Volatile var towerDetectionCount: Int = 0
         @Volatile var handRecognitionStatus: String = "unknown"
@@ -142,16 +143,28 @@ class RoyalAccessibilityService : AccessibilityService() {
         val rawRootPackage = rootInActiveWindow?.packageName?.toString()
         val rootPackage = rawRootPackage?.takeIf { it != ownPackage }
         val eventAgeMs = SystemClock.elapsedRealtime() - lastPackageEventAtMs
-        val gameForeground = visibleGameWindow || ForegroundGuard.isGameForeground(
-            rootPackage = rootPackage,
-            lastEventPackage = lastPackage,
-            lastEventAgeMs = eventAgeMs,
-            gamePackage = GAME_PACKAGE,
-            ownPackage = ownPackage
-        )
+        val gameForeground = when {
+            rawRootPackage == ownPackage -> false
+            rootPackage != null -> ForegroundGuard.isGameForeground(
+                rootPackage = rootPackage,
+                lastEventPackage = lastPackage,
+                lastEventAgeMs = eventAgeMs,
+                gamePackage = GAME_PACKAGE,
+                ownPackage = ownPackage
+            )
+            visibleGameWindow -> true
+            else -> ForegroundGuard.isGameForeground(
+                rootPackage = null,
+                lastEventPackage = lastPackage,
+                lastEventAgeMs = eventAgeMs,
+                gamePackage = GAME_PACKAGE,
+                ownPackage = ownPackage
+            )
+        }
         currentForegroundPackage = when {
-            visibleGameWindow -> GAME_PACKAGE
+            rawRootPackage == ownPackage -> ownPackage
             rootPackage != null -> rootPackage
+            visibleGameWindow -> GAME_PACKAGE
             lastPackage != null && eventAgeMs in 0L..ForegroundGuard.MAX_EVENT_AGE_MS -> lastPackage!!
             else -> "unknown"
         }
@@ -206,10 +219,11 @@ class RoyalAccessibilityService : AccessibilityService() {
                             worker.execute {
                                 try {
                                     val startedAt = SystemClock.elapsedRealtime()
+                                    lastInferenceAtMs = System.currentTimeMillis()
+                                    visionAttemptCount += 1
                                     val state = analyzeFrame(copy)
                                     lastLatencyMs = SystemClock.elapsedRealtime() - startedAt
                                     if (state != null) {
-                                        lastInferenceAtMs = System.currentTimeMillis()
                                         detectionCount = state.optJSONArray("tracked_units")?.length() ?: 0
                                         towerDetectionCount = state.optJSONArray("visible_towers")?.length() ?: 0
                                         val slotsForStatus = state.optJSONArray("hand_slots")
@@ -222,6 +236,12 @@ class RoyalAccessibilityService : AccessibilityService() {
                                         lastDecision = state.optJSONObject("action")?.toString()
                                             ?: state.optString("reason", "none")
                                         lastError = "none"
+                                    }
+                                    if (state == null) {
+                                        detectionCount = 0
+                                        towerDetectionCount = 0
+                                        handRecognitionStatus = "unknown"
+                                        lastDecision = "none"
                                     }
                                     if (state != null) {
                                         mainHandler.post {
