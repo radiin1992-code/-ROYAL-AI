@@ -72,6 +72,44 @@ class PlacementRetryGuardTest {
         assertEquals(1, PlacementRetryGuard.nextAttempt("archers", 2, "knight", 1, 2))
     }
 
+    @Test
+    fun dispatchesSameCardAfterCooldownWhenRetryBudgetRemains() {
+        assertTrue(
+            PlacementRetryGuard.shouldDispatch(
+                "knight", 1, "knight", 1, true, 2400L, 2400L, 1
+            )
+        )
+    }
+
+    @Test
+    fun blocksSameCardDuringCooldownAndAfterRetryBudget() {
+        assertFalse(
+            PlacementRetryGuard.shouldDispatch(
+                "knight", 1, "knight", 1, true, 2400L, 1200L, 1
+            )
+        )
+        assertFalse(
+            PlacementRetryGuard.shouldDispatch(
+                "knight", 1, "knight", 1, true, 0L, 9000L,
+                PlacementRetryGuard.MAX_ATTEMPTS
+            )
+        )
+    }
+
+    @Test
+    fun dispatchesDifferentCardAndReusedSlotWhenVisibleCardChanged() {
+        assertTrue(
+            PlacementRetryGuard.shouldDispatch(
+                "archers", 1, "knight", 1, true, 2400L, 1000L, 1
+            )
+        )
+        assertTrue(
+            PlacementRetryGuard.shouldDispatch(
+                "knight", 1, "knight", 1, false, 2400L, 1000L, 1
+            )
+        )
+    }
+
     private fun assertEquals(expected: Int, actual: Int) {
         org.junit.Assert.assertEquals(expected, actual)
     }
