@@ -1,8 +1,9 @@
 name: Python checks
 concurrency:
   group: royal-ai-python-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 on:
+  workflow_dispatch:
   push:
     branches: [main]
   pull_request:
