@@ -103,6 +103,10 @@ UNIT_TO_CARD.update(UNIT_ALIASES)
 
 # Compact Roboflow labels used by the battlefield dataset.
 UNIT_TO_CARD.update({
+    # Hand-checkpoint spelling/alias variants from the pinned upstream dataset.
+    "beserker": "berserker",
+    "mega_miner": "mighty_miner",
+    "snowball": "giant_snowball",
     "arrow": "arrows",
     "battleram": "battle_ram",
     "bombtower": "bomb_tower",
