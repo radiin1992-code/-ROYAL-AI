@@ -18,11 +18,17 @@ object HandSlotAssignment {
         val result = MutableList<Candidate?>(slotCenters.size) { null }
         val used = HashSet<Int>()
 
-        // Reserve detections in confidence order; one detection can never
-        // populate two adjacent slots when their tolerance windows overlap.
-        for (index in candidates.indices.sortedByDescending {
-            candidates[it].confidence
-        }) {
+        // Lock the least ambiguous detections first. A detection centered
+        // on slot 2 must not steal slot 2 from a stronger exact-center match
+        // merely because its confidence is slightly higher.
+        val ordered = candidates.indices.sortedWith(
+            compareBy<Int> {
+                slotCenters.minOfOrNull { center ->
+                    kotlin.math.abs(candidates[it].x - center)
+                } ?: Float.POSITIVE_INFINITY
+            }.thenByDescending { candidates[it].confidence }
+        )
+        for (index in ordered) {
             val candidate = candidates[index]
             if (!candidate.x.isFinite() || candidate.x !in 0f..1f ||
                 !candidate.confidence.isFinite() || candidate.confidence !in 0f..1f ||
