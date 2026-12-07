@@ -63,5 +63,41 @@ class OpponentCycleTests(unittest.TestCase):
         self.assertLess(later, 6.0)
 
 
+    def test_stable_track_id_prevents_duplicate_play_after_large_progress_jump(self):
+        tracker = OpponentCycle()
+        first = [{
+            "name": "hog_rider", "side": "red", "lane": "left",
+            "progress": 0.18, "track_id": 41, "tracking_status": "new",
+        }]
+        second = [{
+            "name": "hog_rider", "side": "red", "lane": "left",
+            "progress": 0.57, "track_id": 41, "tracking_status": "tracked",
+        }]
+        state1 = tracker.update_frame(first, 170)
+        state2 = tracker.update_frame(second, 169)
+        self.assertEqual(state1["play_counts"].get("hog_rider"), 1)
+        self.assertEqual(state2["play_counts"].get("hog_rider"), 1)
+
+    def test_tracked_swarm_members_count_as_one_deployment(self):
+        tracker = OpponentCycle()
+        swarm = [
+            {
+                "name": "goblins", "side": "red", "lane": "right",
+                "progress": 0.35 + index * 0.01,
+                "track_id": index + 1, "tracking_status": "new",
+            }
+            for index in range(3)
+        ]
+        first = tracker.update_frame(swarm, 175)
+        later = [
+            {**unit, "progress": unit["progress"] + 0.03, "tracking_status": "tracked"}
+            for unit in swarm
+        ]
+        second = tracker.update_frame(later, 174)
+        self.assertEqual(first["play_counts"].get("goblins"), 1)
+        self.assertEqual(second["play_counts"].get("goblins"), 1)
+
+
+
 if __name__ == "__main__":
     unittest.main()
