@@ -276,7 +276,7 @@ class OnDeviceVision(private val context: Context) {
             detections
                 .filter { kotlin.math.abs(it.cx - center) <= 0.105f && it.cy in 0.10f..0.95f }
                 .maxByOrNull { it.confidence }
-                ?.let { canonicalKey(it.name) }
+                ?.let { canonicalCardName(it.name) }
         }
     }
 
@@ -299,11 +299,11 @@ class OnDeviceVision(private val context: Context) {
                 crop.recycle()
             }
             val centers = floatArrayOf(0.311f, 0.498f, 0.687f, 0.875f)
-            val expected = canonicalKey(expectedCard)
+            val expected = canonicalCardName(expectedCard)
             val match = detections
                 .filter {
                     kotlin.math.abs(it.cx - centers[slot]) <= 0.105f &&
-                    canonicalKey(it.name) == expected
+                    canonicalCardName(it.name) == expected
                 }
                 .maxByOrNull { it.confidence }
                 ?: return null
@@ -508,7 +508,8 @@ class OnDeviceVision(private val context: Context) {
             "infernotower" -> "inferno_tower"
             "log" -> "the_log"
             "mightyminer" -> "mighty_miner"
-            "mini_pekka" -> "mini_pekka"
+            "mini_pekka", "mini_p_e_k_k_a" -> "mini_pekka"
+            "p_e_k_k_a" -> "pekka"
             "minion" -> "minions"
             "motherwitch" -> "mother_witch"
             "royale_giant" -> "royal_giant"
@@ -531,4 +532,7 @@ class OnDeviceVision(private val context: Context) {
 
     private fun canonicalKey(raw: String): String =
         raw.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
+
+    private fun canonicalCardName(raw: String): String =
+        normalizeUnitName(canonicalKey(raw))
 }
