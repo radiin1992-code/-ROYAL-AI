@@ -420,6 +420,23 @@ def analyze_state(payload):
             item[field] = numeric_value
         if not numeric_valid:
             continue
+        for field in ("velocity_x", "velocity_y"):
+            if field not in item or item[field] is None:
+                continue
+            if isinstance(item[field], bool):
+                numeric_valid = False
+                break
+            try:
+                velocity = float(item[field])
+            except (TypeError, ValueError):
+                numeric_valid = False
+                break
+            if not math.isfinite(velocity) or abs(velocity) > 5.0:
+                numeric_valid = False
+                break
+            item[field] = velocity
+        if not numeric_valid:
+            continue
         has_x, has_y = "screen_x" in item, "screen_y" in item
         if has_x != has_y:
             continue
@@ -506,6 +523,8 @@ def analyze_state(payload):
             progress=float(item.get("progress", 0.5)),
             screen_x=item.get("screen_x"),
             screen_y=item.get("screen_y"),
+            velocity_x=item.get("velocity_x"),
+            velocity_y=item.get("velocity_y"),
         ))
 
     action = _AGENT.choose(
