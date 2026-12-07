@@ -22,6 +22,8 @@ class RoyalAccessibilityService : AccessibilityService() {
     companion object {
         @Volatile var running: Boolean = false
         @Volatile var serviceConnected: Boolean = false
+        @Volatile var frameWidth: Int = 0
+        @Volatile var frameHeight: Int = 0
         @Volatile var screenshotStatus: String = "not started"
         @Volatile var currentForegroundPackage: String = "unknown"
         @Volatile var lastInferenceAtMs: Long = 0L
@@ -259,6 +261,8 @@ class RoyalAccessibilityService : AccessibilityService() {
         // Keep the exact screenshot geometry used by the vision crop/coordinates.
         lastFrameWidth = bitmap.width
         lastFrameHeight = bitmap.height
+        frameWidth = bitmap.width
+        frameHeight = bitmap.height
         // No move is possible until both trained models and tensor decoders exist.
         val state = vision.analyze(bitmap) ?: run {
             lastError = OnDeviceVision.lastError
@@ -456,6 +460,7 @@ class RoyalAccessibilityService : AccessibilityService() {
         if (pendingCard == card) {
             blockedCard = card
             blockedSlot = pendingSlot
+            lastActionStatus = "unconfirmed/aborted; blocked until the hand slot changes"
             pendingCard = null
             pendingSlot = -1
         }
