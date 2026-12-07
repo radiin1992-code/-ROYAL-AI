@@ -270,7 +270,7 @@ def analyze_state(payload):
     # It never creates or names a card; a visible enemy deployment is required.
     audio_event_recent = bool(audio_observation.get("sound_event_recent", False))
     opponent_state = _OPPONENT.update_frame(
-        visible_units, int(data["timer_seconds"]),
+        tracked_units, int(data["timer_seconds"]),
         audio_event_recent=audio_event_recent,
     )
     opponent_state["audio_capture_active"] = bool(audio_observation.get("capture_active", False))
