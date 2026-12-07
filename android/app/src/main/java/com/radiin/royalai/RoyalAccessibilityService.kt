@@ -240,7 +240,9 @@ class RoyalAccessibilityService : AccessibilityService() {
                                     frameBusy.set(false)
                                 }
                             }
-                        } catch (_: Exception) {
+                        } catch (error: Exception) {
+                            lastError = "Screenshot processing failed: " + error.javaClass.simpleName + ": " + error.message
+                            screenshotStatus = "processing failed"
                             frame?.recycle()
                             frameBusy.set(false)
                         }
@@ -380,7 +382,8 @@ class RoyalAccessibilityService : AccessibilityService() {
                 clearPendingGesture(card)
             })
             if (!selected) clearPendingGesture(card)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            lastError = "Gesture dispatch failed: " + error.javaClass.simpleName + ": " + error.message
             clearPendingGesture(card)
         }
     }
@@ -415,7 +418,8 @@ class RoyalAccessibilityService : AccessibilityService() {
                         buffer.close()
                     }
                     frame?.let { vision.isCardSelected(it, slot, card) }
-                } catch (_: Exception) {
+                } catch (error: Exception) {
+                    lastError = "Selection screenshot failed: " + error.javaClass.simpleName + ": " + error.message
                     null
                 } finally {
                     frame?.recycle()
