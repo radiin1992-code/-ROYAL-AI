@@ -22,6 +22,15 @@ class Tests(unittest.TestCase):
  def test_valid_play(self):
   s=self.make();self.assertTrue(BattleEngine().apply(s,"blue",Action("play","knight","left")));self.assertEqual(s.players["blue"].elixir,2);self.assertEqual(len(s.units),1)
  def test_not_in_hand(self):self.assertFalse(BattleEngine().apply(self.make(),"blue",Action("play","wizard","left")))
+ def test_splash_attacks_multiple_targets_instead_of_multiplying_one_hit(self):
+  state=BattleState()
+  attacker=Unit("Wizard","blue","left",500,500,100,0,10,"splash",splash=True,progress=.5)
+  first=Unit("Skeletons","red","left",300,300,10,0,1,"swarm",progress=.5)
+  second=Unit("Goblins","red","left",300,300,10,0,1,"swarm",progress=.55)
+  state.units.extend([attacker,first,second])
+  BattleEngine().tick(state,1)
+  self.assertEqual(first.hp,200)
+  self.assertEqual(second.hp,200)
  def test_four_card_hand_cycles_after_each_play(self):
   state=self.make();engine=BattleEngine();player=state.players["blue"]
   for _ in range(12):
