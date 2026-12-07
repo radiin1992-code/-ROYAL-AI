@@ -84,11 +84,31 @@ def runtime_labels(key: str, raw_labels: list[str]) -> list[str]:
     from royal_ai.opponent import canonical_card_for_unit
 
     mapped = [canonical_card_for_unit(label) for label in raw_labels]
-    unknown = [raw for raw, canonical in zip(raw_labels, mapped) if canonical not in CARDS]
+    # The upstream detector includes one explicit "mystery-card" placeholder
+    # class. Preserve its class index with a non-playable sentinel; the runtime
+    # policy will not find it in CARDS and therefore cannot issue a placement.
+    mapped = [
+        canonical if canonical is not None else (
+            "unknown_card" if str(raw).strip().lower().replace("-", "_") == "mystery_card"
+            else None
+        )
+        for raw, canonical in zip(raw_labels, mapped)
+    ]
+    unknown = [raw for raw, canonical in zip(raw_labels, mapped) if canonical is None]
     if unknown:
         raise RuntimeError(
-            "Hand model has labels that do not map to canonical playable card keys: "
+            "Hand model has labels that do not map to the card catalogue: "
             + ", ".join(unknown[:20])
+        )
+    from royal_ai.knowledge import CARD_CATALOG
+    invalid = [
+        raw for raw, canonical in zip(raw_labels, mapped)
+        if canonical != "unknown_card" and canonical not in CARD_CATALOG
+    ]
+    if invalid:
+        raise RuntimeError(
+            "Hand model labels map outside the canonical card catalogue: "
+            + ", ".join(invalid[:20])
         )
     if len(set(mapped)) != len(mapped):
         raise RuntimeError("Hand model labels collide after canonical card mapping")
