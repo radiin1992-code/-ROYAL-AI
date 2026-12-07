@@ -5,9 +5,11 @@ from .agent import StrategyAgent
 from .cards import CARDS
 from .models import BattleState, PlayerState, Unit
 from .opponent import OpponentCycle
+from .tracking import ObjectTracker
 
 _AGENT = StrategyAgent()
 _OPPONENT = OpponentCycle()
+_TRACKER = ObjectTracker()
 
 # Track confirmed one-slot hand transitions so the policy can alternate
 # equal-value lanes. A card is counted only after the new hand is stable across
@@ -61,6 +63,7 @@ def reset_match():
     global _PLAYER_PLAYS, _LAST_HAND_SLOTS
     global _PENDING_HAND_SLOTS, _PENDING_HAND_STREAK, _LAST_TIMER_SECONDS
     _OPPONENT.reset()
+    _TRACKER.reset()
     _PLAYER_PLAYS = 0
     _LAST_HAND_SLOTS = None
     _PENDING_HAND_SLOTS = None
@@ -140,6 +143,9 @@ def analyze_state(payload):
     side = str(data.get("player_side") or "blue")
     opponent = "red" if side == "blue" else "blue"
     visible_units = data.get("units") or []
+    if not isinstance(visible_units, list) or any(not isinstance(item, dict) for item in visible_units):
+        return json.dumps({"ready": False, "reason": "invalid_units_payload", "command": None})
+    tracked_units = _TRACKER.update(visible_units)
     audio_observation = data.get("audio_observation") or {}
     # Only a recent sound event is passed as weak timing corroboration.
     # It never creates or names a card; a visible enemy deployment is required.
@@ -200,6 +206,8 @@ def analyze_state(payload):
             "action": {"card": action.card, "lane": action.lane,
                        "placement": action.placement},
             "opponent": opponent_state,
+            "tracked_units": tracked_units,
+            "active_tracks": _TRACKER.active_tracks(),
         })
     slot = slots.index(action.card)
     x, y = _placement_coordinates(action, side, visible_units)
@@ -208,5 +216,7 @@ def analyze_state(payload):
         "reason": "strategy_decision",
         "action": {"card": action.card, "lane": action.lane, "placement": action.placement},
         "opponent": opponent_state,
+        "tracked_units": tracked_units,
+        "active_tracks": _TRACKER.active_tracks(),
         "command": {"card": action.card, "slot": slot, "x": x, "y": y},
     })
