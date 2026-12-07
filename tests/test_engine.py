@@ -56,11 +56,6 @@ class Tests(unittest.TestCase):
   red_tower_hp=sum(t.hp for (side,_),t in state.towers.items() if side=="red")
   self.assertLess(red_tower_hp,3600)
   self.assertFalse(any(line.startswith("INVALID_ACTION:") for line in state.log))
- def test_strategy_can_damage_an_undefended_tower(self):
-  state=simulate(180,blue_agent=StrategyAgent(),red_agent=PassiveOpponent())
-  red_tower_hp=sum(t.hp for (side,_),t in state.towers.items() if side=="red")
-  self.assertLess(red_tower_hp,3600)
-  self.assertFalse(any(line.startswith("INVALID_ACTION:") for line in state.log))
  def test_match_accepts_different_valid_decks(self):
   blue=["hog_rider","cannon","musketeer","fireball","skeletons","ice_spirit","the_log","ice_golem"]
   red=["golem","baby_dragon","night_witch","tornado","lightning","barbarian_barrel","mega_minion","tombstone"]
@@ -80,6 +75,13 @@ class Tests(unittest.TestCase):
   double=state.players["blue"].elixir-before
   self.assertAlmostEqual(normal,1/2.8,places=5)
   self.assertAlmostEqual(double,1/1.4,places=5)
+ def test_ground_threat_is_defended_even_when_other_lane_has_air_threat(self):
+  state=BattleState(players={"blue":PlayerState(10,["mini_pekka","musketeer","fireball","giant"],[]),"red":PlayerState()})
+  state.units.append(Unit("Balloon","red","left",1200,1200,180,.7,1,"win_condition",air=True,progress=.72))
+  state.units.append(Unit("Giant","red","right",1800,1800,200,.6,1,"win_condition",progress=.72))
+  action=StrategyAgent().choose(state,"blue")
+  self.assertEqual(action.card,"mini_pekka")
+  self.assertEqual(action.lane,"right")
  def test_agent_defends_balloon_with_air_targeting_counter(self):
   state=BattleState(players={"blue":PlayerState(5,["musketeer","skeletons","zap","giant"],[]),"red":PlayerState()})
   state.units.append(Unit("Balloon","red","right",1200,1200,180,.7,1,"win_condition",air=True,progress=.72))
