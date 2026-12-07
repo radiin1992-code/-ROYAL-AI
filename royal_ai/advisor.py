@@ -76,7 +76,7 @@ class ScreenshotAdvisor:
                 progress = max(0.0, min(1.0, (arena_bottom-cy)/max(1, arena_bottom-arena_top)))
             else:
                 progress = max(0.0, min(1.0, (cy-arena_top)/max(1, arena_bottom-arena_top)))
-            if side == opponent_side and progress <= 0.30 and key:
+            if side == opponent_side and progress <= 0.30 and key and observation.timer_seconds is not None:
                 # Record only fresh detections close to the opponent deployment
                 # side. Repeated screenshots of the same unit are de-duplicated.
                 previous = self._last_recorded_play.get(key)
