@@ -356,7 +356,7 @@ class RoyalAccessibilityService : AccessibilityService() {
             gameStateStatus = "vision rejected frame"
             return null
         }
-        // Audio is a secondary timing cue only. It never names a card by itself.
+        // Audio descriptors are diagnostic only until a validated card classifier is integrated.
         state.put("audio_observation", GameAudioCaptureService.snapshot())
         return try {
             val result = Python.getInstance()
