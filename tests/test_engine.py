@@ -75,6 +75,11 @@ class Tests(unittest.TestCase):
   double=state.players["blue"].elixir-before
   self.assertAlmostEqual(normal,1/2.8,places=5)
   self.assertAlmostEqual(double,1/1.4,places=5)
+ def test_ground_only_hand_waits_against_air_threat(self):
+  state=BattleState(players={"blue":PlayerState(10,["mini_pekka","skeletons","giant","cannon"],[]),"red":PlayerState()})
+  state.units.append(Unit("Balloon","red","left",1200,1200,180,.7,1,"win_condition",air=True,progress=.72))
+  action=StrategyAgent().choose(state,"blue")
+  self.assertEqual(action.kind,"wait")
  def test_ground_threat_is_defended_even_when_other_lane_has_air_threat(self):
   state=BattleState(players={"blue":PlayerState(10,["mini_pekka","musketeer","fireball","giant"],[]),"red":PlayerState()})
   state.units.append(Unit("Balloon","red","left",1200,1200,180,.7,1,"win_condition",air=True,progress=.72))
