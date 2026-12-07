@@ -1,7 +1,7 @@
 name: Android companion build
 concurrency:
   group: royal-ai-android-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 on:
   workflow_dispatch:
   push:
@@ -43,6 +43,10 @@ jobs:
             .model-cache
             android/app/src/main/assets
           key: royal-ai-models-${{ hashFiles('tools/export_vision_models.py', 'requirements-export.txt') }}
+      - name: Run Python strategy regression suite before Android packaging
+        run: |
+          python -m pip install -r requirements-test.txt
+          python -m unittest discover -s tests -v
       - name: Install pinned CPU-only model export dependencies
         run: |
           python -m pip install --upgrade pip
