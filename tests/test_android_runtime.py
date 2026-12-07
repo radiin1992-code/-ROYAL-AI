@@ -259,5 +259,64 @@ class AndroidRuntimeTests(unittest.TestCase):
 
 
 
+    def test_recommendation_explains_card_threat_region_and_expiry(self):
+        from royal_ai import android_runtime as runtime
+        from royal_ai.models import Action
+        recommendation = runtime._build_recommendation(
+            Action("play", "hog_rider", "left", "back"),
+            "blue",
+            [{
+                "name": "mega_knight", "side": "red", "lane": "left",
+                "progress": 0.72, "confidence": 0.91, "track_id": 8,
+            }],
+            ["hog_rider", "archers", "fireball", "knight"],
+            [0.88, 0.90, 0.92, 0.94],
+            {"x": 0.25, "y": 0.80},
+            {"uncertainty": 1.0},
+            1000,
+        )
+        self.assertEqual(recommendation["status"], "recommended")
+        self.assertEqual(recommendation["card"], "hog_rider")
+        self.assertEqual(recommendation["threat"]["name"], "mega_knight")
+        self.assertEqual(recommendation["suggested_region"]["lane"], "left")
+        self.assertEqual(recommendation["expires_at_ms"], 3200)
+        self.assertGreater(recommendation["confidence_score"], 0.0)
+        self.assertIn("not a probability", recommendation["confidence_basis"])
+        self.assertTrue(recommendation["reason"])
+
+    def test_live_recommendation_and_command_share_expiration(self):
+        import time
+        from royal_ai import android_runtime as runtime
+        runtime.reset_match()
+        observed = int(time.time() * 1000)
+        payload = {
+            "schema_version": 1, "observed_at_ms": observed,
+            "elixir": 10, "timer_seconds": 120,
+            "hand_slots": ["hog_rider", "archers", "fireball", "knight"],
+            "hand_slot_confidences": [0.91, 0.90, 0.89, 0.92],
+            "units": [], "towers": [],
+        }
+        result = json.loads(analyze_state(payload))
+        self.assertTrue(result["ready"])
+        self.assertEqual(result["recommendation"]["expires_at_ms"], observed + 2200)
+        if result["command"] is not None:
+            self.assertEqual(
+                result["command"]["expires_at_ms"],
+                result["recommendation"]["expires_at_ms"],
+            )
+
+    def test_invalid_hand_confidence_contract_is_rejected(self):
+        payload = {
+            "elixir": 5, "timer_seconds": 120,
+            "hand_slots": ["knight", "archers", "fireball", "hog_rider"],
+            "hand_slot_confidences": [0.9, 0.8],
+            "units": [],
+        }
+        result = json.loads(analyze_state(payload))
+        self.assertFalse(result["ready"])
+        self.assertEqual(result["reason"], "invalid_hand_confidences")
+
+
+
 if __name__ == "__main__":
     unittest.main()
