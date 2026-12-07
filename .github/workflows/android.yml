@@ -33,7 +33,9 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install --no-cache-dir "torch==2.8.0+cpu" "torchvision==0.23.0+cpu" --extra-index-url https://download.pytorch.org/whl/cpu
-          python -m pip install --no-cache-dir "ultralytics==8.3.203" "tensorflow==2.16.2"
+          python -m pip install --no-cache-dir "ultralytics==8.3.203"
+          python -m pip install --no-cache-dir "tensorflow==2.19.1" "ml-dtypes==0.5.4" "onnx==1.22.0"
+          python -c "import tensorflow, onnx, ml_dtypes; assert hasattr(ml_dtypes, 'float4_e2m1fn'); print('Export stack:', tensorflow.__version__, onnx.__version__, ml_dtypes.__version__)"
       - name: Export pinned card and troop models to Android TFLite
         run: python tools/export_vision_models.py
       - uses: gradle/actions/setup-gradle@v4
