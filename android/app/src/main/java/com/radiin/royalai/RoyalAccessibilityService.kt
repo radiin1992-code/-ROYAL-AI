@@ -179,7 +179,7 @@ class RoyalAccessibilityService : AccessibilityService() {
                                     lastLatencyMs = SystemClock.elapsedRealtime() - startedAt
                                     if (state != null) {
                                         lastInferenceAtMs = System.currentTimeMillis()
-                                        detectionCount = state.optJSONArray("units")?.length() ?: 0
+                                        detectionCount = state.optJSONArray("tracked_units")?.length() ?: 0
                                         towerDetectionCount = state.optJSONArray("visible_towers")?.length() ?: 0
                                         val slotsForStatus = state.optJSONArray("hand_slots")
                                         handRecognitionStatus = if (slotsForStatus != null &&
