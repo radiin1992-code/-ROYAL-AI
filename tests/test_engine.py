@@ -50,6 +50,23 @@ class Tests(unittest.TestCase):
   self.assertTrue(BattleEngine().apply(state,"blue",Action("play","fireball","left","spell_cluster")))
   self.assertEqual(first.hp,500)
   self.assertEqual(second.hp,500)
+ def test_sandbox_spell_uses_lane_progress_when_screen_positions_are_absent(self):
+  state=BattleState(players={"blue":PlayerState(5,["fireball"],[]),"red":PlayerState()})
+  first=Unit("Archers","red","left",500,500,50,1,3,"ranged",progress=.48)
+  second=Unit("Musketeer","red","left",500,500,80,1,3,"ranged",progress=.54)
+  state.units.extend([first,second])
+  self.assertTrue(BattleEngine().apply(state,"blue",Action("play","fireball","left","spell_cluster")))
+  self.assertEqual(first.hp,240)
+  self.assertEqual(second.hp,240)
+ def test_sandbox_spell_does_not_cluster_far_apart_progress(self):
+  state=BattleState(players={"blue":PlayerState(5,["fireball"],[]),"red":PlayerState()})
+  first=Unit("Archers","red","left",500,500,50,1,3,"ranged",progress=.20)
+  second=Unit("Musketeer","red","left",500,500,80,1,3,"ranged",progress=.80)
+  state.units.extend([first,second])
+  self.assertTrue(BattleEngine().apply(state,"blue",Action("play","fireball","left","spell_cluster")))
+  self.assertEqual(first.hp,500)
+  self.assertEqual(second.hp,500)
+
  def test_spell_hits_each_member_of_the_selected_cluster(self):
   state=BattleState(players={"blue":PlayerState(5,["fireball"],[]),"red":PlayerState()})
   first=Unit("Archers","red","left",500,500,50,1,3,"ranged",screen_x=.40,screen_y=.38)
