@@ -55,6 +55,13 @@ class Tests(unittest.TestCase):
   self.assertEqual(action.kind,"wait")
  def test_defend_lane_under_pressure(self):
   s=BattleState(players={"blue":PlayerState(5,["mini_pekka"],[]),"red":PlayerState()});s.units.append(Unit("Giant","red","right",1500,1500,150,0.6,1,"win_condition",progress=.7));a=StrategyAgent().choose(s,"blue");self.assertEqual(a.lane,"right");self.assertEqual(a.placement,"defensive")
+ def test_live_enemy_velocity_prioritizes_the_lane_advancing_toward_tower(self):
+  state=BattleState(players={"blue":PlayerState(10,["mini_pekka"],[]),"red":PlayerState()})
+  state.units.append(Unit("Giant","red","left",1500,1500,150,.6,1,"win_condition",progress=.60,velocity_y=.22))
+  state.units.append(Unit("Giant","red","right",1500,1500,150,.6,1,"win_condition",progress=.60,velocity_y=-.22))
+  action=StrategyAgent().choose(state,"blue")
+  self.assertEqual(action.lane,"left")
+  self.assertEqual(action.placement,"defensive")
  def test_match(self):self.assertLessEqual(simulate(20).time_left,180)
  def test_tournament_runs_all_archetypes_without_invalid_actions(self):
   results=run_policy_tournament(rounds=1)
