@@ -151,6 +151,28 @@ class AndroidRuntimeTests(unittest.TestCase):
 
 
 
+
+    def test_valid_landscape_geometry_is_accepted(self):
+        payload = {
+            "schema_version": 1, "screen_width": 1920, "screen_height": 1080,
+            "orientation": "landscape", "elixir": 5, "timer_seconds": 120,
+            "hand_slots": ["knight", "archers", "fireball", "hog_rider"],
+            "units": [],
+        }
+        result = json.loads(analyze_state(payload))
+        self.assertTrue(result["ready"])
+
+    def test_portrait_geometry_is_rejected_for_live_gameplay(self):
+        payload = {
+            "schema_version": 1, "screen_width": 1080, "screen_height": 1920,
+            "orientation": "portrait", "elixir": 5, "timer_seconds": 120,
+            "hand_slots": ["knight", "archers", "fireball", "hog_rider"],
+            "units": [],
+        }
+        result = json.loads(analyze_state(payload))
+        self.assertFalse(result["ready"])
+        self.assertEqual(result["reason"], "invalid_screen_geometry")
+
     def test_orientation_must_match_screenshot_geometry(self):
         payload = {
             "schema_version": 1, "screen_width": 1920, "screen_height": 1080,
