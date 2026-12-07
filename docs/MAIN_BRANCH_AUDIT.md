@@ -1,6 +1,6 @@
 # ROYAL AI main-branch audit
 
-Audit baseline: `main` at `a4c5ac141cea5cdd9c46f902f4fd32eb973cef39`
+Audit baseline: `main` at `80c02391e67e896b239951d1d1811a60329c0c2d`
 (2026-12-07). This is a source review, not a physical-device acceptance report.
 
 ## Confirmed architecture
@@ -63,6 +63,14 @@ Audit baseline: `main` at `a4c5ac141cea5cdd9c46f902f4fd32eb973cef39`
 15. **Python screenshot observer alignment.** The offline screenshot observer now rejects portrait frames, uses the landscape hand/elixir geometry, and reads the centered match clock rather than a top-right crop. Card-template ambiguity is calculated between distinct card identities (not scale variants of the same template), and a single card template cannot fill multiple hand slots. Regression coverage was added for landscape validation, centered clock geometry, and duplicate template assignment.
 
 14. **Landscape gameplay guard.** The live game frame, hand-card slot mapping, arena coordinates, and card-selection verification now all require landscape screenshots. Python also rejects portrait dimensions before it can emit a live command. Regression tests cover accepted landscape geometry and rejected portrait geometry.
+
+## Regression fixture consistency
+
+- The sandbox observer rejects portrait screenshots by design because its
+  hand-row and arena geometry are calibrated for landscape gameplay. One
+  legacy test still supplied a portrait frame while expecting a successful
+  observation; its fixture and the screenshot-advisor fake fixture are now
+  landscape so the test exercises the supported contract.
 
 ## Latest live placement recovery review
 
