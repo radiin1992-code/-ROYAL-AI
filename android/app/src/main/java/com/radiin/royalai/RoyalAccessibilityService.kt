@@ -227,11 +227,24 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                 val sameBlockedCommand = command != null &&
                                                     command.optString("card") == blocked &&
                                                     command.optInt("slot", -1) == blockedSlot
-                                                // Never retry the same unconsumed card in the same slot.
-                                                // A timeout cannot prove that the game accepted the move;
-                                                // only a visible hand-slot transition can release this latch.
+                                                // A failed/uncertain gesture gets a short cooldown, not a
+                                                // permanent lock. Android dispatch success is not proof that
+                                                // the game consumed the card, so keep the guard during cooldown.
                                                 if (stillInSlot && sameBlockedCommand) {
-                                                    return@post
+                                                    if (PlacementRetryGuard.isCoolingDown(
+                                                            command.optString("card"),
+                                                            command.optInt("slot", -1),
+                                                            blockedCard,
+                                                            blockedSlot,
+                                                            blockedUntilMs,
+                                                            now
+                                                        )) {
+                                                        return@post
+                                                    }
+                                                    blockedCard = null
+                                                    blockedSlot = -1
+                                                    blockedUntilMs = 0L
+                                                    lastActionStatus = "retry cooldown expired; rechecking current card and placement"
                                                 }
                                                 if (!stillInSlot) {
                                                     blockedCard = null
