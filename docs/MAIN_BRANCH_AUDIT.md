@@ -213,3 +213,13 @@ Audit baseline: `main` at `ae7d4e4d20d75ba286a1eb26b8e4acb4b42243c8`
 - The live runtime accepts either `blue` or `red` as the local player's side, but the opponent-cycle tracker previously counted only `red` deployments. When the local player was `red`, enemy `blue` deployments were silently ignored, so opponent deck, cycle, and elixir context became incomplete.
 - `OpponentCycle.update_frame` now accepts an explicit `opponent_side` (defaulting to `red` for existing callers) and validates it. The Android runtime passes the actual opposing side derived from `player_side`.
 - Added regression tests for blue-side opponent observations and invalid side values. Root and embedded Android opponent/runtime modules are synchronized.
+
+
+## External card-art and deployment-audio reference acquisition
+
+- The repository already contains `tools/download_card_icons.py`, which downloads canonical card artwork for local reference. Those card portraits are not battlefield troop crops and must not be treated as proof of in-match unit recognition.
+- Added `tools/download_card_audio_references.py`. It pins the public sound archive to commit `c2d7d67271113cb9fe3ad896d9d03dd7f49eed52`, maps per-card folders to the canonical playable-card catalogue, selects deployment/spawn/summon OGG samples, checks byte sizes, and writes a coverage/provenance manifest.
+- The sound archive states that its audio is owned by Supercell and offered for educational, archival, and non-commercial reference only. Downloaded audio is written to the git-ignored `.audio-reference-cache/`; it is not committed or redistributed.
+- The current source archive has deployment-like sound files for only a subset of playable cards (78 of 123 in the inspected snapshot). Missing sound cues must remain unknown rather than being fabricated.
+- Added unit tests for label mapping, deployment-event filtering, and preference for base non-voice samples.
+- This is reference-data acquisition only. The Android capture service still emits generic acoustic features and does not yet classify a card from these samples. Do not claim audio card recognition until a fingerprint/classifier is implemented, evaluated on mixed live-game audio, and integrated into the runtime.
