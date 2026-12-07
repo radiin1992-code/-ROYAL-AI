@@ -7,11 +7,12 @@ The ARM button is enabled only when all four assets exist in
 
 - `royal_ai_detector.tflite`
 - `royal_ai_detector_classes.json` (at least 50 canonical battlefield classes)
-- `royal_ai_hand_classifier.tflite`
+- `royal_ai_hand_detector.tflite`
 - `royal_ai_hand_classes.json` (at least 100 playable card classes)
 
-This presence check is not a model-quality check. A release candidate still
-requires:
+Runtime readiness now also requires at least 50 detector labels and 100 hand
+labels and rejects duplicate labels. This still does not validate semantic
+class mapping or model quality. A release candidate still requires:
 1. matching preprocessing and tensor layouts,
 2. held-out precision/recall and confusion-matrix evaluation,
 3. replay-frame tests at the target phone resolution,
