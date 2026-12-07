@@ -1,7 +1,6 @@
 package com.radiin.royalai
 
 import kotlin.math.cos
-import kotlin.math.ln
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.math.sqrt
