@@ -219,7 +219,7 @@ def main():
         device=args.device,
         project=args.output,
         name="train",
-        patience=5,
+        patience=20,
         workers=2,
         cache=False,
         fraction=args.fraction,
