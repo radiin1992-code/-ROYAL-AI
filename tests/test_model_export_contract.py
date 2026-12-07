@@ -40,5 +40,19 @@ class ModelExportContractTests(unittest.TestCase):
             )
 
 
+    def test_exported_asset_names_match_android_runtime_constants(self):
+        kotlin = (
+            ROOT / "android/app/src/main/java/com/radiin/royalai/OnDeviceVision.kt"
+        ).read_text(encoding="utf-8")
+        for config in EXPORT.MODELS.values():
+            self.assertIn(config["target"], kotlin)
+            self.assertIn(config["classes"], kotlin)
+        self.assertIn("royal_ai_model_manifest.json", kotlin)
+        self.assertIn("THIRD_PARTY_CRBOT_LICENSE.txt", EXPORT.MANIFEST_PATH.name.replace(
+            "royal_ai_model_manifest.json", "THIRD_PARTY_CRBOT_LICENSE.txt"
+        ))
+
+
+
 if __name__ == "__main__":
     unittest.main()
