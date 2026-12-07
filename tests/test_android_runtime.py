@@ -151,5 +151,31 @@ class AndroidRuntimeTests(unittest.TestCase):
 
 
 
+    def test_orientation_must_match_screenshot_geometry(self):
+        payload = {
+            "schema_version": 1, "screen_width": 1920, "screen_height": 1080,
+            "orientation": "portrait", "elixir": 5, "timer_seconds": 120,
+            "hand_slots": ["knight", "archers", "fireball", "hog_rider"],
+            "units": [],
+        }
+        result = json.loads(analyze_state(payload))
+        self.assertFalse(result["ready"])
+        self.assertEqual(result["reason"], "orientation_geometry_mismatch")
+
+    def test_out_of_bounds_detection_coordinates_are_dropped(self):
+        payload = {
+            "elixir": 5, "timer_seconds": 120,
+            "hand_slots": ["knight", "archers", "fireball", "hog_rider"],
+            "units": [{
+                "name": "hog_rider", "side": "red", "lane": "left",
+                "progress": 0.7, "screen_x": 1.4, "screen_y": 0.5,
+            }],
+        }
+        result = json.loads(analyze_state(payload))
+        self.assertTrue(result["ready"])
+        self.assertEqual(result["opponent"]["play_counts"], {})
+
+
+
 if __name__ == "__main__":
     unittest.main()
