@@ -1,6 +1,6 @@
 # ROYAL AI main-branch audit
 
-Audit baseline: `main` at `2e42f8be5a66604c41b281101227be14f076940e`
+Audit baseline: `main` at `991a44c6798451a33ad005ff1f580b1c72da81fd`
 (2026-12-07). This is a source review, not a physical-device acceptance report.
 
 ## Confirmed architecture
@@ -57,6 +57,17 @@ Audit baseline: `main` at `2e42f8be5a66604c41b281101227be14f076940e`
 13. **Diagnostics.** The app surfaces screenshot geometry, inference time,
     detection count, hand recognition, tower detections, state parsing,
     decision, action status, latency, and last error.
+
+## Additional screenshot-advisor safeguards
+
+- The screenshot advisor now advances opponent elixir regeneration on every
+  readable timer frame, rather than only when a card is detected.
+- It tracks persistent opponent detections across frames by card, lane and
+  side-relative progress, avoiding repeated counts of the same troop.
+- Missing timer OCR no longer causes the same visible troop to be counted as a
+  fresh play on every screenshot.
+- A fresh countdown resets screenshot-advisor opponent memory before the new
+  frame is processed.
 
 ## Model and gameplay limits
 
