@@ -149,11 +149,13 @@ class MainActivity : Activity() {
         val enabled = RoyalAccessibilityService.running
         val connected = RoyalAccessibilityService.serviceConnected
         val visionReady = OnDeviceVision.hasRequiredAssets(this)
-        armButton.isEnabled = connected && visionReady
+        val pythonStatus = RoyalAccessibilityService.pythonRuntimeStatus
+        armButton.isEnabled = connected && visionReady && pythonStatus == "ready"
         status.text = when {
             enabled -> "LIVE AI ACTIVE — REAL-MATCH ACCURACY NOT VALIDATED"
             !connected -> "Accessibility service is OFF"
-            !visionReady -> "Validated AI models are missing"
+            !visionReady -> "Required model assets are missing or incompatible"
+            pythonStatus != "ready" -> "Python runtime: $pythonStatus"
             else -> "Model integrity checks passed — supervised test only"
         }
         details.text = buildString {
@@ -164,6 +166,8 @@ class MainActivity : Activity() {
             append(OnDeviceVision.lastError)
             append("\nService: ")
             append(if (connected) "connected" else "disconnected")
+            append("\nPython runtime: ")
+            append(RoyalAccessibilityService.pythonRuntimeStatus)
             append("\nForeground package: ")
             append(RoyalAccessibilityService.currentForegroundPackage)
             append("\nScreenshot: ")
