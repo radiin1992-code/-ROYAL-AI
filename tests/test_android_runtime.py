@@ -73,10 +73,33 @@ class AndroidRuntimeTests(unittest.TestCase):
         self.assertEqual(result["reason"], "strategy_decision")
         self.assertEqual(result["command"]["card"], "knight")
         self.assertEqual(result["command"]["slot"], 0)
+        self.assertEqual(result["hand_slots"], payload["hand_slots"])
+        self.assertEqual(result["hand_slot_confidences"], [None, None, None, None])
         self.assertGreaterEqual(result["command"]["x"], 0.03)
         self.assertLessEqual(result["command"]["x"], 0.97)
         self.assertGreaterEqual(result["command"]["y"], 0.12)
         self.assertLessEqual(result["command"]["y"], 0.82)
+
+
+    def test_wait_response_preserves_hand_slots_for_android_retry_guard(self):
+        from unittest.mock import patch
+        from royal_ai import android_runtime as runtime
+        from royal_ai.models import Action
+
+        runtime.reset_match()
+        hand = ["knight", "archers", "fireball", "hog_rider"]
+        payload = {
+            "hand_slots": hand,
+            "hand_slot_confidences": [0.91, 0.88, 0.93, 0.90],
+            "elixir": 1, "timer_seconds": 120, "units": [],
+        }
+        with patch.object(runtime._AGENT, "choose", return_value=Action("wait")):
+            result = json.loads(runtime.analyze_state(payload))
+
+        self.assertTrue(result["ready"])
+        self.assertIsNone(result["command"])
+        self.assertEqual(result["hand_slots"], hand)
+        self.assertEqual(result["hand_slot_confidences"], payload["hand_slot_confidences"])
 
     def test_defense_target_tracks_advanced_enemy_position(self):
         from royal_ai.android_runtime import _placement_coordinates
