@@ -30,11 +30,13 @@ class ScreenshotAdvisor:
         self.agent = agent or StrategyAgent()
         self.player_side = player_side
         self.opponent_memory = opponent_memory or OpponentMemory()
-        self._last_recorded_play = {}
+        self._opponent_unit_tracks = []
+        self._last_timer = None
 
     def start_match(self, match_id=None):
         """Reset opponent history at the beginning of a new match."""
-        self._last_recorded_play = {}
+        self._opponent_unit_tracks = []
+        self._last_timer = None
         self.opponent_memory.start_match(match_id)
 
     def record_opponent_play(self, card_name, time_remaining=None, confidence=1.0):
@@ -76,15 +78,31 @@ class ScreenshotAdvisor:
                 progress = max(0.0, min(1.0, (arena_bottom-cy)/max(1, arena_bottom-arena_top)))
             else:
                 progress = max(0.0, min(1.0, (cy-arena_top)/max(1, arena_bottom-arena_top)))
-            if side == opponent_side and progress <= 0.30 and key and observation.timer_seconds is not None:
-                # Record only fresh detections close to the opponent deployment
-                # side. Repeated screenshots of the same unit are de-duplicated.
-                previous = self._last_recorded_play.get(key)
-                now = observation.timer_seconds
-                is_new = previous is None or (now is not None and previous is not None and abs(now-previous) >= 5)
-                if is_new:
-                    self.record_opponent_play(key, now, detection.confidence)
-                    self._last_recorded_play[key] = now
+            if side == opponent_side and key and observation.timer_seconds is not None:
+                # Match the same visible troop across adjacent screenshots by
+                # card, lane and side-relative progress. A persistent troop is
+                # not a new card play merely because five seconds elapsed.
+                now = int(observation.timer_seconds)
+                matched = next((
+                    track for track in self._opponent_unit_tracks
+                    if track["card"] == key and track["lane"] == lane
+                    and 0 <= track["time_remaining"] - now <= 18
+                    and abs(track["progress"] - progress) <= 0.22
+                ), None)
+                if matched is not None:
+                    matched["progress"] = progress
+                    matched["time_remaining"] = now
+                else:
+                    if progress <= 0.30:
+                        self.record_opponent_play(key, now, detection.confidence)
+                    self._opponent_unit_tracks.append({
+                        "card": key, "lane": lane, "progress": progress,
+                        "time_remaining": now,
+                    })
+                self._opponent_unit_tracks = [
+                    track for track in self._opponent_unit_tracks
+                    if 0 <= track["time_remaining"] - now <= 18
+                ]
             # A catalogued card can be remembered even when its full combat
             # profile has not yet been implemented in the sandbox.
             if card is None:
@@ -98,8 +116,15 @@ class ScreenshotAdvisor:
                 screen_y=max(0.0, min(1.0, cy / max(1, observation.height))),
             ))
 
-        # Advance the opponent elixir model on every readable timer frame,
-        # not only when a new card is recorded.
+        # A fresh countdown indicates a new match; do not carry the previous
+        # opponent deck or tracked troops into it.
+        if observation.timer_seconds is not None:
+            current_timer = int(observation.timer_seconds)
+            if self._last_timer is not None and current_timer - self._last_timer > 12:
+                self.start_match()
+            self._last_timer = current_timer
+        # Advance opponent elixir on every readable timer frame, not only
+        # when a new card is recorded.
         self.opponent_memory.update_clock(observation.timer_seconds)
         memory = self.opponent_memory.estimate()
         action = self.agent.choose(
