@@ -91,11 +91,17 @@ class BattleEngine:
                             if abs(world - _world_position(foe)) <= reach
                         ]
                         if targets and unit.cooldown <= 0:
-                            target = min(targets, key=lambda foe: abs(world - _world_position(foe)))
-                            damage = unit.damage
-                            if unit.splash and len(targets) > 1:
-                                damage *= min(3, len(targets))
-                            target.hp -= damage
+                            ordered_targets = sorted(
+                                targets,
+                                key=lambda foe: abs(world - _world_position(foe)),
+                            )
+                            if unit.splash:
+                                # Splash applies one hit to each nearby target;
+                                # it does not multiply all damage onto one troop.
+                                for target in ordered_targets[:3]:
+                                    target.hp -= unit.damage
+                            else:
+                                ordered_targets[0].hp -= unit.damage
                             unit.cooldown = 1
                         elif not targets:
                             enemy_tower_world = 1.0 if side == "blue" else 0.0
