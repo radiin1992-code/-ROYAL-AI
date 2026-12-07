@@ -232,9 +232,9 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                 val sameBlockedCommand = command != null &&
                                                     command.optString("card") == blocked &&
                                                     command.optInt("slot", -1) == blockedSlot
-                                                // Never repeat an unconfirmed drag while the same card
-                                                // is still visibly present in the same slot. A timer expiring
-                                                // cannot prove that the game consumed the card.
+                                                // Pause retries briefly, then allow a bounded number of
+                                                // attempts. A timer alone never proves that the game consumed
+                                                // the card; after the retry budget, wait for a hand-slot change.
                                                 if (stillInSlot && sameBlockedCommand &&
                                                     PlacementRetryGuard.shouldBlockRetry(
                                                         command.optString("card"),
