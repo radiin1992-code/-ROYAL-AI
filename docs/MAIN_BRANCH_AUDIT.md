@@ -1,6 +1,6 @@
 # ROYAL AI main-branch audit
 
-Audit baseline: `main` at `1704355d7d722cf88fc813f4658c51c51218d7b6`
+Audit baseline: `main` at `a4c5ac141cea5cdd9c46f902f4fd32eb973cef39`
 (2026-12-07). This is a source review, not a physical-device acceptance report.
 
 ## Confirmed architecture
@@ -63,6 +63,19 @@ Audit baseline: `main` at `1704355d7d722cf88fc813f4658c51c51218d7b6`
 15. **Python screenshot observer alignment.** The offline screenshot observer now rejects portrait frames, uses the landscape hand/elixir geometry, and reads the centered match clock rather than a top-right crop. Card-template ambiguity is calculated between distinct card identities (not scale variants of the same template), and a single card template cannot fill multiple hand slots. Regression coverage was added for landscape validation, centered clock geometry, and duplicate template assignment.
 
 14. **Landscape gameplay guard.** The live game frame, hand-card slot mapping, arena coordinates, and card-selection verification now all require landscape screenshots. Python also rejects portrait dimensions before it can emit a live command. Regression tests cover accepted landscape geometry and rejected portrait geometry.
+
+## Latest live placement recovery review
+
+- The retry counter and dispatch gate are now connected: after a failed or
+  unconfirmed placement, the same card/slot waits through its cooldown, may
+  retry while fewer than three attempts have been used, and then remains
+  blocked until a fresh hand observation confirms that slot changed.
+- A regression was found and corrected in the Android dispatch condition:
+  the previous outer condition excluded the blocked card/slot forever, even
+  after the cooldown expired. The service now delegates eligibility to the
+  same tested guard used by the Kotlin unit tests.
+- Kotlin tests cover cooldown behavior, retry exhaustion, alternate cards,
+  changed hand slots, invalid slots, and the actual dispatch decision.
 
 ## Sandbox combat correctness fixes
 
