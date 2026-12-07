@@ -57,7 +57,7 @@ class GameAudioCaptureService : Service() {
                 put("last_audio_frame_elapsed_ms", lastReadAt)
                 put("sound_event_age_ms", eventAge)
                 put("sound_event_recent", recent)
-                // No card label is emitted by generic energy/zero-crossing features.
+                // No card label is emitted by generic spectral features.
                 put("card_match", JSONObject.NULL)
                 put("match_confidence", 0.0)
             }
