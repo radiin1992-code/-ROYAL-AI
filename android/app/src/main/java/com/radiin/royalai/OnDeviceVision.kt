@@ -41,13 +41,18 @@ class OnDeviceVision(private val context: Context) {
         private const val HAND_CONFIDENCE = 0.30f
         private const val NMS_IOU = 0.48f
         @Volatile private var assetCheckCache: Boolean? = null
+        @Volatile var lastError: String = "Models have not been checked"
+            private set
 
         fun hasRequiredAssets(context: Context): Boolean {
-            assetCheckCache?.let { return it }
+            if (assetCheckCache == true) return true
             val valid = try {
                 val detectorNames = JSONArray(context.assets.open(DETECTOR_CLASSES).bufferedReader().use { it.readText() })
                 val handNames = JSONArray(context.assets.open(HAND_CLASSES).bufferedReader().use { it.readText() })
-                require(detectorNames.length() > 0 && handNames.length() > 0)
+                require(detectorNames.length() >= 50) { "Detector manifest has ${detectorNames.length()} classes; at least 50 are required" }
+                require(handNames.length() >= 100) { "Hand manifest has ${handNames.length()} classes; at least 100 are required" }
+                require((0 until detectorNames.length()).map { detectorNames.getString(it).trim().lowercase() }.toSet().size == detectorNames.length()) { "Detector manifest contains duplicate labels" }
+                require((0 until handNames.length()).map { handNames.getString(it).trim().lowercase() }.toSet().size == handNames.length()) { "Hand manifest contains duplicate labels" }
                 val detector = Interpreter(mapAsset(context, DETECTOR), Interpreter.Options().setNumThreads(2))
                 val hand = Interpreter(mapAsset(context, HAND), Interpreter.Options().setNumThreads(2))
                 try {
@@ -66,10 +71,12 @@ class OnDeviceVision(private val context: Context) {
                     hand.close()
                 }
                 true
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                lastError = "Model validation failed: ${error.javaClass.simpleName}: ${error.message ?: "no details"}"
                 false
             }
             assetCheckCache = valid
+            if (valid) lastError = "Tensor compatibility passed; real-game recognition accuracy is not established by this check"
             return valid
         }
 
@@ -120,10 +127,16 @@ class OnDeviceVision(private val context: Context) {
             ensureModels()
             val det = detector ?: return null
             val hand = handDetector ?: return null
-            if (frame.width < 500 || frame.height < 250) return null
+            if (frame.width < 500 || frame.height < 250) {
+                lastError = "Screenshot dimensions are too small: ${frame.width}x${frame.height}"
+                return null
+            }
 
             val handSlots = classifyHand(frame, hand)
-            if (handSlots.size != 4 || handSlots.none { it != null }) return null
+            if (handSlots.size != 4 || handSlots.none { it != null }) {
+                lastError = "Hand classifier produced no confident card identity"
+                return null
+            }
 
             val detections = detectArena(frame, det)
             val units = JSONArray()
@@ -157,7 +170,10 @@ class OnDeviceVision(private val context: Context) {
                     put("confidence", d.confidence.toDouble())
                 })
             }
-            val hud = readHud(frame) ?: return null
+            val hud = readHud(frame) ?: run {
+                lastError = "Match timer or elixir meter could not be read confidently"
+                return null
+            }
             JSONObject().apply {
                 put("hand_slots", JSONArray(handSlots))
                 put("units", units)
@@ -166,7 +182,8 @@ class OnDeviceVision(private val context: Context) {
                 put("timer_seconds", hud.second)
                 put("vision_confidence", detections.maxOfOrNull { it.confidence }?.toDouble() ?: 0.0)
             }
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            lastError = "Frame analysis failed: ${error.javaClass.simpleName}: ${error.message ?: "no details"}"
             null
         }
     }
