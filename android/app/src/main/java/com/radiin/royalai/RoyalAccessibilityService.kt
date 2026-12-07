@@ -230,7 +230,15 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                 // Never repeat an unconfirmed drag while the same card
                                                 // is still visibly present in the same slot. A timer expiring
                                                 // cannot prove that the game consumed the card.
-                                                if (stillInSlot && sameBlockedCommand) return@post
+                                                if (stillInSlot && sameBlockedCommand &&
+                                                    PlacementRetryGuard.isCoolingDown(
+                                                        command.optString("card"),
+                                                        command.optInt("slot", -1),
+                                                        blockedCard,
+                                                        blockedSlot,
+                                                        blockedUntilMs,
+                                                        now
+                                                    )) return@post
                                                 if (!stillInSlot) {
                                                     blockedCard = null
                                                     blockedSlot = -1
