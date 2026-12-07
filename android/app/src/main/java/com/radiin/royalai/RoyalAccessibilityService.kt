@@ -200,7 +200,13 @@ class RoyalAccessibilityService : AccessibilityService() {
                                             }
                                             val command = state.optJSONObject("command")
                                             val action = state.optJSONObject("action")
-                                            if (command != null && pendingCard == null &&
+                                            val commandExpiry = command?.optLong("expires_at_ms", 0L) ?: 0L
+                                            val commandFresh = commandExpiry > System.currentTimeMillis() &&
+                                                commandExpiry <= System.currentTimeMillis() + 5000L
+                                            if (command != null && !commandFresh) {
+                                                lastActionStatus = "blocked: command is missing a valid freshness deadline"
+                                            }
+                                            if (command != null && commandFresh && pendingCard == null &&
                                                 command.optString("card") != blockedCard &&
                                                 now - lastGestureAtMs >= 1200L &&
                                                 placementScheduled.compareAndSet(false, true)) {
@@ -230,8 +236,11 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                     mainHandler.postDelayed({
                                                         preview.hide()
                                                         try {
-                                                            if (running && isGameForeground() && pendingCard == null) {
+                                                            if (running && isGameForeground() && pendingCard == null &&
+                                                                System.currentTimeMillis() < commandExpiry) {
                                                                 performPlacement(command)
+                                                            } else {
+                                                                lastActionStatus = "blocked: command expired before gesture dispatch"
                                                             }
                                                         } finally {
                                                             placementScheduled.set(false)

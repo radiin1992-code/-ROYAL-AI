@@ -1,9 +1,8 @@
 """Guarded real-time decision loop.
 
-The runner is independent of the screen-capture/input transport. A platform
-adapter must supply frames and implement place_card(slot, x, y). The repository
-does not yet ship an Android AccessibilityService adapter, so this module alone
-cannot control the official app.
+The runner is a transport-independent integration/test harness. The Android
+application has its own guarded AccessibilityService adapter; this class does
+not call that adapter and cannot control the official app on its own.
 """
 from dataclasses import dataclass
 from typing import Optional
