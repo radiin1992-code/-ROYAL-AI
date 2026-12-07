@@ -176,7 +176,7 @@ class MainActivity : Activity() {
             append(RoyalAccessibilityService.frameWidth)
             append(" x ")
             append(RoyalAccessibilityService.frameHeight)
-            append(if (RoyalAccessibilityService.frameWidth > RoyalAccessibilityService.frameHeight) ", landscape)" else ", portrait)")
+            append(if (RoyalAccessibilityService.frameHeight > RoyalAccessibilityService.frameWidth) ", portrait)" else ", landscape)")
             append("\nLast inference: ")
             append(if (RoyalAccessibilityService.lastInferenceAtMs == 0L) "never" else RoyalAccessibilityService.lastInferenceAtMs.toString())
             append("\nDetections: ")
