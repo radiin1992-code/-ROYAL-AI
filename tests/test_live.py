@@ -11,7 +11,7 @@ class FakeAdvisor:
             action=Action("play", "giant", "left", "back"),
             target=ScreenTarget(.27, .82, "left", "back"),
             observation=Observation(
-                width=576, height=1024, elixir=5, own_hand=["giant"],
+                width=1024, height=576, elixir=5, own_hand=["giant"],
                 hand_slots=["knight", "giant", "zap", "archers"],
                 timer_seconds=143
             )
