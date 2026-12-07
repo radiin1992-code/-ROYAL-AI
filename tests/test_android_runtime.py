@@ -233,6 +233,21 @@ class AndroidRuntimeTests(unittest.TestCase):
         self.assertEqual(result["opponent"]["play_counts"], {})
         self.assertEqual(result["tracked_units"], [])
 
+    def test_non_numeric_velocity_does_not_reach_tactical_engine(self):
+        payload = {
+            "elixir": 5, "timer_seconds": 120,
+            "hand_slots": ["knight", "archers", "fireball", "hog_rider"],
+            "units": [{
+                "name": "hog_rider", "side": "red", "lane": "left",
+                "progress": 0.7, "screen_x": 0.5, "screen_y": 0.6,
+                "velocity_y": "fast",
+            }],
+        }
+        result = json.loads(analyze_state(payload))
+        self.assertTrue(result["ready"])
+        self.assertEqual(result["opponent"]["play_counts"], {})
+        self.assertEqual(result["tracked_units"], [])
+
     def test_malformed_optional_unit_stats_are_dropped_safely(self):
         payload = {
             "elixir": 5, "timer_seconds": 120,
