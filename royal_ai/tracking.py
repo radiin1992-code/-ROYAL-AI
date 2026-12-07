@@ -105,11 +105,12 @@ class ObjectTracker:
             if item_id in matches:
                 track, _ = matches[item_id]
                 elapsed = timestamp - track.last_seen
+                previous_x, previous_y = track.x, track.y
                 if elapsed <= 0:
                     vx = vy = 0.0
                 else:
-                    vx, vy = (x - track.x) / elapsed, (y - track.y) / elapsed
-                distance = math.hypot(x - track.x, y - track.y)
+                    vx, vy = (x - previous_x) / elapsed, (y - previous_y) / elapsed
+                distance = math.hypot(x - previous_x, y - previous_y)
                 status = "tracked"
                 direction = "stationary" if distance < 0.004 else (
                     "left" if abs(vx) > abs(vy) and vx < 0 else
@@ -133,8 +134,8 @@ class ObjectTracker:
             item.update({
                 "track_id": track.track_id,
                 "tracking_status": status,
-                "previous_x": track.x - vx * max(timestamp - track.first_seen, 0.0) if status == "tracked" else None,
-                "previous_y": track.y - vy * max(timestamp - track.first_seen, 0.0) if status == "tracked" else None,
+                "previous_x": previous_x if status == "tracked" else None,
+                "previous_y": previous_y if status == "tracked" else None,
                 "velocity_x": round(vx, 4),
                 "velocity_y": round(vy, 4),
                 "direction": direction,
