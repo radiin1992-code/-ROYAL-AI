@@ -227,10 +227,13 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                 val sameBlockedCommand = command != null &&
                                                     command.optString("card") == blocked &&
                                                     command.optInt("slot", -1) == blockedSlot
-                                                if (stillInSlot && now < blockedUntilMs && sameBlockedCommand) {
+                                                // Never retry the same unconsumed card in the same slot.
+                                                // A timeout cannot prove that the game accepted the move;
+                                                // only a visible hand-slot transition can release this latch.
+                                                if (stillInSlot && sameBlockedCommand) {
                                                     return@post
                                                 }
-                                                if (!stillInSlot || now >= blockedUntilMs) {
+                                                if (!stillInSlot) {
                                                     blockedCard = null
                                                     blockedSlot = -1
                                                     blockedUntilMs = 0L
@@ -244,7 +247,7 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                 lastActionStatus = "blocked: command is missing a valid freshness deadline"
                                             }
                                             if (command != null && commandFresh && pendingCard == null &&
-                                                (command.optString("card") != blockedCard || now >= blockedUntilMs) &&
+                                                (command.optString("card") != blockedCard || command.optInt("slot", -1) != blockedSlot) &&
                                                 now - lastGestureAtMs >= 1200L &&
                                                 placementScheduled.compareAndSet(false, true)) {
                                                 command.put("card", action?.optString("card", "") ?: "")
