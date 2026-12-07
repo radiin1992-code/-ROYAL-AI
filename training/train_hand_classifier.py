@@ -183,7 +183,7 @@ def main():
         device=args.device,
         project=str(output / "runs"),
         name="hand_classifier",
-        patience=10,
+        patience=20,
         workers=4,
         cache=False,
         fliplr=0.0,
