@@ -107,6 +107,7 @@ UNIT_TO_CARD.update({
     "beserker": "berserker",
     "mega_miner": "mighty_miner",
     "snowball": "giant_snowball",
+    "snowball_evo": "giant_snowball_evo",
     "arrow": "arrows",
     "battleram": "battle_ram",
     "bombtower": "bomb_tower",
