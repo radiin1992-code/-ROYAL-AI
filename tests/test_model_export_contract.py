@@ -36,7 +36,7 @@ class ModelExportContractTests(unittest.TestCase):
             artifact.write_bytes(b"royal-ai-model-fixture")
             self.assertEqual(
                 EXPORT.sha256_file(artifact),
-                "3d1f6e1d50e5e9f20b1d3e5bcb9cbbabbbf7f42c5b7d1f1f3a5f8c0b8d7e3a9a",
+                "58e55644c180185b97f75019abcabdbaa5300ecb059dc6e2d5add896846eb342",
             )
 
 
