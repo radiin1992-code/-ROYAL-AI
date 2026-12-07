@@ -15,7 +15,7 @@ object ScreenGeometry {
     }
 
     fun arenaTarget(width: Int, height: Int, normalizedX: Float, normalizedY: Float): Point? {
-        if (!isValidPortrait(width, height)) return null
+        if (!isValidLandscape(width, height)) return null
         if (!normalizedX.isFinite() || !normalizedY.isFinite()) return null
         if (normalizedX !in 0.03f..0.97f || normalizedY !in 0.12f..0.82f) return null
         val point = Point(width * normalizedX, height * normalizedY)
