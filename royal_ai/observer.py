@@ -139,6 +139,7 @@ class ScreenshotObserver:
         if not templates:
             return []
         found = []
+        used_names = set()
         for index, slot_crop in enumerate(self._slot_crops(image, slots)):
             if slot_crop.size == 0 or slot_crop.shape[0] < 8 or slot_crop.shape[1] < 8:
                 found.append(None)
@@ -166,9 +167,11 @@ class ScreenshotObserver:
                 elif template_best_score > second_score:
                     second_score = template_best_score
             # Reject close matches rather than guessing between similar card art.
-            if (best_name is not None and best_score >= self.confidence_threshold
+            if (best_name is not None and best_name not in used_names
+                    and best_score >= self.confidence_threshold
                     and (second_score < 0.0 or best_score - second_score >= 0.035)):
                 found.append(best_name)
+                used_names.add(best_name)
             else:
                 found.append(None)
         return found
