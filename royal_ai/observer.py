@@ -135,6 +135,7 @@ class ScreenshotObserver:
 
     def _match_slots(self, image, region, templates, slots=4):
         import cv2
+        import numpy as np
         if not templates:
             return []
         found = []
