@@ -27,18 +27,18 @@ import kotlin.math.min
  * Expected detector: Ultralytics YOLO detection export, float32 input [1,3,H,W]
  * or [1,H,W,3], output [1,4+C,N] / [1,N,4+C] (YOLOv8/11) or
  * [1,N,5+C] (YOLOv5-style objectness).
- * Expected hand model: float32 image classifier [1,C].
+ * Expected hand model: float32 YOLO detector over the four-card hand crop.
  *
  * Missing, quantized, malformed, or low-confidence models fail closed.
  */
 class OnDeviceVision(private val context: Context) {
     companion object {
         private const val DETECTOR = "royal_ai_detector.tflite"
-        private const val HAND = "royal_ai_hand_classifier.tflite"
+        private const val HAND = "royal_ai_hand_detector.tflite"
         private const val DETECTOR_CLASSES = "royal_ai_detector_classes.json"
         private const val HAND_CLASSES = "royal_ai_hand_classes.json"
         private const val DETECTOR_CONFIDENCE = 0.28f
-        private const val HAND_CONFIDENCE = 0.58f
+        private const val HAND_CONFIDENCE = 0.30f
         private const val NMS_IOU = 0.48f
         @Volatile private var assetCheckCache: Boolean? = null
 
@@ -47,7 +47,7 @@ class OnDeviceVision(private val context: Context) {
             val valid = try {
                 val detectorNames = JSONArray(context.assets.open(DETECTOR_CLASSES).bufferedReader().use { it.readText() })
                 val handNames = JSONArray(context.assets.open(HAND_CLASSES).bufferedReader().use { it.readText() })
-                require(detectorNames.length() >= 50 && handNames.length() >= 100)
+                require(detectorNames.length() > 0 && handNames.length() > 0)
                 val detector = Interpreter(mapAsset(context, DETECTOR), Interpreter.Options().setNumThreads(2))
                 val hand = Interpreter(mapAsset(context, HAND), Interpreter.Options().setNumThreads(2))
                 try {
@@ -55,10 +55,12 @@ class OnDeviceVision(private val context: Context) {
                     require(detector.getOutputTensor(0).dataType() == DataType.FLOAT32)
                     require(detector.getInputTensor(0).shape().size == 4)
                     require(detector.getOutputTensor(0).shape().size == 3)
+                    requireYoloOutput(detector, detectorNames.length())
                     require(hand.getInputTensor(0).dataType() == DataType.FLOAT32)
                     require(hand.getOutputTensor(0).dataType() == DataType.FLOAT32)
                     require(hand.getInputTensor(0).shape().size == 4)
-                    require(hand.getOutputTensor(0).shape().last() == handNames.length())
+                    require(hand.getOutputTensor(0).shape().size == 3)
+                    requireYoloOutput(hand, handNames.length())
                 } finally {
                     detector.close()
                     hand.close()
@@ -69,6 +71,15 @@ class OnDeviceVision(private val context: Context) {
             }
             assetCheckCache = valid
             return valid
+        }
+
+        private fun requireYoloOutput(model: Interpreter, classCount: Int) {
+            val shape = model.getOutputTensor(0).shape()
+            require(shape.size == 3 && shape[0] == 1)
+            val a = shape[1]
+            val b = shape[2]
+            require(a == 4 + classCount || a == 5 + classCount ||
+                    b == 4 + classCount || b == 5 + classCount)
         }
 
         private fun mapAsset(context: Context, name: String): MappedByteBuffer {
@@ -90,7 +101,7 @@ class OnDeviceVision(private val context: Context) {
     private data class Letterbox(val bitmap: Bitmap, val scale: Float, val padX: Float, val padY: Float)
     private data class Geometry(val scale: Float, val padX: Float, val padY: Float)
     private var detector: Interpreter? = null
-    private var handClassifier: Interpreter? = null
+    private var handDetector: Interpreter? = null
     private var detectorNames: List<String> = emptyList()
     private var handNames: List<String> = emptyList()
     private val textRecognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
@@ -98,9 +109,9 @@ class OnDeviceVision(private val context: Context) {
     @Synchronized
     fun close() {
         detector?.close()
-        handClassifier?.close()
+        handDetector?.close()
         detector = null
-        handClassifier = null
+        handDetector = null
     }
 
     @Synchronized
@@ -108,7 +119,7 @@ class OnDeviceVision(private val context: Context) {
         return try {
             ensureModels()
             val det = detector ?: return null
-            val hand = handClassifier ?: return null
+            val hand = handDetector ?: return null
             if (frame.width < 300 || frame.height < 500) return null
 
             val handSlots = classifyHand(frame, hand)
@@ -161,17 +172,20 @@ class OnDeviceVision(private val context: Context) {
     }
 
     private fun ensureModels() {
-        if (detector != null && handClassifier != null) return
+        if (detector != null && handDetector != null) return
         close()
         detectorNames = readNames(DETECTOR_CLASSES)
         handNames = readNames(HAND_CLASSES)
-        require(detectorNames.size >= 50 && handNames.size >= 100)
+        require(detectorNames.isNotEmpty() && handNames.isNotEmpty())
         detector = Interpreter(loadAsset(DETECTOR), Interpreter.Options().setNumThreads(2))
-        handClassifier = Interpreter(loadAsset(HAND), Interpreter.Options().setNumThreads(2))
+        handDetector = Interpreter(loadAsset(HAND), Interpreter.Options().setNumThreads(2))
         validateFloatModel(detector!!)
-        validateFloatModel(handClassifier!!)
+        validateFloatModel(handDetector!!)
         require(detector!!.getInputTensor(0).shape().size == 4)
-        require(handClassifier!!.getInputTensor(0).shape().size == 4)
+        require(handDetector!!.getInputTensor(0).shape().size == 4)
+        requireYoloOutput(detector!!, detectorNames.size)
+        requireYoloOutput(handDetector!!, handNames.size)
+        requireYoloOutput(handDetector!!, handNames.size)
     }
 
     private fun readNames(asset: String): List<String> {
@@ -246,37 +260,36 @@ class OnDeviceVision(private val context: Context) {
         return kotlin.math.round(ratio * 10f).toInt().coerceIn(0, 10)
     }
 
+    /**
+     * Run the card-bar detector over the bottom hand region and assign detections
+     * to the four known card slots. Ambiguous/missing slots remain null.
+     */
     private fun classifyHand(frame: Bitmap, model: Interpreter): List<String?> {
-        val shape = model.getInputTensor(0).shape()
-        require(shape.size == 4 && shape[0] == 1)
-        val channelsFirst = shape[1] == 3
-        val h = if (channelsFirst) shape[2] else shape[1]
-        val w = if (channelsFirst) shape[3] else shape[2]
-        require(h > 0 && w > 0 && model.getOutputTensor(0).shape().last() == handNames.size)
-        val output = Array(1) { FloatArray(handNames.size) }
-        val slots = ArrayList<String?>()
-        // Calibrated to the four actual hand-card centers, not equal screen quarters.
-        // Reference geometry: x = 0.311, 0.498, 0.687, 0.875; y = 0.910.
-        val centers = floatArrayOf(0.311f, 0.498f, 0.687f, 0.875f)
-        for (slot in 0..3) {
-            val left = (frame.width * (centers[slot] - 0.080f)).toInt().coerceIn(0, frame.width - 1)
-            val right = (frame.width * (centers[slot] + 0.080f)).toInt().coerceIn(left + 1, frame.width)
-            val top = (frame.height * 0.865f).toInt().coerceIn(0, frame.height - 1)
-            val bottom = (frame.height * 0.955f).toInt().coerceIn(top + 1, frame.height)
-            val crop = Bitmap.createBitmap(frame, left, top, right - left, bottom - top)
-            try {
-                model.run(imageTensor(crop, w, h, channelsFirst), output)
-                val best = output[0].indices.maxByOrNull { output[0][it] } ?: return emptyList()
-                val confidence = softmaxProbability(output[0], best)
-                slots.add(if (confidence >= HAND_CONFIDENCE) canonicalKey(handNames[best]) else null)
-            } finally {
-                crop.recycle()
-            }
+        val top = (frame.height * 0.755f).toInt().coerceIn(0, frame.height - 1)
+        val crop = Bitmap.createBitmap(frame, 0, top, frame.width, frame.height - top)
+        val detections = try {
+            detectObjects(crop, model, handNames, HAND_CONFIDENCE)
+        } finally {
+            crop.recycle()
         }
-        return slots
+        val centers = floatArrayOf(0.311f, 0.498f, 0.687f, 0.875f)
+        return centers.map { center ->
+            detections
+                .filter { kotlin.math.abs(it.cx - center) <= 0.105f && it.cy in 0.10f..0.95f }
+                .maxByOrNull { it.confidence }
+                ?.let { canonicalKey(it.name) }
+        }
     }
 
-    private fun detectArena(frame: Bitmap, model: Interpreter): List<Detection> {
+    private fun detectArena(frame: Bitmap, model: Interpreter): List<Detection> =
+        detectObjects(frame, model, detectorNames, DETECTOR_CONFIDENCE)
+
+    private fun detectObjects(
+        frame: Bitmap,
+        model: Interpreter,
+        classNames: List<String>,
+        confidenceThreshold: Float
+    ): List<Detection> {
         val shape = model.getInputTensor(0).shape()
         val height: Int
         val width: Int
@@ -294,10 +307,10 @@ class OnDeviceVision(private val context: Context) {
 
         val a = outShape[1]
         val b = outShape[2]
-        val featureFirst = a in (4 + detectorNames.size)..(5 + detectorNames.size)
+        val featureFirst = a in (4 + classNames.size)..(5 + classNames.size)
         val featureCount = if (featureFirst) a else b
         val anchors = if (featureFirst) b else a
-        require(featureCount == 4 + detectorNames.size || featureCount == 5 + detectorNames.size)
+        require(featureCount == 4 + classNames.size || featureCount == 5 + classNames.size)
         val hasObjectness = featureCount == 5 + detectorNames.size
         val candidates = ArrayList<Detection>()
         for (i in 0 until anchors) {
@@ -311,18 +324,18 @@ class OnDeviceVision(private val context: Context) {
             val classOffset = if (hasObjectness) 5 else 4
             var bestIndex = -1
             var bestScore = 0f
-            for (c in detectorNames.indices) {
+            for (c in classNames.indices) {
                 val score = value(classOffset + c) * objectness
                 if (score > bestScore) { bestScore = score; bestIndex = c }
             }
-            if (bestIndex < 0 || bestScore < DETECTOR_CONFIDENCE) continue
+            if (bestIndex < 0 || bestScore < confidenceThreshold) continue
 
             val lb = letterboxGeometry(frame.width, frame.height, width, height)
             val l = ((cx - bw / 2f) - lb.padX) / lb.scale / frame.width
             val t = ((cy - bh / 2f) - lb.padY) / lb.scale / frame.height
             val r = ((cx + bw / 2f) - lb.padX) / lb.scale / frame.width
             val bot = ((cy + bh / 2f) - lb.padY) / lb.scale / frame.height
-            val box = Detection(detectorNames[bestIndex], bestScore,
+            val box = Detection(classNames[bestIndex], bestScore,
                 l.coerceIn(0f,1f), t.coerceIn(0f,1f),
                 r.coerceIn(0f,1f), bot.coerceIn(0f,1f))
             if (box.right > box.left && box.bottom > box.top) candidates.add(box)
