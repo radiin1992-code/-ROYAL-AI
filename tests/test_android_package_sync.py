@@ -13,6 +13,7 @@ class EmbeddedAndroidPackageSyncTests(unittest.TestCase):
             "models.py",
             "opponent.py",
             "android_runtime.py",
+            "tracking.py",
         ):
             with self.subTest(module=name):
                 self.assertEqual((root / name).read_bytes(), (embedded / name).read_bytes())
