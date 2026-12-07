@@ -406,12 +406,19 @@ class OnDeviceVision(private val context: Context) {
         } finally {
             crop.recycle()
         }
-        val centers = floatArrayOf(0.311f, 0.498f, 0.687f, 0.875f)
-        return centers.map { center ->
-            val best = detections
-                .filter { kotlin.math.abs(it.cx - center) <= 0.105f && it.cy in 0.10f..0.95f }
-                .maxByOrNull { it.confidence }
-            HandRecognition(best?.let { canonicalCardName(it.name) }, best?.confidence ?: 0f)
+        val centers = listOf(0.311f, 0.498f, 0.687f, 0.875f)
+        val candidates = detections
+            .filter { it.cy in 0.10f..0.95f }
+            .map {
+                HandSlotAssignment.Candidate(
+                    x = it.cx,
+                    card = canonicalCardName(it.name),
+                    confidence = it.confidence
+                )
+            }
+        val assigned = HandSlotAssignment.assign(candidates, centers, 0.105f)
+        return assigned.map { candidate ->
+            HandRecognition(candidate?.card, candidate?.confidence ?: 0f)
         }
     }
 
