@@ -35,6 +35,31 @@ class AndroidRuntimeTests(unittest.TestCase):
         runtime.reset_match()
         self.assertEqual(runtime._observe_hand_transition(initial), 0)
 
+    def test_player_play_count_survives_unrecognized_unchanged_hand_slot(self):
+        from royal_ai import android_runtime as runtime
+        runtime.reset_match()
+        initial = ["knight", None, "fireball", "hog_rider"]
+        changed = ["knight", None, "fireball", "musketeer"]
+        self.assertEqual(runtime._observe_hand_transition(initial), 0)
+        self.assertEqual(runtime._observe_hand_transition(changed), 0)
+        self.assertEqual(runtime._observe_hand_transition(changed), 1)
+
+    def test_player_play_count_ignores_transition_into_or_out_of_unknown_slot(self):
+        from royal_ai import android_runtime as runtime
+        runtime.reset_match()
+        initial = ["knight", "archers", "fireball", "hog_rider"]
+        unknown_change = ["knight", None, "fireball", "hog_rider"]
+        self.assertEqual(runtime._observe_hand_transition(initial), 0)
+        self.assertEqual(runtime._observe_hand_transition(unknown_change), 0)
+        self.assertEqual(runtime._observe_hand_transition(unknown_change), 0)
+        # Re-establish a fully known baseline before accepting a later play.
+        known = ["knight", "musketeer", "fireball", "hog_rider"]
+        self.assertEqual(runtime._observe_hand_transition(known), 0)
+        self.assertEqual(runtime._observe_hand_transition(known), 0)
+        played = ["knight", "musketeer", "fireball", "mini_pekka"]
+        self.assertEqual(runtime._observe_hand_transition(played), 0)
+        self.assertEqual(runtime._observe_hand_transition(played), 1)
+
     def test_new_match_timer_resets_player_and_opponent_memory(self):
         from royal_ai import android_runtime as runtime
         runtime.reset_match()
