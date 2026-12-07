@@ -112,6 +112,16 @@ class StrategyAgent:
         if not affordable:
             return Action("wait")
 
+        # Do not abandon an unanswered air-only push to place a ground card
+        # in the opposite lane. Wait unless an affordable air-targeting card
+        # or an allied air-targeting unit can actually address the threat.
+        air_threats_all = [u for u in enemies if _is_air_threat(u)]
+        ground_threats_all = [u for u in enemies if not _is_air_threat(u)]
+        allied_air_cover = any(u.air and u.hp > 0 for u in allies)
+        affordable_air_answer = any(card.air for _, card in affordable)
+        if air_threats_all and not ground_threats_all and not allied_air_cover and not affordable_air_answer:
+            return Action("wait")
+
         # A spell is only worthwhile when it hits a meaningful cluster or
         # prevents an imminent high-damage connection.
         enemy_by_lane = {
