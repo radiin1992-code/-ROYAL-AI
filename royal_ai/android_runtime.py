@@ -283,7 +283,8 @@ def analyze_state(payload):
         return json.dumps({"ready": False, "reason": "malformed_json", "command": None})
     if not isinstance(data, dict):
         return json.dumps({"ready": False, "reason": "invalid_state_object", "command": None})
-    if data.get("schema_version", 1) != 1:
+    schema_version = data.get("schema_version", 1)
+    if isinstance(schema_version, bool) or not isinstance(schema_version, int) or schema_version != 1:
         return json.dumps({"ready": False, "reason": "unsupported_schema_version", "command": None})
     observed_at = data.get("observed_at_ms")
     if observed_at is not None:
