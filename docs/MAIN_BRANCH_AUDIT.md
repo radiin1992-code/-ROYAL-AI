@@ -81,6 +81,21 @@ Audit baseline: `main` at `2bfd9f1b88fd44a671287d7c30c0acc271bef996`
 - The screenshot advisor matches persistent troops across frames by card,
   lane and progress, instead of treating a time interval as proof of a new play.
 
+## Latest runtime and CI reliability fixes
+
+- Live action commands now remain valid for 4.5 seconds from the source
+  screenshot. This covers the Android preview and fresh-screenshot card
+  selection verification while remaining below the service's 5-second maximum.
+- Android foreground authorization now prefers the current active window. If
+  that is unavailable, the last Accessibility package event is accepted only
+  while it is at most 1.5 seconds old; stale or future event ages fail closed.
+- Foreground package freshness has focused Kotlin unit tests.
+- Python CI can be started manually. Both workflows no longer cancel an
+  already-running validation job on each new push.
+- Android packaging now runs the Python strategy regression suite before model
+  export and APK assembly, so a build cannot be published with a broken Python
+  strategy package.
+
 ## Model and gameplay limits
 
 - The exporter converts three pinned upstream TFLite checkpoints: troops,
