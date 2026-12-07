@@ -39,7 +39,7 @@ class Layout:
     # whole bar or the filled fraction is measured against the wrong width.
     elixir: Tuple[float, float, float, float] = (0.285, 0.972, 0.955, 0.992)
     arena: Tuple[float, float, float, float] = (0.04, 0.12, 0.96, 0.82)
-    timer: Tuple[float, float, float, float] = (0.78, 0.055, 0.97, 0.12)
+    timer: Tuple[float, float, float, float] = (0.30, 0.04, 0.70, 0.20)
     # Calibrated hand-card centers and rows for the landscape match HUD. These
     # are the same values OnDeviceVision.kt uses, so a template captured from
     # the phone lines up with the crop the classifier sees.
