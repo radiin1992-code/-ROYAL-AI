@@ -22,6 +22,16 @@ class RoyalAccessibilityService : AccessibilityService() {
     companion object {
         @Volatile var running: Boolean = false
         @Volatile var serviceConnected: Boolean = false
+        @Volatile var screenshotStatus: String = "not started"
+        @Volatile var currentForegroundPackage: String = "unknown"
+        @Volatile var lastInferenceAtMs: Long = 0L
+        @Volatile var detectionCount: Int = 0
+        @Volatile var handRecognitionStatus: String = "unknown"
+        @Volatile var gameStateStatus: String = "unknown"
+        @Volatile var lastDecision: String = "none"
+        @Volatile var lastActionStatus: String = "not attempted"
+        @Volatile var lastLatencyMs: Long = 0L
+        @Volatile var lastError: String = "none"
         private const val GAME_PACKAGE = "com.supercell.clashroyale"
 
         fun setAutomationEnabled(enabled: Boolean) {
@@ -58,8 +68,10 @@ class RoyalAccessibilityService : AccessibilityService() {
                 if (!Python.isStarted()) Python.start(AndroidPlatform(applicationContext))
                 Python.getInstance().getModule("royal_ai.android_runtime").callAttr("health_check")
                 pythonReady = true
-            } catch (_: Exception) {
+                lastError = "none"
+            } catch (error: Exception) {
                 pythonReady = false
+                lastError = "Python runtime startup failed: ${error.javaClass.simpleName}: ${error.message}"
             }
         }
         mainHandler.post(loop)
@@ -67,6 +79,7 @@ class RoyalAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         lastPackage = event?.packageName?.toString()
+        currentForegroundPackage = lastPackage ?: "unknown"
     }
 
     override fun onInterrupt() {
@@ -87,6 +100,7 @@ class RoyalAccessibilityService : AccessibilityService() {
 
     private fun isGameForeground(): Boolean {
         val foreground = rootInActiveWindow?.packageName?.toString() ?: lastPackage
+        currentForegroundPackage = foreground ?: "unknown"
         return foreground == GAME_PACKAGE
     }
 
@@ -96,11 +110,14 @@ class RoyalAccessibilityService : AccessibilityService() {
                 pendingCard = null
                 preview.hide()
             }
-            if (running && OnDeviceVision.hasRequiredAssets(applicationContext) &&
+            val modelsReady = OnDeviceVision.hasRequiredAssets(applicationContext)
+            if (running && !modelsReady) lastError = OnDeviceVision.lastError
+            if (running && modelsReady &&
                 pythonReady && Build.VERSION.SDK_INT >= 30 &&
                 isGameForeground() && frameBusy.compareAndSet(false, true)) {
                 takeScreenshot(Display.DEFAULT_DISPLAY, worker, object : TakeScreenshotCallback {
                     override fun onSuccess(screenshot: ScreenshotResult) {
+                        screenshotStatus = "captured"
                         var frame: Bitmap? = null
                         try {
                             val buffer = screenshot.hardwareBuffer
@@ -111,12 +128,30 @@ class RoyalAccessibilityService : AccessibilityService() {
                                 buffer.close()
                             }
                             val copy = frame ?: run {
+                                screenshotStatus = "failed: hardware buffer could not be copied"
+                                lastError = screenshotStatus
                                 frameBusy.set(false)
                                 return
                             }
                             worker.execute {
                                 try {
+                                    val startedAt = SystemClock.elapsedRealtime()
                                     val state = analyzeFrame(copy)
+                                    lastLatencyMs = SystemClock.elapsedRealtime() - startedAt
+                                    if (state != null) {
+                                        lastInferenceAtMs = System.currentTimeMillis()
+                                        detectionCount = state.optJSONArray("units")?.length() ?: 0
+                                        val slotsForStatus = state.optJSONArray("hand_slots")
+                                        handRecognitionStatus = if (slotsForStatus != null &&
+                                            (0 until slotsForStatus.length()).any { !slotsForStatus.isNull(it) }) {
+                                            "recognized"
+                                        } else "uncertain"
+                                        gameStateStatus = if (state.optBoolean("ready", false)) "valid" else
+                                            state.optString("reason", "not ready")
+                                        lastDecision = state.optJSONObject("action")?.toString()
+                                            ?: state.optString("reason", "none")
+                                        lastError = "none"
+                                    }
                                     if (state != null) {
                                         mainHandler.post {
                                             if (!running || !isGameForeground()) return@post
@@ -130,9 +165,13 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                 // Prefer a confirmed hand-slot change. If a gesture was
                                                 // accepted by Android but the game ignored it, release the
                                                 // pending lock after a bounded timeout so the policy can retry.
+                                                if (!sameSlotStillHasCard) {
+                                                    lastActionStatus = "hand slot changed after placement; game consumption observed"
+                                                }
                                                 if (sameSlotStillHasCard &&
                                                     now - pendingAtMs < 3200L) return@post
                                                 if (sameSlotStillHasCard) {
+                                                    lastActionStatus = "unconfirmed: card remained in hand; retry blocked"
                                                     // Latch an unconfirmed placement until the hand slot changes.
                                                     blockedCard = pending
                                                     blockedSlot = pendingSlot
@@ -174,6 +213,7 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                     }.let { "enemy: $it" }
                                                 }
                                                 if (x in 0.03f..0.97f && y in 0.12f..0.82f) {
+                                                    lastActionStatus = "recommendation generated: $card; awaiting selection"
                                                     preview.show(x, y, "AI • $card • $lane • $zone • $enemySummary")
                                                     // Give the player a short visual preview before the
                                                     // guarded gesture. The overlay is non-touchable.
@@ -205,6 +245,8 @@ class RoyalAccessibilityService : AccessibilityService() {
                     }
 
                     override fun onFailure(errorCode: Int) {
+                        screenshotStatus = "failed: Android screenshot error $errorCode"
+                        lastError = screenshotStatus
                         frameBusy.set(false)
                     }
                 })
@@ -218,7 +260,11 @@ class RoyalAccessibilityService : AccessibilityService() {
         lastFrameWidth = bitmap.width
         lastFrameHeight = bitmap.height
         // No move is possible until both trained models and tensor decoders exist.
-        val state = vision.analyze(bitmap) ?: return null
+        val state = vision.analyze(bitmap) ?: run {
+            lastError = OnDeviceVision.lastError
+            gameStateStatus = "vision rejected frame"
+            return null
+        }
         // Audio is a secondary timing cue only. It never names a card by itself.
         state.put("audio_observation", GameAudioCaptureService.snapshot())
         return try {
@@ -227,7 +273,9 @@ class RoyalAccessibilityService : AccessibilityService() {
                 .callAttr("analyze_state", state.toString())
                 .toString()
             JSONObject(result)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            lastError = "Python game-state analysis failed: ${error.javaClass.simpleName}: ${error.message}"
+            gameStateStatus = "invalid"
             null
         }
     }
@@ -315,6 +363,7 @@ class RoyalAccessibilityService : AccessibilityService() {
             // Use the game's native two-tap flow after Android confirms the
             // selection tap was dispatched, rather than silently aborting.
             val selected = dispatchTap(startX, startY, onCompleted = {
+                lastActionStatus = "card-selection gesture dispatched; awaiting visual verification"
                 // Android accepting the tap is not proof that Clash Royale
                 // selected the card. Capture a fresh frame and require visual
                 // confirmation before sending the arena tap.
@@ -371,8 +420,10 @@ class RoyalAccessibilityService : AccessibilityService() {
                     if (!running || !isGameForeground() || pendingCard != card) {
                         clearPendingGesture(card)
                     } else if (selected == true) {
+                        lastActionStatus = "card selection visually confirmed; arena tap pending"
                         val placed = dispatchTap(endX, endY, onCompleted = {
                             lastGestureAtMs = SystemClock.elapsedRealtime()
+                            lastActionStatus = "arena gesture callback completed; awaiting next-frame hand verification"
                             gestureBusy.set(false)
                         }, onCancelled = {
                             clearPendingGesture(card)
