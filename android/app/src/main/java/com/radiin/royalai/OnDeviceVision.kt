@@ -37,7 +37,7 @@ class OnDeviceVision(private val context: Context) {
         private const val HAND = "royal_ai_hand_classifier.tflite"
         private const val DETECTOR_CLASSES = "royal_ai_detector_classes.json"
         private const val HAND_CLASSES = "royal_ai_hand_classes.json"
-        private const val DETECTOR_CONFIDENCE = 0.38f
+        private const val DETECTOR_CONFIDENCE = 0.28f
         private const val HAND_CONFIDENCE = 0.58f
         private const val NMS_IOU = 0.48f
         @Volatile private var assetCheckCache: Boolean? = null
