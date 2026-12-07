@@ -181,6 +181,30 @@ class AdvisorPerceptionTests(unittest.TestCase):
             self.assertEqual(advice.action.card, "fireball")
             self.assertEqual(advice.action.placement, "spell_cluster")
 
+    def test_opponent_elixir_regenerates_between_visible_card_plays(self):
+        class FakeObserver:
+            layout = Layout()
+            timer = 150
+
+            def observe(self, _source):
+                return Observation(
+                    width=WIDTH, height=HEIGHT, elixir=5,
+                    own_hand=["giant"], hand_slots=["giant"],
+                    timer_seconds=self.timer, visible_units=[],
+                )
+
+        with tempfile.TemporaryDirectory() as folder:
+            observer = FakeObserver()
+            memory = OpponentMemory(Path(folder) / "memory.json")
+            advisor = ScreenshotAdvisor(observer=observer, opponent_memory=memory)
+            advisor.start_match("elixir-clock")
+            advisor.analyze("frame")
+            before = memory.estimate()["opponent_elixir_estimate"]
+            observer.timer = 140
+            advisor.analyze("frame")
+            after = memory.estimate()["opponent_elixir_estimate"]
+            self.assertGreater(after, before)
+
     def test_opponent_play_memory_does_not_repeat_when_timer_is_unreadable(self):
         class FakeObserver:
             layout = Layout()
