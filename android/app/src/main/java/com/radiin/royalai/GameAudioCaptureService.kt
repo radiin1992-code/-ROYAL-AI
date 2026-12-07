@@ -246,6 +246,7 @@ class GameAudioCaptureService : Service() {
         val nyquistBins = size / 2
         val bandEnergy = DoubleArray(8)
         var totalEnergy = 0.0
+        var magnitudeSum = 0.0
         var weightedFrequency = 0.0
         for (bin in 1..nyquistBins) {
             val magnitudeSquared = real[bin] * real[bin] +
@@ -254,12 +255,13 @@ class GameAudioCaptureService : Service() {
             val magnitude = kotlin.math.sqrt(magnitudeSquared)
             val frequency = bin.toDouble() * sampleRate / size
             totalEnergy += magnitudeSquared
+            magnitudeSum += magnitude
             weightedFrequency += frequency * magnitude
             val band = minOf(7, ((bin - 1) * 8) / nyquistBins)
             bandEnergy[band] += magnitudeSquared
         }
-        val centroid = if (totalEnergy > 1e-12) {
-            weightedFrequency / bandEnergy.sumOf { kotlin.math.sqrt(it) }.coerceAtLeast(1e-12)
+        val centroid = if (magnitudeSum > 1e-12) {
+            weightedFrequency / magnitudeSum
         } else 0.0
         val normalized = if (totalEnergy > 1e-12) {
             DoubleArray(8) { bandEnergy[it] / totalEnergy }
