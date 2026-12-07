@@ -340,10 +340,9 @@ class RoyalAccessibilityService : AccessibilityService() {
             val basicMode = command.optBoolean("basic_mode", false)
             val frameWidth = lastFrameWidth
             val frameHeight = lastFrameHeight
-            // AccessibilityService resources can retain ROYAL AI's portrait
-            // configuration while Clash Royale is landscape. For vision moves,
-            // gesture coordinates must use the exact screenshot dimensions;
-            // comparing them to the service's resource metrics rejects every move.
+            // AccessibilityService resources may not reflect the game's current
+            // display rotation. Vision moves therefore use the exact portrait
+            // screenshot dimensions for both card and arena coordinates.
             val width: Float
             val height: Float
             if (basicMode) {
