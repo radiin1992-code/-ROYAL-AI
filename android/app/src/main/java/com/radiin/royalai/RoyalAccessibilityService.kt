@@ -285,11 +285,24 @@ class RoyalAccessibilityService : AccessibilityService() {
             pendingSlot = slot
             pendingAtMs = SystemClock.elapsedRealtime()
 
+            // The hand detector is not reliable enough to gate a live move:
+            // a valid selected card can disappear from its crop while lifted.
+            // The strategy already validated the exact card, slot and elixir.
+            // Use the game's native two-tap flow after Android confirms the
+            // selection tap was dispatched, rather than silently aborting.
             val selected = dispatchTap(startX, startY, onCompleted = {
                 mainHandler.postDelayed({
-                    verifyCardSelection(
-                        card, slot, startX, startY, endX, endY, attempt = 0
-                    )
+                    if (!running || !isGameForeground() || pendingCard != card) {
+                        clearPendingGesture(card)
+                    } else {
+                        val placed = dispatchTap(endX, endY, onCompleted = {
+                            lastGestureAtMs = SystemClock.elapsedRealtime()
+                            gestureBusy.set(false)
+                        }, onCancelled = {
+                            clearPendingGesture(card)
+                        })
+                        if (!placed) clearPendingGesture(card)
+                    }
                 }, 180L)
             }, onCancelled = {
                 clearPendingGesture(card)
