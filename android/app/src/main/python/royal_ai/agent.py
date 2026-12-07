@@ -71,18 +71,12 @@ class StrategyAgent:
             lane: [u for u in enemies if u.lane == lane]
             for lane in LANES
         }
-        air_threat_active = any(
-            u.name in AIR_UNITS for lane in LANES for u in enemy_by_lane[lane]
-        )
         best = None
         best_score = -1e9
         opponent_low = (opponent_elixir is not None and
                         opponent_elixir + max(0.0, opponent_uncertainty) <= 2.5)
         opponent_cycle = {str(card).lower().replace(" ", "_") for card in opponent_unavailable_cards}
         for name, card in affordable:
-            # Keep ground-only cards in hand while an air push is active.
-            if air_threat_active and not card.air:
-                continue
             for lane in LANES:
                 foes = enemy_by_lane[lane]
                 # Never deploy a ground-only answer against an air-only push.
