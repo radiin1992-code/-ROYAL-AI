@@ -522,6 +522,7 @@ def analyze_state(payload):
     opponent_state = _OPPONENT.update_frame(
         tracked_units, int(data["timer_seconds"]),
         audio_event_recent=audio_event_recent,
+        opponent_side=opponent,
     )
     capture_active = audio_observation.get("capture_active", False)
     opponent_state["audio_capture_active"] = capture_active if isinstance(capture_active, bool) else False
