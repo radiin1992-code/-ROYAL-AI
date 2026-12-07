@@ -1,16 +1,16 @@
 package com.radiin.royalai
 
-/** Shared normalized-screen geometry for landscape Clash Royale screenshots. */
+/** Shared normalized-screen geometry for portrait and landscape Clash Royale screenshots. */
 object ScreenGeometry {
     data class Point(val x: Float, val y: Float)
 
     private val handCenters = floatArrayOf(0.311f, 0.498f, 0.687f, 0.875f)
 
-    fun isValidLandscape(width: Int, height: Int): Boolean =
-        width >= 500 && height >= 250 && width > height
+    fun isValidFrame(width: Int, height: Int): Boolean =
+        width >= 500 && height >= 250
 
     fun cardCenter(width: Int, height: Int, slot: Int): Point? {
-        if (!isValidLandscape(width, height) || slot !in handCenters.indices) return null
+        if (!isValidFrame(width, height) || slot !in handCenters.indices) return null
         return Point(width * handCenters[slot], height * 0.91f)
     }
 
