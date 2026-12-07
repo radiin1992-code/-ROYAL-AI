@@ -354,8 +354,11 @@ class RoyalAccessibilityService : AccessibilityService() {
         val card = command.optString("card", "")
         val x = command.optDouble("x", -1.0)
         val y = command.optDouble("y", -1.0)
+        val expiresAtMs = command.optLong("expires_at_ms", 0L)
         if (card.isBlank() || slot !in 0..3 || !x.isFinite() || !y.isFinite() ||
-            x !in 0.03..0.97 || y !in 0.12..0.82) {
+            x !in 0.03..0.97 || y !in 0.12..0.82 ||
+            expiresAtMs <= System.currentTimeMillis() ||
+            expiresAtMs > System.currentTimeMillis() + 5000L) {
             gestureBusy.set(false)
             return
         }
