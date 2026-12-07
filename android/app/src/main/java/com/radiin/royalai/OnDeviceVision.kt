@@ -199,8 +199,8 @@ class OnDeviceVision(private val context: Context) {
                 lastError = "Tower detector interpreter is unavailable"
                 return null
             }
-            if (!ScreenGeometry.isValidLandscape(frame.width, frame.height)) {
-                lastError = "Expected a landscape match screenshot; received " + frame.width + "x" + frame.height
+            if (!ScreenGeometry.isValidFrame(frame.width, frame.height)) {
+                lastError = "Unsupported match screenshot dimensions; received " + frame.width + "x" + frame.height
                 return null
             }
 
