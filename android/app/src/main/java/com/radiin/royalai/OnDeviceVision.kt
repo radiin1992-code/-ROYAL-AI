@@ -219,21 +219,25 @@ class OnDeviceVision(private val context: Context) {
             handConfidences.put(item?.confidence?.toDouble() ?: 0.0)
         }
 
-        val detections = runCatching {
+        val troopResult = runCatching {
             ensureDetectorModel()
             detectArena(frame, detector ?: error("Troop model unavailable"))
-        }.onFailure {
+        }
+        troopResult.exceptionOrNull()?.let {
             errors.put("troops: ${it.javaClass.simpleName}: ${it.message ?: "unavailable"}")
-        }.getOrNull().orEmpty()
-        sectionStatus.put("troops", if (sectionStatus.optString("troops") == "ok") "ok" else if (errors.toString().contains("troops:")) "error" else "ok")
+        }
+        val detections = troopResult.getOrDefault(emptyList())
+        sectionStatus.put("troops", if (troopResult.isSuccess) "ok" else "error")
 
-        val towerDetections = runCatching {
+        val towerResult = runCatching {
             ensureTowerModel()
             detectObjects(frame, towerDetector ?: error("Tower model unavailable"), towerNames, TOWER_CONFIDENCE)
-        }.onFailure {
+        }
+        towerResult.exceptionOrNull()?.let {
             errors.put("towers: ${it.javaClass.simpleName}: ${it.message ?: "unavailable"}")
-        }.getOrNull().orEmpty()
-        sectionStatus.put("towers", if (errors.toString().contains("towers:")) "error" else "ok")
+        }
+        val towerDetections = towerResult.getOrDefault(emptyList())
+        sectionStatus.put("towers", if (towerResult.isSuccess) "ok" else "error")
 
         val units = JSONArray()
         for (d in detections) {
