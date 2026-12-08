@@ -26,18 +26,23 @@ class ElixirMeterReader(
     private val xEndRatio: Float = 0.955f
 ) {
     fun read(frame: Bitmap): ElixirReading {
-        if (frame.isRecycled || frame.width < minWidth || frame.height < minHeight ||
-            frame.width <= frame.height) {
+        if (frame.isRecycled) return ElixirReading(null, null, 0, "recycled_frame")
+        return readPixels(frame.width, frame.height) { x, y -> frame.getPixel(x, y) }
+    }
+
+    /** Pure pixel-source entry point, allowing deterministic tests without Android Bitmap. */
+    fun readPixels(width: Int, height: Int, pixelAt: (Int, Int) -> Int): ElixirReading {
+        if (width < minWidth || height < minHeight || width <= height) {
             return ElixirReading(null, null, 0, "unsupported_frame_geometry")
         }
-        val y = (frame.height * yRatio).toInt().coerceIn(2, frame.height - 3)
-        val x0 = (frame.width * xStartRatio).toInt().coerceIn(0, frame.width - 1)
-        val x1 = (frame.width * xEndRatio).toInt().coerceIn(x0 + 1, frame.width)
+        val y = (height * yRatio).toInt().coerceIn(2, height - 3)
+        val x0 = (width * xStartRatio).toInt().coerceIn(0, width - 1)
+        val x1 = (width * xEndRatio).toInt().coerceIn(x0 + 1, width)
         var valid = 0
         var filled = 0
         for (x in x0 until x1 step 2) {
             for (dy in -2..2 step 2) {
-                val color = frame.getPixel(x, y + dy)
+                val color = pixelAt(x, y + dy)
                 val red = Color.red(color)
                 val green = Color.green(color)
                 val blue = Color.blue(color)
