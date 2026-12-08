@@ -148,6 +148,9 @@ class RoyalAccessibilityService : AccessibilityService() {
                 blockedSlot = -1
                 blockedUntilMs = 0L
                 blockedAttempts = 0
+                pendingBeforeHand = emptyList()
+                pendingSelectionConfirmed = null
+                pendingArenaGestureDispatched = false
                 gestureBusy.set(false)
                 placementScheduled.set(false)
                 preview.hide()
