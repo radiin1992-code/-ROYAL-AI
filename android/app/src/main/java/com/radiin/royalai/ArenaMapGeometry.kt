@@ -34,7 +34,7 @@ object ArenaMapGeometry {
             y <= 0.76f -> ArenaZone.OWN_MIDDLE
             else -> ArenaZone.OWN_BACK
         }
-        val playable = zone != ArenaZone.OUTSIDE && zone != ArenaZone.RIVER
+        val playable = zone != ArenaZone.OUTSIDE && (zone != ArenaZone.RIVER || lane != ArenaLane.CENTER)
         return ArenaPosition(x, y, zone, lane, playable)
     }
 
