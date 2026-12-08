@@ -63,3 +63,13 @@ The upstream project license applies to the upstream software; it does not
 independently establish ownership or licensing of Clash Royale artwork or
 training imagery. This is an unofficial project and is not affiliated with
 Supercell.
+
+
+## Live-action release gate
+
+The Android runtime additionally requires a held-out evaluation object in the
+model manifest. It is not enough to export the CRBot weights successfully.
+The required metrics and minimum sample counts are documented in
+`android/MODEL_READINESS.md`. The exporter deliberately resets evaluation to
+`not_evaluated` on every checkpoint export so metrics from old weights cannot
+be reused accidentally.
