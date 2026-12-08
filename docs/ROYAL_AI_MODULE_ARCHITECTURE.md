@@ -131,3 +131,13 @@ Each of these modules has a dedicated JVM test class. The arena geometry tests a
 
 
 - `YoloModelRunner.kt`: owns per-frame invocation of an already-loaded TFLite detector: reads tensor dimensions, prepares the input, calls `Interpreter.run`, and delegates output decoding. It does not own model asset loading, provenance validation, or interpreter lifecycle.
+
+
+## Runtime integrations completed in the current branch
+
+- `VisionModelSession.kt` now owns the runtime lifecycle for all three TFLite interpreters and their label maps. `OnDeviceVision` delegates model construction and close operations to this session. Partial initialization is closed on failure; the session is published only after all three models pass tensor and label validation.
+- `RoyalAccessibilityService` records a monotonic capture timestamp and calls `FrameValidator` before perception. Rejected frames do not reach the strategy path.
+- The service snapshots the four-card hand before a placement proposal, records visual card-selection evidence and Android arena-gesture callback separately, then passes before/after observations to `PostActionVerifier`. Only its evidence-based CONFIRMED state is reported as game card consumption. Dispatch callback alone is insufficient.
+- Stopping automation clears pending placement evidence. Frame age is measured with the monotonic clock, not wall-clock time.
+
+These integrations are code-complete in the branch but are not yet certified by a successful Android build or a physical-device match test. The held-out visual/audio data requirements above remain unchanged.
