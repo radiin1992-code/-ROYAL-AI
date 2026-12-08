@@ -344,7 +344,7 @@ class OnDeviceVision(private val context: Context) {
     }
 
 
-    /** Accept OCR only when both the match clock and elixir value are legible. */
+    /** Require a legible match clock; elixir is nullable and blocks strategy when unreadable. */
     private fun readHud(frame: Bitmap): Pair<Int?, Int>? {
         val result = Tasks.await(textRecognizer.process(InputImage.fromBitmap(frame, 0)), 1500, TimeUnit.MILLISECONDS)
         var seconds: Int? = null
