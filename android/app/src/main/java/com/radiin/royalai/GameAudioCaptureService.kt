@@ -36,6 +36,11 @@ class GameAudioCaptureService : Service() {
         private const val NOTIFICATION_ID = 7403
         @Volatile var isCapturing: Boolean = false
             private set
+        @Volatile var captureStatus: String = "not enabled"
+            private set
+        @Volatile var captureError: String = "none"
+            private set
+        @Volatile private var capturedFrames: Long = 0L
         @Volatile private var rmsValue: Double = 0.0
         @Volatile private var peakValue: Double = 0.0
         @Volatile private var spectralCentroidValue: Double = 0.0
@@ -49,6 +54,14 @@ class GameAudioCaptureService : Service() {
             val recent = eventAge in 0L..1500L
             return JSONObject().apply {
                 put("capture_active", isCapturing)
+                put("capture_status", when {
+                    !isCapturing -> captureStatus
+                    lastReadAt == 0L -> "capture started; waiting for playback"
+                    recent -> "sound activity detected"
+                    else -> "capturing; no clear sound event"
+                })
+                put("capture_error", captureError)
+                put("captured_frames", capturedFrames)
                 put("rms", rmsValue)
                 put("peak", peakValue)
                 put("spectral_centroid_hz", spectralCentroidValue)
@@ -80,9 +93,13 @@ class GameAudioCaptureService : Service() {
             intent?.getParcelableExtra(EXTRA_RESULT_DATA)
         }
         if (resultCode == 0 || resultData == null) {
+            captureStatus = "permission data missing"
+            captureError = "MediaProjection consent was not returned"
             stopSelf()
             return START_NOT_STICKY
         }
+        captureStatus = "starting"
+        captureError = "none"
         try {
             createNotificationChannel()
             val notification = buildNotification()
@@ -99,7 +116,9 @@ class GameAudioCaptureService : Service() {
                 }
             }, android.os.Handler(mainLooper))
             startPlaybackCapture()
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            captureError = "${error.javaClass.simpleName}: ${error.message ?: "audio capture failed"}"
+            captureStatus = "failed"
             stopCapture()
             stopSelf()
         }
@@ -111,6 +130,8 @@ class GameAudioCaptureService : Service() {
             val info = packageManager.getApplicationInfo("com.supercell.clashroyale", 0)
             if (Build.VERSION.SDK_INT >= 24) info.uid else info.uid
         } catch (_: PackageManager.NameNotFoundException) {
+            captureStatus = "Clash Royale is not installed"
+            captureError = "Package com.supercell.clashroyale was not found"
             stopSelf()
             return
         }
@@ -141,6 +162,8 @@ class GameAudioCaptureService : Service() {
         keepReading = true
         audioRecord.startRecording()
         isCapturing = true
+        captureStatus = "capturing; waiting for game playback"
+        capturedFrames = 0L
         captureThread = Thread({ readLoop(audioRecord, sampleRate) }, "RoyalAIGameAudio").apply { start() }
     }
 
@@ -173,11 +196,13 @@ class GameAudioCaptureService : Service() {
             spectralCentroidValue = spectrum.first
             spectralBandsValue = spectrum.second
             lastReadAt = now
+            capturedFrames += 1L
             val aboveNoise = rms > 0.012 && peak > 0.035
             if (aboveNoise && !wasAboveNoise) lastEventAt = now
             wasAboveNoise = aboveNoise
         }
         isCapturing = false
+        if (captureStatus.startsWith("capturing")) captureStatus = "capture stopped"
     }
 
     private fun stopCapture() {
@@ -188,6 +213,7 @@ class GameAudioCaptureService : Service() {
         try { projection?.stop() } catch (_: Exception) { }
         projection = null
         isCapturing = false
+        if (captureStatus == "starting" || captureStatus.startsWith("capturing")) captureStatus = "stopped"
         captureThread?.interrupt()
         captureThread = null
     }
