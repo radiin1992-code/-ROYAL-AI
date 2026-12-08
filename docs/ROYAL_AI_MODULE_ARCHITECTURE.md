@@ -114,3 +114,6 @@ Corresponding JVM tests are in `android/app/src/test/java/com/radiin/royalai/` f
 - `TowerHealthReader.kt`: spatially parses an unambiguous numeric OCR label near a detected tower. It does not yet infer HP from bar fill or validate max HP against tower level; absent/ambiguous OCR stays null.
 
 Each of these modules has a dedicated JVM test class. The arena geometry tests also cover the center lane as a valid ground area; lane classification is descriptive and does not itself make the center unplayable.
+
+
+- `HandCardRecognizer.kt`: owns the bottom-hand crop and maps detector outputs to four stable card slots. The TFLite inference callback and canonical-name resolver are injected; missing/low-quality slots remain unknown. `OnDeviceVision` now delegates its hand crop/slot assignment to this component.
