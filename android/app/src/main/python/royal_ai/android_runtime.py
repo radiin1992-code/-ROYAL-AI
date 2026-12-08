@@ -344,8 +344,12 @@ def analyze_state(payload):
         if (isinstance(width, bool) or not isinstance(width, int) or width < 500
                 or isinstance(height, bool) or not isinstance(height, int) or height < 250):
             return json.dumps({"ready": False, "reason": "invalid_screen_geometry", "command": None})
-        expected_orientation = "landscape" if width > height else "portrait"
-        if data.get("orientation", expected_orientation) != expected_orientation:
+        # The calibrated Clash Royale match HUD, hand slots, elixir bar and
+        # arena coordinates are landscape-specific. Portrait frames are not
+        # transformed, so reject them instead of generating wrong touch points.
+        if width <= height:
+            return json.dumps({"ready": False, "reason": "unsupported_portrait_match_frame", "command": None})
+        if data.get("orientation", "landscape") != "landscape":
             return json.dumps({"ready": False, "reason": "orientation_geometry_mismatch", "command": None})
     phase = data.get("match_phase")
     if phase is not None and phase not in ("opening", "normal", "double_elixir", "overtime_or_finished"):
