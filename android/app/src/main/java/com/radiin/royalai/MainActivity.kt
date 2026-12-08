@@ -69,13 +69,10 @@ class MainActivity : Activity() {
                 if (!RoyalAccessibilityService.serviceConnected) {
                     Toast.makeText(this@MainActivity, "اول Accessibility را برای ROYAL AI فعال کن", Toast.LENGTH_LONG).show()
                     startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                } else if (!OnDeviceVision.hasRequiredAssets(this@MainActivity)) {
-                    Toast.makeText(this@MainActivity, "مدل‌های معتبر تشخیص زمین و دست هنوز نصب نیستند؛ اجرای حدسی غیرفعال است", Toast.LENGTH_LONG).show()
-                    refresh()
                 } else {
                     RoyalAccessibilityService.setAutomationEnabled(true)
                     refresh()
-                    Toast.makeText(this@MainActivity, "Live AI started. Keep the game visible and monitor the live diagnostics.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, "در حال راه‌اندازی موتور و بررسی مدل‌ها؛ تا آماده‌شدن هیچ حرکتی انجام نمی‌شود.", Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -153,14 +150,16 @@ class MainActivity : Activity() {
     private fun refresh() {
         val enabled = RoyalAccessibilityService.running
         val connected = RoyalAccessibilityService.serviceConnected
-        val visionReady = OnDeviceVision.hasRequiredAssets(this)
+        val visionReady = RoyalAccessibilityService.modelValidationStatus == "ready"
         val pythonStatus = RoyalAccessibilityService.pythonRuntimeStatus
-        armButton.isEnabled = connected && visionReady && pythonStatus == "ready"
+        armButton.isEnabled = connected
         status.text = when {
             enabled -> "LIVE AI ACTIVE — GAMEPLAY PERCEPTION IS STILL UNCALIBRATED"
             !connected -> "Accessibility service is OFF"
-            !visionReady -> "Required model assets are missing or incompatible"
-            pythonStatus != "ready" -> "Python runtime: $pythonStatus"
+            pythonStatus.startsWith("failed") -> "Python runtime: $pythonStatus"
+            RoyalAccessibilityService.modelValidationStatus == "failed" -> "Model validation failed"
+            pythonStatus != "ready" -> "Accessibility connected — runtime: $pythonStatus"
+            !visionReady -> "Runtime ready; model validation: ${RoyalAccessibilityService.modelValidationStatus}"
             else -> "Model integrity checks passed — ready for live mode"
         }
         details.text = buildString {
@@ -173,6 +172,8 @@ class MainActivity : Activity() {
             append(if (connected) "connected" else "disconnected")
             append("\nPython runtime: ")
             append(RoyalAccessibilityService.pythonRuntimeStatus)
+            append("\nModel validation: ")
+            append(RoyalAccessibilityService.modelValidationStatus)
             append("\nForeground package: ")
             append(RoyalAccessibilityService.currentForegroundPackage)
             append("\nScreenshot: ")
