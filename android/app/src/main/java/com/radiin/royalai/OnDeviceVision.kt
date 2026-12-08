@@ -373,27 +373,47 @@ class OnDeviceVision(private val context: Context) {
      * this tiny HUD element; the bar is a direct visual measurement.
      */
     private fun readElixirBar(frame: Bitmap): Int? {
-        if (frame.width < 700 || frame.height < 350) return null
-        val y = (frame.height * 0.981f).toInt().coerceIn(2, frame.height - 3)
-        val x0 = (frame.width * 0.285f).toInt().coerceIn(0, frame.width - 1)
-        val x1 = (frame.width * 0.955f).toInt().coerceIn(x0 + 1, frame.width)
-        var valid = 0
-        var filled = 0
-        for (x in x0 until x1 step 2) {
-            for (dy in -2..2 step 2) {
-                val color = frame.getPixel(x, y + dy)
+        if (frame.width < 500 || frame.height < 250) return null
+
+        // Clash Royale's elixir meter is in the lower-left HUD, beside the
+        // four-card hand. The previous implementation sampled x=28.5%-95.5%,
+        // which mostly covered the card art and could never reliably measure
+        // elixir. Search only the dedicated lower-left HUD area instead.
+        val x0 = (frame.width * 0.025f).toInt().coerceIn(0, frame.width - 1)
+        val x1 = (frame.width * 0.285f).toInt().coerceIn(x0 + 1, frame.width)
+        val y0 = (frame.height * 0.875f).toInt().coerceIn(0, frame.height - 1)
+        val y1 = (frame.height * 0.985f).toInt().coerceIn(y0 + 1, frame.height)
+
+        var firstFilled = -1
+        var lastFilled = -1
+        var filledColumns = 0
+        val sampledColumns = 96
+        for (column in 0 until sampledColumns) {
+            val x = x0 + ((x1 - x0 - 1) * column / (sampledColumns - 1))
+            var magentaSamples = 0
+            for (row in 0 until 9) {
+                val y = y0 + ((y1 - y0 - 1) * row / 8)
+                val color = frame.getPixel(x, y)
                 val r = Color.red(color)
                 val g = Color.green(color)
                 val b = Color.blue(color)
-                if (b > 65 && g < 150) {
-                    valid++
-                    if (r > 145 && b > 105 && r > g * 1.25f && b > g * 1.15f) filled++
+                if (r > 135 && b > 105 && r > g * 1.22f && b > g * 1.12f) {
+                    magentaSamples++
                 }
             }
+            if (magentaSamples >= 2) {
+                if (firstFilled < 0) firstFilled = column
+                lastFilled = column
+                filledColumns++
+            }
         }
-        if (valid < 80) return null
-        val ratio = filled.toFloat() / valid.toFloat()
-        if (!ratio.isFinite() || ratio !in 0f..1f) return null
+        if (filledColumns < 5 || firstFilled < 0 || lastFilled < firstFilled) return null
+
+        // Normalize the detected horizontal fill span against the HUD width.
+        // Keep a conservative clamp; this is a visual estimate, not OCR.
+        val span = (lastFilled - firstFilled + 1).toFloat() / sampledColumns
+        val ratio = (span / 0.78f).coerceIn(0f, 1f)
+        if (!ratio.isFinite()) return null
         return kotlin.math.round(ratio * 10f).toInt().coerceIn(0, 10)
     }
 
