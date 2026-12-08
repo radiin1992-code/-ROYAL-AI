@@ -67,8 +67,9 @@ class RoyalAccessibilityService : AccessibilityService() {
             when (intent?.action) {
                 ACTION_SET_AUTOMATION -> {
                     val enable = intent.getBooleanExtra(EXTRA_ENABLED, false)
+                    if (enable && !running) runtimeStartRequested = true
+                    if (!enable) runtimeStartRequested = false
                     running = enable
-                    runtimeStartRequested = enable
                     if (!enable) {
                         pendingCard = null
                         pendingSlot = -1
@@ -177,17 +178,16 @@ class RoyalAccessibilityService : AccessibilityService() {
         if (previewDelegate.isInitialized()) {
             mainHandler.post { runCatching { preview.hide() } }
         }
+        publishStatus()
     }
 
     override fun onDestroy() {
         serviceConnected = false
         running = false
-        publishStatus()
         pythonReady = false
         pythonRuntimeStatus = "stopped"
         modelValidationStatus = "not started"
         runtimeStartRequested = false
-        running = false
         mainHandler.removeCallbacksAndMessages(null)
         try { unregisterReceiver(commandReceiver) } catch (_: Exception) { }
         // Do not initialize optional components during service teardown.
@@ -198,6 +198,7 @@ class RoyalAccessibilityService : AccessibilityService() {
         if (visionDelegate.isInitialized()) {
             try { vision.close() } catch (_: Exception) { }
         }
+        publishStatus()
         super.onDestroy()
     }
 
@@ -205,6 +206,7 @@ class RoyalAccessibilityService : AccessibilityService() {
         try {
             val statusIntent = Intent(ACTION_SERVICE_STATUS).setPackage(packageName).apply {
                 putExtra("service_connected", serviceConnected)
+                putExtra("status_heartbeat_ms", SystemClock.elapsedRealtime())
                 putExtra("running", running)
                 putExtra("python_runtime_status", pythonRuntimeStatus)
                 putExtra("model_validation_status", modelValidationStatus)
