@@ -5,5 +5,4 @@
     android:notificationTimeout="250"
     android:canRetrieveWindowContent="true"
     android:canTakeScreenshot="true"
-    android:canPerformGestures="true"
     android:accessibilityFlags="flagRetrieveInteractiveWindows" />
