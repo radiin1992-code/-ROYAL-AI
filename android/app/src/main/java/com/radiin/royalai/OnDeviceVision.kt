@@ -194,135 +194,180 @@ class OnDeviceVision(private val context: Context) {
 
     @Synchronized
     fun analyze(frame: Bitmap): JSONObject? {
-        return try {
-            ensureModels()
-            val det = detector ?: return null
-            val hand = handDetector ?: return null
-            val towerModel = towerDetector ?: run {
-                lastError = "Tower detector interpreter is unavailable"
-                return null
-            }
-            if (!ScreenGeometry.isValidFrame(frame.width, frame.height)) {
-                lastError = "Unsupported match screenshot dimensions; received " + frame.width + "x" + frame.height
-                return null
-            }
+        if (!ScreenGeometry.isValidFrame(frame.width, frame.height)) {
+            lastError = "Unsupported match screenshot dimensions; received ${frame.width}x${frame.height}"
+            return null
+        }
 
-            val handRecognition = classifyHand(frame, hand)
-            val handSlots = handRecognition.map { it.card }
-            if (handSlots.size != 4 || handSlots.none { it != null }) {
-                lastError = "Hand classifier produced no confident card identity"
-                return null
-            }
-            val handSlotConfidences = JSONArray(handRecognition.map { it.confidence.toDouble() })
+        // Each perception subsystem is isolated. A missed hand must not prevent
+        // arena, tower, or HUD diagnostics from being returned for this frame.
+        val errors = JSONArray()
+        val sectionStatus = JSONObject()
 
-            val detections = detectArena(frame, det)
-            val towerDetections = detectObjects(frame, towerModel, towerNames, TOWER_CONFIDENCE)
-            val units = JSONArray()
-            val visibleTowers = JSONArray()
-            for (d in detections) {
-                val y = d.cy
-                // Ignore detections outside the arena; side is estimated from half.
-                if (y < 0.08f || y > 0.82f) continue
-                val rawName = canonicalKey(d.name)
-                // Ownership must not be inferred from which half of the arena a
-                // troop currently occupies: units routinely cross the river.
-                // Prefer explicit dataset ownership, then inspect the colored
-                // health bar above the detected unit. Unknown ownership is
-                // discarded rather than misclassified as an enemy deployment.
-                val side = when {
-                    rawName.startsWith("ally_") -> "blue"
-                    rawName.startsWith("enemy_") -> "red"
-                    else -> inferSideFromHealthBar(frame, d) ?: continue
-                }
-                val lane = if (d.cx < 0.5f) "left" else "right"
-                val normalizedName = normalizeUnitName(rawName)
-                units.put(JSONObject().apply {
-                    put("name", normalizedName)
-                    put("side", side)
-                    put("lane", lane)
-                    put("progress", if (side == "blue") 1f - y else y)
-                    // Preserve exact normalized screen coordinates so the tactical
-                    // planner can place defenders relative to the live threat and
-                    // center spells on the detected cluster, not a fixed lane point.
-                    put("screen_x", d.cx.toDouble())
-                    put("screen_y", d.cy.toDouble())
-                    put("confidence", d.confidence.toDouble())
-                })
+        val handRecognition = runCatching {
+            ensureHandModel()
+            classifyHand(frame, handDetector ?: error("Hand model unavailable"))
+        }.onFailure {
+            errors.put("hand: ${it.javaClass.simpleName}: ${it.message ?: "unavailable"}")
+        }.getOrNull()
+        sectionStatus.put("hand", if (handRecognition != null && handRecognition.any { it.card != null }) "ok" else "unavailable")
+        val handSlots = JSONArray()
+        val handConfidences = JSONArray()
+        for (index in 0 until 4) {
+            val item = handRecognition?.getOrNull(index)
+            handSlots.put(item?.card ?: JSONObject.NULL)
+            handConfidences.put(item?.confidence?.toDouble() ?: 0.0)
+        }
+
+        val detections = runCatching {
+            ensureDetectorModel()
+            detectArena(frame, detector ?: error("Troop model unavailable"))
+        }.onFailure {
+            errors.put("troops: ${it.javaClass.simpleName}: ${it.message ?: "unavailable"}")
+        }.getOrNull().orEmpty()
+        sectionStatus.put("troops", if (sectionStatus.optString("troops") == "ok") "ok" else if (errors.toString().contains("troops:")) "error" else "ok")
+
+        val towerDetections = runCatching {
+            ensureTowerModel()
+            detectObjects(frame, towerDetector ?: error("Tower model unavailable"), towerNames, TOWER_CONFIDENCE)
+        }.onFailure {
+            errors.put("towers: ${it.javaClass.simpleName}: ${it.message ?: "unavailable"}")
+        }.getOrNull().orEmpty()
+        sectionStatus.put("towers", if (errors.toString().contains("towers:")) "error" else "ok")
+
+        val units = JSONArray()
+        for (d in detections) {
+            val y = d.cy
+            if (y < 0.08f || y > 0.82f) continue
+            val rawName = canonicalKey(d.name)
+            val side = when {
+                rawName.startsWith("ally_") -> "blue"
+                rawName.startsWith("enemy_") -> "red"
+                else -> inferSideFromHealthBar(frame, d) ?: continue
             }
-            for (d in towerDetections) {
-                if (d.cy < 0.08f || d.cy > 0.92f) continue
-                val rawName = canonicalKey(d.name)
-                val side = when {
-                    rawName.startsWith("ally_") || rawName.startsWith("blue_") -> "blue"
-                    rawName.startsWith("enemy_") || rawName.startsWith("red_") -> "red"
-                    else -> null
-                }
-                val type = when {
-                    rawName.contains("king") -> "king"
-                    rawName.contains("princess") -> "princess"
-                    else -> "unknown"
-                }
-                visibleTowers.put(JSONObject().apply {
-                    put("name", rawName)
-                    put("type", type)
-                    put("side", side ?: JSONObject.NULL)
-                    put("screen_x", d.cx.toDouble())
-                    put("screen_y", d.cy.toDouble())
-                    put("confidence", d.confidence.toDouble())
-                    put("hp", JSONObject.NULL)
-                })
+            units.put(JSONObject().apply {
+                put("name", normalizeUnitName(rawName))
+                put("side", side)
+                put("lane", if (d.cx < 0.5f) "left" else "right")
+                put("progress", if (side == "blue") 1f - y else y)
+                put("screen_x", d.cx.toDouble())
+                put("screen_y", d.cy.toDouble())
+                put("confidence", d.confidence.toDouble())
+            })
+        }
+
+        val visibleTowers = JSONArray()
+        for (d in towerDetections) {
+            if (d.cy < 0.08f || d.cy > 0.92f) continue
+            val rawName = canonicalKey(d.name)
+            val side = when {
+                rawName.startsWith("ally_") || rawName.startsWith("blue_") -> "blue"
+                rawName.startsWith("enemy_") || rawName.startsWith("red_") -> "red"
+                else -> null
             }
-            val hud = readHud(frame) ?: run {
-                lastError = "Match timer could not be read confidently"
-                return null
+            val type = when {
+                rawName.contains("king") -> "king"
+                rawName.contains("princess") -> "princess"
+                else -> "unknown"
             }
-            JSONObject().apply {
-                put("schema_version", 1)
-                put("observed_at_ms", System.currentTimeMillis())
-                put("screen_width", frame.width)
-                put("screen_height", frame.height)
-                put("orientation", if (frame.width > frame.height) "landscape" else "portrait")
-                put("match_phase", when {
-                    hud.second > 120 -> "opening"
-                    hud.second > 60 -> "normal"
-                    hud.second > 0 -> "double_elixir"
-                    else -> "overtime_or_finished"
-                })
-                put("hand_slots", JSONArray(handSlots))
-                put("hand_slot_confidences", handSlotConfidences)
-                put("available_cards", JSONArray(handSlots.filterNotNull()))
-                put("units", units)
-                put("towers", visibleTowers)
-                put("player_side", "blue")
-                put("elixir", hud.first ?: JSONObject.NULL)
-                put("timer_seconds", hud.second)
-                put("vision_confidence", (detections + towerDetections).maxOfOrNull { it.confidence }?.toDouble() ?: 0.0)
-            }
+            visibleTowers.put(JSONObject().apply {
+                put("name", rawName)
+                put("type", type)
+                put("side", side ?: JSONObject.NULL)
+                put("screen_x", d.cx.toDouble())
+                put("screen_y", d.cy.toDouble())
+                put("confidence", d.confidence.toDouble())
+                put("hp", JSONObject.NULL)
+            })
+        }
+
+        val hud = runCatching { readHud(frame) }.onFailure {
+            errors.put("hud: ${it.javaClass.simpleName}: ${it.message ?: "unavailable"}")
+        }.getOrNull()
+        if (hud?.second == null) errors.put("timer: unreadable")
+        if (hud?.first == null) errors.put("elixir: unreadable")
+        sectionStatus.put("hud", if (hud != null) "partial_or_ok" else "error")
+        sectionStatus.put("timer", if (hud?.second != null) "ok" else "unavailable")
+        sectionStatus.put("elixir", if (hud?.first != null) "estimated" else "unavailable")
+
+        val timer = hud?.second
+        val confidence = (detections + towerDetections).maxOfOrNull { it.confidence } ?: 0f
+        val result = JSONObject().apply {
+            put("schema_version", 1)
+            put("observed_at_ms", System.currentTimeMillis())
+            put("screen_width", frame.width)
+            put("screen_height", frame.height)
+            put("orientation", "landscape")
+            put("match_phase", when {
+                timer == null -> "unknown"
+                timer > 120 -> "opening"
+                timer > 60 -> "normal"
+                timer > 0 -> "double_elixir"
+                else -> "overtime_or_finished"
+            })
+            put("hand_slots", handSlots)
+            put("hand_slot_confidences", handConfidences)
+            put("available_cards", JSONArray((0 until handSlots.length()).mapNotNull {
+                val value = handSlots.optString(it, "")
+                value.takeIf { card -> card.isNotBlank() && card != "null" }
+            }))
+            put("units", units)
+            put("towers", visibleTowers)
+            put("player_side", "blue")
+            put("elixir", hud?.first ?: JSONObject.NULL)
+            put("timer_seconds", timer ?: JSONObject.NULL)
+            put("vision_confidence", confidence.toDouble())
+            put("section_status", sectionStatus)
+            put("analysis_errors", errors)
+            put("recommendation_ready", handRecognition?.count { it.card != null } == 4 &&
+                hud?.first != null && timer != null)
+        }
+        lastError = if (errors.length() == 0) {
+            "Frame analyzed; model confidence still requires real-match validation"
+        } else {
+            (0 until errors.length()).joinToString(" | ") { errors.optString(it) }
+        }
+        return result
+    }
+
+    private fun ensureDetectorModel() {
+        if (detector != null) return
+        detectorNames = readNames(DETECTOR_CLASSES)
+        require(detectorNames.isNotEmpty()) { "Troop label manifest is empty" }
+        detector = createValidatedModel(DETECTOR, detectorNames)
+    }
+
+    private fun ensureHandModel() {
+        if (handDetector != null) return
+        handNames = readNames(HAND_CLASSES)
+        require(handNames.isNotEmpty()) { "Hand label manifest is empty" }
+        handDetector = createValidatedModel(HAND, handNames)
+    }
+
+    private fun ensureTowerModel() {
+        if (towerDetector != null) return
+        towerNames = readNames(TOWER_CLASSES)
+        require(towerNames.isNotEmpty()) { "Tower label manifest is empty" }
+        towerDetector = createValidatedModel(TOWER, towerNames)
+    }
+
+    private fun createValidatedModel(file: String, labels: List<String>): Interpreter {
+        val model = Interpreter(loadAsset(file), Interpreter.Options().setNumThreads(1))
+        try {
+            validateFloatModel(model)
+            require(model.getInputTensor(0).shape().size == 4)
+            requireYoloOutput(model, labels.size)
+            return model
         } catch (error: Exception) {
-            lastError = "Frame analysis failed: ${error.javaClass.simpleName}: ${error.message ?: "no details"}"
-            null
+            model.close()
+            throw error
         }
     }
 
     private fun ensureModels() {
-        if (detector != null && handDetector != null && towerDetector != null) return
-        close()
-        detectorNames = readNames(DETECTOR_CLASSES)
-        handNames = readNames(HAND_CLASSES)
-        towerNames = readNames(TOWER_CLASSES)
-        require(detectorNames.isNotEmpty() && handNames.isNotEmpty() && towerNames.isNotEmpty())
-        detector = Interpreter(loadAsset(DETECTOR), Interpreter.Options().setNumThreads(2))
-        handDetector = Interpreter(loadAsset(HAND), Interpreter.Options().setNumThreads(2))
-        towerDetector = Interpreter(loadAsset(TOWER), Interpreter.Options().setNumThreads(2))
-        validateFloatModel(detector!!)
-        validateFloatModel(handDetector!!)
-        validateFloatModel(towerDetector!!)
-        require(detector!!.getInputTensor(0).shape().size == 4)
-        require(handDetector!!.getInputTensor(0).shape().size == 4)
-        require(towerDetector!!.getInputTensor(0).shape().size == 4)
-        requireYoloOutput(detector!!, detectorNames.size)
-        requireYoloOutput(handDetector!!, handNames.size)
-        requireYoloOutput(towerDetector!!, towerNames.size)
+        ensureDetectorModel()
+        ensureHandModel()
+        ensureTowerModel()
     }
 
     private fun readNames(asset: String): List<String> {
@@ -345,7 +390,7 @@ class OnDeviceVision(private val context: Context) {
 
 
     /** Require a legible match clock; elixir is nullable and blocks strategy when unreadable. */
-    private fun readHud(frame: Bitmap): Pair<Int?, Int>? {
+    private fun readHud(frame: Bitmap): Pair<Int?, Int?> {
         val result = Tasks.await(textRecognizer.process(InputImage.fromBitmap(frame, 0)), 1500, TimeUnit.MILLISECONDS)
         var seconds: Int? = null
         val elixir = readElixirBar(frame)
@@ -364,7 +409,6 @@ class OnDeviceVision(private val context: Context) {
                 }
             }
         }
-        if (seconds == null) return null
         return Pair(elixir, seconds)
     }
 
@@ -456,7 +500,7 @@ class OnDeviceVision(private val context: Context) {
     fun isCardSelected(frame: Bitmap, slot: Int, expectedCard: String): Boolean? {
         if (slot !in 0..3 || !ScreenGeometry.isValidFrame(frame.width, frame.height)) return null
         return try {
-            ensureModels()
+            ensureHandModel()
             val model = handDetector ?: return null
             val top = (frame.height * 0.755f).toInt().coerceIn(0, frame.height - 1)
             val crop = Bitmap.createBitmap(frame, 0, top, frame.width, frame.height - top)
