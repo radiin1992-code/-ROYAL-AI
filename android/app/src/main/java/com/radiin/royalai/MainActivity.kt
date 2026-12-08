@@ -122,7 +122,7 @@ class MainActivity : Activity() {
                 } else {
                     RoyalAccessibilityService.setAutomationEnabled(this@MainActivity, true)
                     refresh()
-                    Toast.makeText(this@MainActivity, "تحلیل زنده و آزمایش جای‌گذاری خودکار کارت شروع شد؛ نتیجه را در گزارش وضعیت می‌بینی.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, "تحلیل زنده شروع شد؛ پیشنهاد کارت روی صفحه بازی نمایش داده می‌شود و کارت را خودت داخل بازی قرار بده.", Toast.LENGTH_LONG).show()
                     diagnosticsHandler.postDelayed({ openClashRoyale() }, 450L)
                 }
             }
@@ -275,7 +275,7 @@ class MainActivity : Activity() {
         // Accessibility page instead of leaving a permanently grey button.
         armButton.isEnabled = true
         status.text = when {
-            enabled -> "LIVE AI + AUTO CARD PLACEMENT TEST ACTIVE"
+            enabled -> "LIVE AI RECOMMENDATIONS ACTIVE"
             permissionEnabled && !connected -> "Accessibility permission is ON, but service is NOT CONNECTED"
             !permissionEnabled -> "Accessibility permission is OFF"
             pythonStatus.startsWith("failed") -> "Python runtime: $pythonStatus"
@@ -375,9 +375,9 @@ class MainActivity : Activity() {
             append(state.getString("last_error", "none") ?: "none")
             append("\n")
             if (!visionReady) {
-                append("تحلیل زنده به مدل‌های سازگار میدان و دست چهار کارتی نیاز دارد. جای‌گذاری خودکار فقط پس از تطبیق نام کارت، شماره خانه، مختصات تازه و اطمینان کافی تلاش می‌شود.")
+                append("تحلیل زنده به مدل‌های سازگار میدان و دست چهار کارتی نیاز دارد. پیشنهادها تا زمان تأیید چشمی، فقط راهنمایی هستند؛ کارت را خودت در بازی انتخاب و قرار بده.")
             } else {
-                append("اعتبارسنجی فایل‌ها و سازگاری تنسورها انجام شده است. حالت آزمایشی می‌تواند کارت پیشنهادی را با Accessibility drag کند؛ تکمیل ژست اندروید به معنی تأیید قطعی ثبت کارت در بازی نیست و باید در مسابقه واقعی بررسی شود.")
+                append("اعتبارسنجی فایل‌ها و سازگاری تنسورها انجام شده است. این نسخه کارت را خودکار لمس یا جابه‌جا نمی‌کند؛ کارت پیشنهادی و محل هدف را روی HUD نشان می‌دهد تا خودت تصمیم بگیری و آن را قرار بدهی.")
             }
         }
     }
