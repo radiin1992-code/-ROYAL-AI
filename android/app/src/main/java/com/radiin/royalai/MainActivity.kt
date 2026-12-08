@@ -86,7 +86,7 @@ class MainActivity : Activity() {
         }
         root.addView(audioButton)
         armButton = Button(this).apply {
-            text = "3. START LIVE AI"
+            text = "3. START LIVE ANALYSIS"
             setOnClickListener {
                 if (!isServiceConnected()) {
                     val enabled = isAccessibilityPermissionEnabled()
@@ -197,6 +197,10 @@ class MainActivity : Activity() {
     }
 
     private fun isAccessibilityPermissionEnabled(): Boolean {
+        val accessibilityMasterEnabled = runCatching {
+            Settings.Secure.getInt(contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 0) == 1
+        }.getOrDefault(false)
+        if (!accessibilityMasterEnabled) return false
         val enabledServices = Settings.Secure.getString(
             contentResolver,
             Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
@@ -217,7 +221,7 @@ class MainActivity : Activity() {
         // Accessibility page instead of leaving a permanently grey button.
         armButton.isEnabled = true
         status.text = when {
-            enabled -> "LIVE AI ACTIVE — GAMEPLAY PERCEPTION IS STILL UNCALIBRATED"
+            enabled -> "LIVE ANALYSIS ACTIVE — REVIEW THE HIGHLIGHTED CARD AND TARGET"
             permissionEnabled && !connected -> "Accessibility permission is ON, but service is NOT CONNECTED"
             !permissionEnabled -> "Accessibility permission is OFF"
             pythonStatus.startsWith("failed") -> "Python runtime: $pythonStatus"
