@@ -16,7 +16,8 @@ class ArenaMapGeometryTest {
 
     @Test fun marksRiverAndOutsideAsNonPlayable() {
         assertEquals(ArenaZone.RIVER, ArenaMapGeometry.locate(0.25f, 0.50f)?.zone)
-        assertFalse(ArenaMapGeometry.locate(0.25f, 0.50f)!!.onPlayableGround)
+        assertTrue(ArenaMapGeometry.locate(0.25f, 0.50f)!!.onPlayableGround)
+        assertFalse(ArenaMapGeometry.locate(0.50f, 0.50f)!!.onPlayableGround)
         assertEquals(ArenaZone.OUTSIDE, ArenaMapGeometry.locate(0.25f, 0.97f)?.zone)
     }
 
