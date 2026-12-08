@@ -1,7 +1,6 @@
 package com.radiin.royalai
 
 import android.graphics.Bitmap
-import android.graphics.Color
 import kotlin.math.round
 
 /**
@@ -43,9 +42,9 @@ class ElixirMeterReader(
         for (x in x0 until x1 step 2) {
             for (dy in -2..2 step 2) {
                 val color = pixelAt(x, y + dy)
-                val red = Color.red(color)
-                val green = Color.green(color)
-                val blue = Color.blue(color)
+                val red = (color ushr 16) and 0xff
+                val green = (color ushr 8) and 0xff
+                val blue = color and 0xff
                 if (blue > 65 && green < 150) {
                     valid++
                     if (red > 145 && blue > 105 &&
