@@ -26,7 +26,7 @@ class PostActionVerifierTest {
 
     @Test fun staleAndMalformedEvidenceCannotConfirm() {
         assertEquals(PlacementVerification.Status.UNKNOWN,
-            PostActionVerifier.verify(PlacementEvidence(true, true, "knight", before, after, 1001)).status)
+            PostActionVerifier.verify(PlacementEvidence(true, true, "knight", before, after, 3501)).status)
         assertEquals(PlacementVerification.Status.UNKNOWN,
             PostActionVerifier.verify(PlacementEvidence(true, true, "knight", before.dropLast(1), after, 100)).status)
     }
