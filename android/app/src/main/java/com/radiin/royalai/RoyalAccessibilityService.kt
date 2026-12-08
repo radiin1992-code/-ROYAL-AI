@@ -67,7 +67,12 @@ class RoyalAccessibilityService : AccessibilityService() {
                 ACTION_SET_AUTOMATION -> {
                     val enable = intent.getBooleanExtra(EXTRA_ENABLED, false)
                     if (enable && !running) runtimeStartRequested = true
-                    if (!enable) runtimeStartRequested = false
+                    if (!enable) {
+                        runtimeStartRequested = false
+                        pendingPlacementKey = ""
+                        stableCandidateKey = ""
+                        stableCandidateFrames = 0
+                    }
                     running = enable
                     if (!enable) hidePreviewIfInitialized()
                     mainHandler.removeCallbacks(loop)
@@ -213,6 +218,7 @@ class RoyalAccessibilityService : AccessibilityService() {
         recordLifecycle("onInterrupt: called by Android")
         running = false
         runtimeStartRequested = false
+        pendingPlacementKey = ""
         mainHandler.removeCallbacks(loop)
         if (previewDelegate.isInitialized()) {
             mainHandler.post { runCatching { preview.hide() } }
@@ -523,7 +529,7 @@ class RoyalAccessibilityService : AccessibilityService() {
                                             if (verdict.allowed) {
                                                 lastActionStatus = "PRE-FLIGHT PASSED • $card • $lane • $zone • $elixir elixir • 2 stable frames"
                                                 try {
-                                                    preview.show(x, y, "ROYAL AI • CHECKS PASSED • $card • $lane • $zone • placing")
+                                                    preview.show(x, y, "CHECKS PASSED • $card • hand $slotConfidence • elixir $elixir • clock $timer • towers $towerCount • vision $visionConfidence • 2 frames")
                                                 } catch (error: Exception) {
                                                     lastError = "Preview overlay failed: ${error.javaClass.simpleName}: ${error.message}"
                                                 }
