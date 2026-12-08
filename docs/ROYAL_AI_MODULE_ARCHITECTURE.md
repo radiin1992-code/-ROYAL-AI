@@ -104,3 +104,13 @@ Corresponding JVM tests are in `android/app/src/test/java/com/radiin/royalai/` f
 
 - `ArenaMapGeometry.kt`: isolated normalized arena-zone/lane interpretation and own-ground placement checks. It is a geometry contract, not an image segmentation model; it relies on a correctly calibrated landscape screenshot and card-specific spell legality remains separate.
 - `ArenaMapGeometryTest.kt`: verifies own/enemy halves, lanes, river exclusion, out-of-frame rejection, and ordinary troop placement bounds.
+
+
+## Additional extracted components
+
+- `CardCatalog.kt`: Android-side canonical name, elixir cost, and card-kind reference table generated from the same checked-in catalogue snapshot used by `royal_ai/knowledge.py`. It is a static snapshot and does not auto-update game balance data. Vision observations now include `hand_card_metadata` with catalog-known status and nullable cost/type rather than fabricating missing values.
+- `TroopSideClassifier.kt`: isolated ownership estimation from the health-bar strip above each detected troop. It rejects ambiguous colors and never falls back to arena half. `OnDeviceVision` delegates ownership inference to this component.
+- `UnitTracker.kt`: associates nearby detections across frames by canonical unit name and team, producing short-lived track IDs with expiry. It is a conservative nearest-neighbour tracker, not a Kalman/motion-prediction system; the IDs are attached to frame observations.
+- `TowerHealthReader.kt`: spatially parses an unambiguous numeric OCR label near a detected tower. It does not yet infer HP from bar fill or validate max HP against tower level; absent/ambiguous OCR stays null.
+
+Each of these modules has a dedicated JVM test class. The arena geometry tests also cover the center lane as a valid ground area; lane classification is descriptive and does not itself make the center unplayable.
