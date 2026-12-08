@@ -128,3 +128,6 @@ Each of these modules has a dedicated JVM test class. The arena geometry tests a
 
 - `YoloImagePreprocessor.kt`: owns letterbox resize/padding and float32 RGB NCHW/NHWC tensor creation. Its pure geometry calculation is separately tested. The caller owns the prepared bitmap and recycles it after inference.
 - `YoloOutputDecoder.kt`: consumes the raw model tensor and returns normalized detections with confidence filtering and class-aware NMS. The shared raw model invocation remains in `OnDeviceVision`, but decoding is now separate and reusable by troop, tower, and hand models.
+
+
+- `YoloModelRunner.kt`: owns per-frame invocation of an already-loaded TFLite detector: reads tensor dimensions, prepares the input, calls `Interpreter.run`, and delegates output decoding. It does not own model asset loading, provenance validation, or interpreter lifecycle.
