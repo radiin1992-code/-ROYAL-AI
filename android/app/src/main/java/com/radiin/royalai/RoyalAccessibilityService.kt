@@ -38,6 +38,7 @@ class RoyalAccessibilityService : AccessibilityService() {
         @Volatile var lastError: String = "none"
         @Volatile var modelValidationStatus: String = "not started"
         @Volatile private var runtimeStartRequested: Boolean = false
+        @Volatile private var crashHandlerInstalled: Boolean = false
         private const val GAME_PACKAGE = "com.supercell.clashroyale"
 
         fun setAutomationEnabled(enabled: Boolean) {
@@ -70,6 +71,30 @@ class RoyalAccessibilityService : AccessibilityService() {
     @Volatile private var lastFrameHeight: Int = 0
     private val visionDelegate = lazy(LazyThreadSafetyMode.NONE) { OnDeviceVision(applicationContext) }
     private val vision by visionDelegate
+
+    override fun onCreate() {
+        super.onCreate()
+        // Preserve the last fatal service crash so the next app launch can
+        // show its cause even when Android has already marked the service dead.
+        if (!crashHandlerInstalled) {
+            synchronized(RoyalAccessibilityService::class.java) {
+                if (!crashHandlerInstalled) {
+                    val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+                    Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+                        try {
+                            openFileOutput("royal_ai_accessibility_crash.txt", MODE_PRIVATE).bufferedWriter().use { out ->
+                                out.appendLine("Thread: ${thread.name}")
+                                out.appendLine("Time: ${System.currentTimeMillis()}")
+                                out.appendLine(error.stackTraceToString())
+                            }
+                        } catch (_: Throwable) { }
+                        previousHandler?.uncaughtException(thread, error)
+                    }
+                    crashHandlerInstalled = true
+                }
+            }
+        }
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -127,6 +152,15 @@ class RoyalAccessibilityService : AccessibilityService() {
             try { vision.close() } catch (_: Exception) { }
         }
         super.onDestroy()
+    }
+
+    private fun hidePreviewIfInitialized() {
+        if (!previewDelegate.isInitialized()) return
+        try {
+            preview.hide()
+        } catch (error: Exception) {
+            lastError = "Preview cleanup failed: ${error.javaClass.simpleName}: ${error.message}"
+        }
     }
 
     private fun isGameForeground(): Boolean {
@@ -189,7 +223,10 @@ class RoyalAccessibilityService : AccessibilityService() {
                 blockedAttempts = 0
                 gestureBusy.set(false)
                 placementScheduled.set(false)
-                preview.hide()
+                // Do not touch the lazy preview property during service startup.
+                // Constructing an optional overlay while idle can break binding
+                // on OEM WindowManager implementations and mark the service dead.
+                hidePreviewIfInitialized()
             }
             if (running && runtimeStartRequested) {
                 runtimeStartRequested = false
