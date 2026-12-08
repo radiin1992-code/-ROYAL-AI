@@ -18,13 +18,32 @@ class ModelExportContractTests(unittest.TestCase):
             ["hog_rider", "fireball", "archers"],
         )
 
+    def test_upstream_hand_label_variants_map_to_catalogue(self):
+        self.assertEqual(
+            EXPORT.runtime_labels(
+                "cards",
+                ["beserker", "mega-miner", "mirror", "snowball",
+                 "snowball-evo", "spirit-empress"],
+            ),
+            ["berserker", "mighty_miner", "mirror", "giant_snowball",
+             "giant_snowball_evo", "spirit_empress"],
+        )
+
+    def test_mystery_placeholder_is_preserved_as_non_playable_sentinel(self):
+        self.assertEqual(
+            EXPORT.runtime_labels("cards", ["mystery-card"]),
+            ["unknown_card"],
+        )
+
     def test_unknown_hand_label_fails_closed(self):
         with self.assertRaisesRegex(RuntimeError, "do not map"):
-            EXPORT.runtime_labels("cards", ["mystery card"])
+            EXPORT.runtime_labels("cards", ["not-a-real-card"])
 
-    def test_alias_collision_fails_closed(self):
-        with self.assertRaisesRegex(RuntimeError, "collide"):
-            EXPORT.runtime_labels("cards", ["Hog Rider", "hog_rider"])
+    def test_alias_collision_uses_unique_non_playable_sentinel(self):
+        self.assertEqual(
+            EXPORT.runtime_labels("cards", ["Hog Rider", "hog_rider"]),
+            ["hog_rider", "unknown_card_duplicate_1"],
+        )
 
     def test_non_hand_labels_are_preserved_for_side_prefix_decoding(self):
         labels = ["ally_hog", "enemy_mega_knight"]

@@ -160,6 +160,11 @@ COUNTER_RULES = {
                   "bats": 10, "minion_horde": 10},
         "advice": "Avoid clumping fragile ground swarms. Pull or distract it, then use a high-DPS tank killer or Inferno unit; keep support separated from its jump splash.",
     },
+    "giant": {
+        "preferred": {"mini_pekka": 30, "pekka": 34, "inferno_tower": 30,
+                      "inferno_dragon": 28, "hunter": 20, "cannon": 16},
+        "advice": "Meet the Giant with a high-DPS tank killer or a defensive building; support troops may change the best response.",
+    },
     "hog_rider": {
         "preferred": {"cannon": 34, "tesla": 34, "bomb_tower": 32,
                       "inferno_tower": 28, "tombstone": 30, "mini_pekka": 25,

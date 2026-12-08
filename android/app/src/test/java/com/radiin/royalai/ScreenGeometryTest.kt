@@ -8,14 +8,15 @@ import org.junit.Test
 
 class ScreenGeometryTest {
     @Test
-    fun acceptsLandscapeMatchGeometryAndRejectsPortraitGeometry() {
-        assertTrue(ScreenGeometry.isValidLandscape(2400, 1080))
-        assertTrue(!ScreenGeometry.isValidLandscape(1080, 2400))
-        assertTrue(!ScreenGeometry.isValidLandscape(400, 200))
+    fun acceptsLandscapeBattleFramesAndRejectsPortraitFrames() {
+        assertTrue(ScreenGeometry.isValidFrame(2400, 1080))
+        assertTrue(!ScreenGeometry.isValidFrame(1080, 2400))
+        assertTrue(!ScreenGeometry.isValidFrame(400, 200))
+        assertTrue(!ScreenGeometry.isValidFrame(200, 400))
     }
 
     @Test
-    fun mapsFourHandSlotsToTheirCalibratedCenters() {
+    fun mapsFourHandSlotsToTheirCalibratedCentersInLandscape() {
         val width = 2400
         val height = 1080
         val points = (0..3).map { ScreenGeometry.cardCenter(width, height, it)!! }
@@ -28,7 +29,7 @@ class ScreenGeometryTest {
     }
 
     @Test
-    fun transformsNormalizedArenaCoordinatesUsingScreenshotDimensions() {
+    fun transformsNormalizedArenaCoordinatesUsingLandscapeDimensions() {
         val point = ScreenGeometry.arenaTarget(2400, 1080, 0.25f, 0.68f)
         assertNotNull(point)
         assertEquals(600f, point!!.x, 0.01f)
@@ -36,17 +37,15 @@ class ScreenGeometryTest {
     }
 
     @Test
-    fun rejectsPortraitAndUndersizedFrames() {
-        assertNull(ScreenGeometry.cardCenter(1080, 2400, 0))
-        assertNull(ScreenGeometry.arenaTarget(1080, 2400, 0.5f, 0.5f))
+    fun rejectsUndersizedFramesAndInvalidSlots() {
         assertNull(ScreenGeometry.cardCenter(400, 200, 0))
         assertNull(ScreenGeometry.arenaTarget(400, 200, 0.5f, 0.5f))
+        assertNull(ScreenGeometry.cardCenter(2400, 1080, -1))
+        assertNull(ScreenGeometry.cardCenter(2400, 1080, 4))
     }
 
     @Test
-    fun rejectsInvalidSlotsAndUnsafeTargets() {
-        assertNull(ScreenGeometry.cardCenter(2400, 1080, -1))
-        assertNull(ScreenGeometry.cardCenter(2400, 1080, 4))
+    fun rejectsUnsafeTargets() {
         assertNull(ScreenGeometry.arenaTarget(2400, 1080, Float.NaN, 0.5f))
         assertNull(ScreenGeometry.arenaTarget(2400, 1080, 0.5f, Float.POSITIVE_INFINITY))
         assertNull(ScreenGeometry.arenaTarget(2400, 1080, 0.5f, 0.95f))

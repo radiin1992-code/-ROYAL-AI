@@ -81,7 +81,7 @@ class AndroidRuntimeTests(unittest.TestCase):
         self.assertEqual(runtime._PLAYER_PLAYS, 0)
         self.assertEqual(len(runtime._OPPONENT.observed), 0)
 
-    def test_live_command_includes_card_required_by_android_gesture_service(self):
+    def test_live_strategy_command_includes_selected_card_and_slot(self):
         from unittest.mock import patch
         from royal_ai import android_runtime as runtime
         from royal_ai.models import Action
@@ -177,6 +177,25 @@ class AndroidRuntimeTests(unittest.TestCase):
         self.assertFalse(result["ready"])
         self.assertEqual(result["reason"], "stale_observation")
 
+    def test_unreadable_elixir_preserves_observations_but_blocks_strategy(self):
+        payload = {
+            "elixir": None, "timer_seconds": 120,
+            "hand_slots": ["knight", None, "fireball", "hog_rider"],
+            "hand_slot_confidences": [0.91, 0.0, 0.93, 0.90],
+            "units": [{"name": "hog_rider", "side": "red", "lane": "left"}],
+            "towers": [{"name": "ally_king_tower", "type": "king", "side": "blue"}],
+        }
+        result = json.loads(analyze_state(payload))
+        self.assertFalse(result["ready"])
+        self.assertEqual(result["reason"], "invalid_elixir")
+        self.assertTrue(result["placement_blocked"])
+        self.assertIsNone(result["command"])
+        self.assertIsNone(result["action"])
+        self.assertEqual(result["tracked_units"], payload["units"])
+        self.assertEqual(result["visible_towers"], payload["towers"])
+        self.assertEqual(result["hand_slots"], payload["hand_slots"])
+        self.assertEqual(result["hand_slot_confidences"], payload["hand_slot_confidences"])
+
     def test_invalid_elixir_is_rejected(self):
         payload = {
             "elixir": 11, "timer_seconds": 120,
@@ -212,7 +231,7 @@ class AndroidRuntimeTests(unittest.TestCase):
         result = json.loads(analyze_state(payload))
         self.assertTrue(result["ready"])
 
-    def test_portrait_geometry_is_rejected_for_live_gameplay(self):
+    def test_portrait_geometry_is_rejected_until_a_calibrated_transform_exists(self):
         from royal_ai import android_runtime as runtime
         runtime.reset_match()
         payload = {
@@ -223,7 +242,8 @@ class AndroidRuntimeTests(unittest.TestCase):
         }
         result = json.loads(analyze_state(payload))
         self.assertFalse(result["ready"])
-        self.assertEqual(result["reason"], "invalid_screen_geometry")
+        self.assertEqual(result["reason"], "unsupported_portrait_match_frame")
+        self.assertIsNone(result["command"])
 
     def test_orientation_must_match_screenshot_geometry(self):
         payload = {
