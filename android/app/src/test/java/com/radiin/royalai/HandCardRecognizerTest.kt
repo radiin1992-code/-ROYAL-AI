@@ -29,6 +29,21 @@ class HandCardRecognizerTest {
         assertNull(result[3].card)
     }
 
+
+    @Test fun ignoresNonPlayableDetectorLabels() {
+        val result = HandCardRecognizer().assignDetections(
+            listOf(
+                HandCardDetection("unknown_card", .99f, .311f, .5f),
+                HandCardDetection("Knight", .92f, .498f, .5f)
+            ),
+            canonicalize = { if (it == "unknown_card") "" else it.lowercase() }
+        )
+        assertNull(result[0].card)
+        assertEquals("knight", result[1].card)
+        assertNull(result[2].card)
+        assertNull(result[3].card)
+    }
+
     @Test fun rejectsInvalidAndOutOfCropDetections() {
         val result = HandCardRecognizer().assignDetections(
             listOf(
