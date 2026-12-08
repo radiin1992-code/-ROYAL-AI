@@ -6,6 +6,8 @@ import android.content.BroadcastReceiver
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
+import android.graphics.Path
+import android.accessibilityservice.GestureDescription
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -85,6 +87,10 @@ class RoyalAccessibilityService : AccessibilityService() {
     @Volatile private var modelAssetsReady = false
     @Volatile private var lastFrameWidth: Int = 0
     @Volatile private var lastFrameHeight: Int = 0
+    @Volatile private var stableCandidateKey: String = ""
+    @Volatile private var stableCandidateFrames: Int = 0
+    @Volatile private var pendingPlacementKey: String = ""
+    @Volatile private var lastPlacementAtMs: Long = 0L
     private val visionDelegate = lazy(LazyThreadSafetyMode.NONE) { OnDeviceVision(applicationContext) }
     private val vision by visionDelegate
 
@@ -467,18 +473,84 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                     recentEnemy.optString(it)
                                                 }.let { "enemy: $it" }
                                             }
-                                            if (card.isNotBlank() && x in 0.03f..0.97f && y in 0.12f..0.82f &&
-                                                slot in 0..3 && slotCard.equals(card, ignoreCase = true) &&
-                                                slotConfidence >= 0.55f) {
-                                                lastActionStatus = "Recommendation ready: $card • $lane lane • $zone; manually drag the highlighted card"
+                                            val elixir = state.optInt("elixir", -1).takeIf { it in 0..10 }
+                                            val timer = state.optInt("timer_seconds", -1).takeIf { it in 1..300 }
+                                            val visionConfidence = state.optDouble("vision_confidence", 0.0).toFloat()
+                                            var towerCount = 0
+                                            var towerConfidence = 0f
+                                            if (state.optJSONArray("visible_towers") != null) {
+                                                val towers = state.optJSONArray("visible_towers")!!
+                                                towerCount = towers.length()
+                                                for (index in 0 until towers.length()) {
+                                                    towerConfidence = maxOf(
+                                                        towerConfidence,
+                                                        towers.optJSONObject(index)?.optDouble("confidence", 0.0)?.toFloat() ?: 0f
+                                                    )
+                                                }
+                                            }
+                                            val key = "$card|$slot|${(x * 100).toInt()}|${(y * 100).toInt()}|$elixir"
+                                            if (card.isNotBlank() && slotCard.equals(card, ignoreCase = true) &&
+                                                x in 0.03f..0.97f && y in 0.12f..0.82f && slot in 0..3) {
+                                                if (key == stableCandidateKey) stableCandidateFrames++ else {
+                                                    stableCandidateKey = key
+                                                    stableCandidateFrames = 1
+                                                }
+                                            } else {
+                                                stableCandidateKey = ""
+                                                stableCandidateFrames = 0
+                                            }
+                                            val verdict = AutoPlacementGate.evaluate(
+                                                AutoPlacementGate.Evidence(
+                                                    gameForeground = isGameForeground(),
+                                                    commandFresh = expiry > now && expiry <= now + 2500L,
+                                                    card = card,
+                                                    handCard = slotCard,
+                                                    slotConfidence = slotConfidence,
+                                                    elixir = elixir,
+                                                    timerSeconds = timer,
+                                                    visionConfidence = visionConfidence,
+                                                    towerConfidence = towerConfidence,
+                                                    towerCount = towerCount,
+                                                    frameWidth = lastFrameWidth,
+                                                    frameHeight = lastFrameHeight,
+                                                    slot = slot,
+                                                    x = x,
+                                                    y = y,
+                                                    stableFrames = stableCandidateFrames
+                                                )
+                                            )
+                                            if (verdict.allowed) {
+                                                lastActionStatus = "PRE-FLIGHT PASSED • $card • $lane • $zone • $elixir elixir • 2 stable frames"
                                                 try {
-                                                    preview.show(x, y, "RECOMMENDED • $card • $lane • $zone • $enemySummary")
+                                                    preview.show(x, y, "ROYAL AI • CHECKS PASSED • $card • $lane • $zone • placing")
                                                 } catch (error: Exception) {
                                                     lastError = "Preview overlay failed: ${error.javaClass.simpleName}: ${error.message}"
                                                 }
+                                                if (pendingPlacementKey != key) {
+                                                    pendingPlacementKey = key
+                                                    mainHandler.postDelayed({
+                                                        if (pendingPlacementKey != key) return@postDelayed
+                                                        pendingPlacementKey = ""
+                                                        val stillFresh = System.currentTimeMillis() in now..expiry
+                                                        if (running && stillFresh && isGameForeground() &&
+                                                            stableCandidateKey == key && stableCandidateFrames >= 2) {
+                                                            dispatchCardPlacement(
+                                                                card, slot, x, y, lastFrameWidth, lastFrameHeight, expiry
+                                                            )
+                                                        } else {
+                                                            lastActionStatus = "Placement cancelled: pre-flight evidence changed"
+                                                            publishStatus()
+                                                        }
+                                                    }, 450L)
+                                                }
                                             } else {
-                                                lastActionStatus = "Recommendation withheld: card/slot/coordinates not confidently verified (slot=$slot, confidence=$slotConfidence)"
-                                                publishStatus()
+                                                pendingPlacementKey = ""
+                                                lastActionStatus = "PRE-FLIGHT BLOCKED • ${verdict.summary}"
+                                                try {
+                                                    preview.showStatus("ROYAL AI • CHECKING • ${verdict.summary}")
+                                                } catch (error: Exception) {
+                                                    lastError = "Preview overlay failed: ${error.javaClass.simpleName}: ${error.message}"
+                                                }
                                             }
                                         }
                                     }
@@ -522,6 +594,77 @@ class RoyalAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun dispatchCardPlacement(
+        card: String,
+        slot: Int,
+        normalizedX: Float,
+        normalizedY: Float,
+        sourceWidth: Int,
+        sourceHeight: Int,
+        expiresAtMs: Long
+    ) {
+        val now = SystemClock.elapsedRealtime()
+        if (!running || !serviceConnected || !isGameForeground()) {
+            lastActionStatus = "Placement blocked: game/service is not active"
+            publishStatus()
+            return
+        }
+        if (System.currentTimeMillis() !in now..expiresAtMs && expiresAtMs <= System.currentTimeMillis()) {
+            lastActionStatus = "Placement blocked: command expired"
+            publishStatus()
+            return
+        }
+        if (now - lastPlacementAtMs < 3500L) {
+            lastActionStatus = "Placement cooldown active"
+            publishStatus()
+            return
+        }
+        val cardPoint = ScreenGeometry.cardCenter(sourceWidth, sourceHeight, slot)
+        val targetPoint = ScreenGeometry.arenaTarget(sourceWidth, sourceHeight, normalizedX, normalizedY)
+        if (cardPoint == null || targetPoint == null) {
+            lastActionStatus = "Placement blocked: invalid screen geometry"
+            publishStatus()
+            return
+        }
+        val metrics = resources.displayMetrics
+        val displayWidth = metrics.widthPixels
+        val displayHeight = metrics.heightPixels
+        val sourceRatio = sourceWidth.toFloat() / sourceHeight.toFloat()
+        val displayRatio = displayWidth.toFloat() / displayHeight.toFloat()
+        if (kotlin.math.abs(sourceRatio - displayRatio) > 0.04f) {
+            lastActionStatus = "Placement blocked: screenshot/display orientation mismatch"
+            publishStatus()
+            return
+        }
+        val sx = displayWidth.toFloat() / sourceWidth
+        val sy = displayHeight.toFloat() / sourceHeight
+        val path = Path().apply {
+            moveTo(cardPoint.x * sx, cardPoint.y * sy)
+            lineTo(targetPoint.x * sx, targetPoint.y * sy)
+        }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, 520L))
+            .build()
+        lastPlacementAtMs = now
+        lastActionStatus = "ROYAL AI • placing $card after multi-signal pre-flight"
+        publishStatus()
+        val accepted = dispatchGesture(gesture, object : GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) {
+                lastActionStatus = "Drag delivered for $card • verifying next hand scan; game acceptance is not yet confirmed"
+                publishStatus()
+            }
+
+            override fun onCancelled(gestureDescription: GestureDescription?) {
+                lastActionStatus = "Game cancelled the $card drag gesture"
+                publishStatus()
+            }
+        }, mainHandler)
+        if (!accepted) {
+            lastActionStatus = "Android rejected the $card drag gesture"
+            publishStatus()
+        }
+    }
+
     private fun analyzeFrame(bitmap: Bitmap): JSONObject? {
         // Keep the exact screenshot geometry used by the vision crop/coordinates.
         lastFrameWidth = bitmap.width
@@ -541,7 +684,11 @@ class RoyalAccessibilityService : AccessibilityService() {
                 .getModule("royal_ai.android_runtime")
                 .callAttr("analyze_state", state.toString())
                 .toString()
-            JSONObject(result)
+            JSONObject(result).apply {
+                put("elixir", state.opt("elixir"))
+                put("timer_seconds", state.optInt("timer_seconds", -1))
+                put("vision_confidence", state.optDouble("vision_confidence", 0.0))
+            }
         } catch (error: Exception) {
             lastError = "Python game-state analysis failed: ${error.javaClass.simpleName}: ${error.message}"
             gameStateStatus = "invalid"
