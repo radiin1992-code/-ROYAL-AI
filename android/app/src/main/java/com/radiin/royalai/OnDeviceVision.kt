@@ -73,24 +73,27 @@ class OnDeviceVision(private val context: Context) {
                 validateManifestEntry(context, manifest, "troops", DETECTOR, DETECTOR_CLASSES, detectorNames, 50)
                 validateManifestEntry(context, manifest, "cards", HAND, HAND_CLASSES, handNames, 100)
                 validateManifestEntry(context, manifest, "towers", TOWER, TOWER_CLASSES, towerNames, 1)
-                val detector = Interpreter(mapAsset(context, DETECTOR), Interpreter.Options().setNumThreads(2))
-                val hand = Interpreter(mapAsset(context, HAND), Interpreter.Options().setNumThreads(2))
-                val towers = Interpreter(mapAsset(context, TOWER), Interpreter.Options().setNumThreads(2))
-                try {
-                    listOf(detector, hand, towers).forEach {
-                        require(it.getInputTensor(0).dataType() == DataType.FLOAT32)
-                        require(it.getOutputTensor(0).dataType() == DataType.FLOAT32)
-                        requireInputShape(it)
-                        require(it.getOutputTensor(0).shape().size == 3)
+                // Validate one interpreter at a time. Loading all three large
+                // TFLite models together creates a high peak native-memory demand
+                // and can crash low-memory phones while Accessibility is starting.
+                fun validateOne(modelFile: String, labels: JSONArray) {
+                    val interpreter = Interpreter(
+                        mapAsset(context, modelFile),
+                        Interpreter.Options().setNumThreads(1)
+                    )
+                    try {
+                        require(interpreter.getInputTensor(0).dataType() == DataType.FLOAT32)
+                        require(interpreter.getOutputTensor(0).dataType() == DataType.FLOAT32)
+                        requireInputShape(interpreter)
+                        require(interpreter.getOutputTensor(0).shape().size == 3)
+                        requireYoloOutput(interpreter, labels.length())
+                    } finally {
+                        interpreter.close()
                     }
-                    requireYoloOutput(detector, detectorNames.length())
-                    requireYoloOutput(hand, handNames.length())
-                    requireYoloOutput(towers, towerNames.length())
-                } finally {
-                    detector.close()
-                    hand.close()
-                    towers.close()
                 }
+                validateOne(DETECTOR, detectorNames)
+                validateOne(HAND, handNames)
+                validateOne(TOWER, towerNames)
                 true
             } catch (error: Exception) {
                 lastError = "Model validation failed: " + error.javaClass.simpleName + ": " + (error.message ?: "no details")
@@ -199,8 +202,8 @@ class OnDeviceVision(private val context: Context) {
                 lastError = "Tower detector interpreter is unavailable"
                 return null
             }
-            if (!ScreenGeometry.isValidLandscape(frame.width, frame.height)) {
-                lastError = "Expected a landscape match screenshot; received " + frame.width + "x" + frame.height
+            if (!ScreenGeometry.isValidFrame(frame.width, frame.height)) {
+                lastError = "Unsupported match screenshot dimensions; received " + frame.width + "x" + frame.height
                 return null
             }
 
@@ -431,7 +434,7 @@ class OnDeviceVision(private val context: Context) {
      */
     @Synchronized
     fun isCardSelected(frame: Bitmap, slot: Int, expectedCard: String): Boolean? {
-        if (slot !in 0..3 || !ScreenGeometry.isValidLandscape(frame.width, frame.height)) return null
+        if (slot !in 0..3 || !ScreenGeometry.isValidFrame(frame.width, frame.height)) return null
         return try {
             ensureModels()
             val model = handDetector ?: return null

@@ -74,4 +74,7 @@ for _key, _ref in CARD_CATALOG.items():
     else:
         CARDS[_key] = Card(_ref.name, _ref.elixir, _role)
 
+# Evolution detector classes remain distinct labels but use the base card profile.
+CARDS["giant_snowball_evo"] = CARDS["giant_snowball"]
+
 STARTER_DECK = ["knight","archers","giant","fireball","skeletons","musketeer","mini_pekka","zap"]

@@ -212,7 +212,7 @@ class AndroidRuntimeTests(unittest.TestCase):
         result = json.loads(analyze_state(payload))
         self.assertTrue(result["ready"])
 
-    def test_portrait_geometry_is_rejected_for_live_gameplay(self):
+    def test_portrait_geometry_is_accepted_for_live_gameplay(self):
         from royal_ai import android_runtime as runtime
         runtime.reset_match()
         payload = {
@@ -222,8 +222,7 @@ class AndroidRuntimeTests(unittest.TestCase):
             "units": [],
         }
         result = json.loads(analyze_state(payload))
-        self.assertFalse(result["ready"])
-        self.assertEqual(result["reason"], "invalid_screen_geometry")
+        self.assertTrue(result["ready"])
 
     def test_orientation_must_match_screenshot_geometry(self):
         payload = {

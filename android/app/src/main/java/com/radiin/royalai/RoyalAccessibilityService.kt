@@ -1,7 +1,10 @@
 package com.radiin.royalai
 
 import android.accessibilityservice.AccessibilityService
-import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
 import android.accessibilityservice.GestureDescription
 import android.graphics.Bitmap
 import android.graphics.Path
@@ -28,6 +31,7 @@ class RoyalAccessibilityService : AccessibilityService() {
         @Volatile var screenshotStatus: String = "not started"
         @Volatile var currentForegroundPackage: String = "unknown"
         @Volatile var lastInferenceAtMs: Long = 0L
+        @Volatile var visionAttemptCount: Int = 0
         @Volatile var detectionCount: Int = 0
         @Volatile var towerDetectionCount: Int = 0
         @Volatile var handRecognitionStatus: String = "unknown"
@@ -36,22 +40,59 @@ class RoyalAccessibilityService : AccessibilityService() {
         @Volatile var lastActionStatus: String = "not attempted"
         @Volatile var lastLatencyMs: Long = 0L
         @Volatile var lastError: String = "none"
+        @Volatile var modelValidationStatus: String = "not started"
+        @Volatile private var runtimeStartRequested: Boolean = false
+        @Volatile private var crashHandlerInstalled: Boolean = false
+        const val ACTION_SET_AUTOMATION = "com.radiin.royalai.SET_AUTOMATION"
+        const val ACTION_REQUEST_STATUS = "com.radiin.royalai.REQUEST_SERVICE_STATUS"
+        const val ACTION_SERVICE_STATUS = "com.radiin.royalai.SERVICE_STATUS"
+        const val EXTRA_ENABLED = "enabled"
         private const val GAME_PACKAGE = "com.supercell.clashroyale"
 
-        fun setAutomationEnabled(enabled: Boolean) {
-            running = enabled
+        // Explicit package-scoped broadcasts are the IPC bridge between the
+        // UI process and the isolated AccessibilityService process.
+        fun setAutomationEnabled(context: Context, enabled: Boolean) {
+            context.sendBroadcast(
+                Intent(ACTION_SET_AUTOMATION)
+                    .setPackage(context.packageName)
+                    .putExtra(EXTRA_ENABLED, enabled)
+            )
         }
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
+    private val commandReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                ACTION_SET_AUTOMATION -> {
+                    val enable = intent.getBooleanExtra(EXTRA_ENABLED, false)
+                    if (enable && !running) runtimeStartRequested = true
+                    if (!enable) runtimeStartRequested = false
+                    running = enable
+                    if (!enable) {
+                        pendingCard = null
+                        pendingSlot = -1
+                        gestureBusy.set(false)
+                        placementScheduled.set(false)
+                    }
+                    mainHandler.removeCallbacks(loop)
+                    if (serviceConnected) mainHandler.post(loop)
+                    publishStatus()
+                }
+                ACTION_REQUEST_STATUS -> publishStatus()
+            }
+        }
+    }
     private val frameBusy = AtomicBoolean(false)
     private val gestureBusy = AtomicBoolean(false)
     private val placementScheduled = AtomicBoolean(false)
-    private val preview by lazy { PlacementPreviewOverlay(this) }
+    private val previewDelegate = lazy(LazyThreadSafetyMode.NONE) { PlacementPreviewOverlay(this) }
+    private val preview by previewDelegate
     @Volatile private var lastPackage: String? = null
     @Volatile private var lastPackageEventAtMs: Long = 0L
     @Volatile private var pythonReady = false
+    @Volatile private var modelAssetsReady = false
     @Volatile private var pendingCard: String? = null
     @Volatile private var pendingSlot: Int = -1
     @Volatile private var pendingAtMs: Long = 0L
@@ -62,74 +103,185 @@ class RoyalAccessibilityService : AccessibilityService() {
     @Volatile private var lastGestureAtMs: Long = 0L
     @Volatile private var lastFrameWidth: Int = 0
     @Volatile private var lastFrameHeight: Int = 0
-    private val vision by lazy { OnDeviceVision(applicationContext) }
+    private val visionDelegate = lazy(LazyThreadSafetyMode.NONE) { OnDeviceVision(applicationContext) }
+    private val vision by visionDelegate
+
+    override fun onCreate() {
+        super.onCreate()
+        val filter = IntentFilter().apply {
+            addAction(ACTION_SET_AUTOMATION)
+            addAction(ACTION_REQUEST_STATUS)
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(commandReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(commandReceiver, filter)
+        }
+        // Preserve the last fatal service crash so the next app launch can
+        // show its cause even when Android has already marked the service dead.
+        if (!crashHandlerInstalled) {
+            synchronized(RoyalAccessibilityService::class.java) {
+                if (!crashHandlerInstalled) {
+                    val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+                    Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+                        try {
+                            openFileOutput("royal_ai_accessibility_crash.txt", MODE_PRIVATE).bufferedWriter().use { out ->
+                                out.appendLine("Thread: ${thread.name}")
+                                out.appendLine("Time: ${System.currentTimeMillis()}")
+                                out.appendLine(error.stackTraceToString())
+                            }
+                        } catch (_: Throwable) { }
+                        previousHandler?.uncaughtException(thread, error)
+                    }
+                    crashHandlerInstalled = true
+                }
+            }
+        }
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         serviceConnected = true
-        pythonRuntimeStatus = "starting"
-        serviceInfo = serviceInfo.apply {
-            flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
-        }
-        worker.execute {
-            try {
-                if (!Python.isStarted()) Python.start(AndroidPlatform(applicationContext))
-                Python.getInstance().getModule("royal_ai.android_runtime").callAttr("health_check")
-                pythonReady = true
-                pythonRuntimeStatus = "ready"
-                lastError = "none"
-            } catch (error: Exception) {
-                pythonReady = false
-                pythonRuntimeStatus = "failed: " + error.javaClass.simpleName + ": " + error.message
-                lastError = "Python runtime startup failed: ${error.javaClass.simpleName}: ${error.message}"
-            }
-        }
+        publishStatus()
+        // Keep Accessibility binding lightweight. Python initialization and the
+        // three TFLite interpreter validations can allocate substantial memory;
+        // doing that during system binding can make Android mark the service
+        // "Not working". They are started only after the user presses START LIVE AI.
+        pythonRuntimeStatus = "not started"
+        modelValidationStatus = "not started"
+        pythonReady = false
+        modelAssetsReady = false
+        runtimeStartRequested = false
         mainHandler.post(loop)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        event?.packageName?.toString()?.let { packageName ->
-            lastPackage = packageName
-            lastPackageEventAtMs = SystemClock.elapsedRealtime()
+        try {
+            event?.packageName?.toString()?.let { observedPackage ->
+                // Events emitted by ROYAL AI itself (including its optional overlay)
+                // must never replace the last observed external application.
+                if (observedPackage != packageName) {
+                    lastPackage = observedPackage
+                    lastPackageEventAtMs = SystemClock.elapsedRealtime()
+                }
+            }
+            currentForegroundPackage = lastPackage ?: "unknown"
+        } catch (error: Exception) {
+            lastError = "Accessibility event callback recovered: ${error.javaClass.simpleName}: ${error.message}"
         }
-        currentForegroundPackage = lastPackage ?: "unknown"
     }
 
     override fun onInterrupt() {
         running = false
         gestureBusy.set(false)
-        mainHandler.post { preview.hide() }
+        if (previewDelegate.isInitialized()) {
+            mainHandler.post { runCatching { preview.hide() } }
+        }
+        publishStatus()
     }
 
     override fun onDestroy() {
         serviceConnected = false
+        running = false
         pythonReady = false
         pythonRuntimeStatus = "stopped"
-        running = false
+        modelValidationStatus = "not started"
+        runtimeStartRequested = false
         mainHandler.removeCallbacksAndMessages(null)
-        try { preview.hide() } catch (_: Exception) { }
+        try { unregisterReceiver(commandReceiver) } catch (_: Exception) { }
+        // Do not initialize optional components during service teardown.
+        if (previewDelegate.isInitialized()) {
+            try { preview.hide() } catch (_: Exception) { }
+        }
         worker.shutdownNow()
-        try { vision.close() } catch (_: Exception) { }
+        if (visionDelegate.isInitialized()) {
+            try { vision.close() } catch (_: Exception) { }
+        }
+        publishStatus()
         super.onDestroy()
     }
 
-    private fun isGameForeground(): Boolean {
-        val rootPackage = rootInActiveWindow?.packageName?.toString()
-        val eventAgeMs = SystemClock.elapsedRealtime() - lastPackageEventAtMs
-        val foreground = rootPackage ?: lastPackage.takeIf {
-            eventAgeMs in 0L..ForegroundGuard.MAX_EVENT_AGE_MS
+    private fun publishStatus() {
+        try {
+            val statusIntent = Intent(ACTION_SERVICE_STATUS).setPackage(packageName).apply {
+                putExtra("service_connected", serviceConnected)
+                putExtra("status_heartbeat_ms", SystemClock.elapsedRealtime())
+                putExtra("running", running)
+                putExtra("python_runtime_status", pythonRuntimeStatus)
+                putExtra("model_validation_status", modelValidationStatus)
+                putExtra("current_foreground_package", currentForegroundPackage)
+                putExtra("screenshot_status", screenshotStatus)
+                putExtra("frame_width", frameWidth)
+                putExtra("frame_height", frameHeight)
+                putExtra("last_inference_at_ms", lastInferenceAtMs)
+                putExtra("vision_attempt_count", visionAttemptCount)
+                putExtra("detection_count", detectionCount)
+                putExtra("hand_recognition_status", handRecognitionStatus)
+                putExtra("tower_detection_count", towerDetectionCount)
+                putExtra("game_state_status", gameStateStatus)
+                putExtra("last_decision", lastDecision)
+                putExtra("last_action_status", lastActionStatus)
+                putExtra("last_latency_ms", lastLatencyMs)
+                putExtra("last_error", lastError)
+                putExtra("placement_telemetry", PlacementTelemetry.snapshot())
+            }
+            sendBroadcast(statusIntent)
+        } catch (_: Exception) { }
+    }
+
+    private fun hidePreviewIfInitialized() {
+        if (!previewDelegate.isInitialized()) return
+        try {
+            preview.hide()
+        } catch (error: Exception) {
+            lastError = "Preview cleanup failed: ${error.javaClass.simpleName}: ${error.message}"
         }
-        currentForegroundPackage = foreground ?: "unknown"
-        return ForegroundGuard.isGameForeground(
-            rootPackage = rootPackage,
-            lastEventPackage = lastPackage,
-            lastEventAgeMs = eventAgeMs,
-            gamePackage = GAME_PACKAGE
-        )
+    }
+
+    private fun isGameForeground(): Boolean {
+        val ownPackage = packageName
+        // Accessibility overlays can become the active root window even while
+        // the game remains visible underneath. Prefer the actual game window
+        // from the interactive-window list, and never treat our own window as
+        // proof that the game is foreground.
+        val visibleGameWindow = windows?.any { window ->
+            window.root?.packageName?.toString() == GAME_PACKAGE
+        } == true
+        val rawRootPackage = rootInActiveWindow?.packageName?.toString()
+        val rootPackage = rawRootPackage?.takeIf { it != ownPackage }
+        val eventAgeMs = SystemClock.elapsedRealtime() - lastPackageEventAtMs
+        val gameForeground = when {
+            rawRootPackage == ownPackage -> false
+            rootPackage != null -> ForegroundGuard.isGameForeground(
+                rootPackage = rootPackage,
+                lastEventPackage = lastPackage,
+                lastEventAgeMs = eventAgeMs,
+                gamePackage = GAME_PACKAGE,
+                ownPackage = ownPackage
+            )
+            visibleGameWindow -> true
+            else -> ForegroundGuard.isGameForeground(
+                rootPackage = null,
+                lastEventPackage = lastPackage,
+                lastEventAgeMs = eventAgeMs,
+                gamePackage = GAME_PACKAGE,
+                ownPackage = ownPackage
+            )
+        }
+        currentForegroundPackage = when {
+            rawRootPackage == ownPackage -> ownPackage
+            rootPackage != null -> rootPackage
+            visibleGameWindow -> GAME_PACKAGE
+            lastPackage != null && eventAgeMs in 0L..ForegroundGuard.MAX_EVENT_AGE_MS -> lastPackage!!
+            else -> "unknown"
+        }
+        return gameForeground
     }
 
     private val loop = object : Runnable {
         override fun run() {
+            try {
             val pendingNow = pendingCard
             if (running && pendingNow != null &&
                 SystemClock.elapsedRealtime() - pendingAtMs > 5000L) {
@@ -147,14 +299,54 @@ class RoyalAccessibilityService : AccessibilityService() {
                 blockedAttempts = 0
                 gestureBusy.set(false)
                 placementScheduled.set(false)
-                preview.hide()
+                // Do not touch the lazy preview property during service startup.
+                // Constructing an optional overlay while idle can break binding
+                // on OEM WindowManager implementations and mark the service dead.
+                hidePreviewIfInitialized()
             }
-            val modelsReady = OnDeviceVision.hasRequiredAssets(applicationContext)
-            if (running && !modelsReady) lastError = OnDeviceVision.lastError
+            if (running && runtimeStartRequested) {
+                runtimeStartRequested = false
+                pythonRuntimeStatus = "starting"
+                modelValidationStatus = "checking"
+                worker.execute {
+                    try {
+                        if (!Python.isStarted()) Python.start(AndroidPlatform(applicationContext))
+                        Python.getInstance().getModule("royal_ai.android_runtime").callAttr("health_check")
+                        pythonReady = true
+                        pythonRuntimeStatus = "ready"
+                    } catch (error: Throwable) {
+                        pythonReady = false
+                        pythonRuntimeStatus = "failed: ${error.javaClass.simpleName}: ${error.message}"
+                        lastError = "Python runtime startup failed: ${error.javaClass.simpleName}: ${error.message}"
+                    }
+                    if (pythonReady) {
+                        try {
+                            modelAssetsReady = OnDeviceVision.hasRequiredAssets(applicationContext)
+                            modelValidationStatus = if (modelAssetsReady) "ready" else "failed"
+                            if (!modelAssetsReady) lastError = OnDeviceVision.lastError
+                        } catch (error: Throwable) {
+                            modelAssetsReady = false
+                            modelValidationStatus = "failed"
+                            lastError = "Model startup failed: ${error.javaClass.simpleName}: ${error.message}"
+                        }
+                    } else {
+                        modelAssetsReady = false
+                        modelValidationStatus = "not run"
+                    }
+                    if (!pythonReady || !modelAssetsReady) {
+                        running = false
+                        lastActionStatus = "blocked: runtime/model initialization failed"
+                    }
+                }
+            }
+            val modelsReady = modelAssetsReady
+            if (running && !modelsReady && OnDeviceVision.lastError.isNotBlank() &&
+                modelValidationStatus == "failed") lastError = OnDeviceVision.lastError
             if (running && modelsReady &&
                 pythonReady && Build.VERSION.SDK_INT >= 30 &&
                 isGameForeground() && frameBusy.compareAndSet(false, true)) {
-                takeScreenshot(Display.DEFAULT_DISPLAY, worker, object : TakeScreenshotCallback {
+                try {
+                    takeScreenshot(Display.DEFAULT_DISPLAY, worker, object : TakeScreenshotCallback {
                     override fun onSuccess(screenshot: ScreenshotResult) {
                         screenshotStatus = "captured"
                         var frame: Bitmap? = null
@@ -173,12 +365,12 @@ class RoyalAccessibilityService : AccessibilityService() {
                                 return
                             }
                             worker.execute {
-                                try {
-                                    val startedAt = SystemClock.elapsedRealtime()
+                                try {                                    val startedAt = SystemClock.elapsedRealtime()
+                                    lastInferenceAtMs = System.currentTimeMillis()
+                                    visionAttemptCount += 1
                                     val state = analyzeFrame(copy)
                                     lastLatencyMs = SystemClock.elapsedRealtime() - startedAt
                                     if (state != null) {
-                                        lastInferenceAtMs = System.currentTimeMillis()
                                         detectionCount = state.optJSONArray("tracked_units")?.length() ?: 0
                                         towerDetectionCount = state.optJSONArray("visible_towers")?.length() ?: 0
                                         val slotsForStatus = state.optJSONArray("hand_slots")
@@ -192,6 +384,12 @@ class RoyalAccessibilityService : AccessibilityService() {
                                             ?: state.optString("reason", "none")
                                         lastError = "none"
                                     }
+                                    if (state == null) {
+                                        detectionCount = 0
+                                        towerDetectionCount = 0
+                                        handRecognitionStatus = "unknown"
+                                        lastDecision = "none"
+                                    }
                                     if (state != null) {
                                         mainHandler.post {
                                             if (!running || !isGameForeground()) return@post
@@ -199,14 +397,17 @@ class RoyalAccessibilityService : AccessibilityService() {
                                             val slots = state.optJSONArray("hand_slots")
                                             val pending = pendingCard
                                             if (pending != null) {
-                                                val sameSlotStillHasCard = slots != null &&
-                                                    pendingSlot in 0 until slots.length() &&
-                                                    slots.optString(pendingSlot) == pending
-                                                // Prefer a confirmed hand-slot change. If a gesture was
-                                                // accepted by Android but the game ignored it, release the
-                                                // pending lock after a bounded timeout so the policy can retry.
-                                                if (!sameSlotStillHasCard) {
-                                                    lastActionStatus = "hand slot changed after placement; game consumption observed"
+                                                val slotObserved = slots != null && pendingSlot in 0 until slots.length()
+                                                val currentSlotCard = if (slotObserved) slots!!.optString(pendingSlot).takeIf { it.isNotBlank() } else null
+                                                val sameSlotStillHasCard = currentSlotCard == pending
+                                                val cardConsumptionConfirmed = PlacementTelemetry.confirmsCardConsumed(
+                                                    slotObserved, currentSlotCard, pending
+                                                )
+                                                // A missing/empty/uncertain slot is NOT proof of consumption.
+                                                // Require a positively recognized replacement card in that slot.
+                                                if (cardConsumptionConfirmed) {
+                                                    PlacementTelemetry.record(PlacementTelemetry.Stage.CARD_PLAY_CONFIRMED)
+                                                    lastActionStatus = "CARD_PLAY_CONFIRMED: replacement card recognized in hand slot"
                                                 }
                                                 if (sameSlotStillHasCard &&
                                                     now - pendingAtMs < 3200L) return@post
@@ -298,7 +499,13 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                 }
                                                 if (x in 0.03f..0.97f && y in 0.12f..0.82f) {
                                                     lastActionStatus = "recommendation generated: $card; awaiting selection"
-                                                    preview.show(x, y, "AI • $card • $lane • $zone • $enemySummary")
+                                                    try {
+                                                        preview.show(x, y, "AI • $card • $lane • $zone • $enemySummary")
+                                                    } catch (error: Exception) {
+                                                        // A preview overlay is optional; overlay failures must not
+                                                        // disable the actual accessibility service.
+                                                        lastError = "Preview overlay failed: ${error.javaClass.simpleName}: ${error.message}"
+                                                    }
                                                     // Give the player a short visual preview before the
                                                     // guarded gesture. The overlay is non-touchable.
                                                     mainHandler.postDelayed({
@@ -338,9 +545,26 @@ class RoyalAccessibilityService : AccessibilityService() {
                         lastError = screenshotStatus
                         frameBusy.set(false)
                     }
-                })
+                    })
+                } catch (error: Exception) {
+                    // OEMs can reject screenshot requests transiently (rotation,
+                    // display transition, or projection state). Never let that
+                    // exception terminate the AccessibilityService process.
+                    screenshotStatus = "request failed: ${error.javaClass.simpleName}: ${error.message}"
+                    lastError = screenshotStatus
+                    frameBusy.set(false)
+                }
             }
-            mainHandler.postDelayed(this, 900)
+            } catch (error: Exception) {
+                // OEM accessibility/window implementations can throw transient
+                // runtime exceptions. Keep one bad callback from killing the
+                // service's main-thread loop and surfacing as "Not working".
+                lastError = "Service loop recovered: ${error.javaClass.simpleName}: ${error.message}"
+                lastActionStatus = "service loop recovered; waiting for next cycle"
+            } finally {
+                publishStatus()
+                if (serviceConnected) mainHandler.postDelayed(this, 900L)
+            }
         }
     }
 
@@ -372,8 +596,7 @@ class RoyalAccessibilityService : AccessibilityService() {
     }
 
     private fun dispatchTap(
-        x: Float,
-        y: Float,
+        x: Float,        y: Float,
         onCompleted: () -> Unit,
         onCancelled: () -> Unit
     ): Boolean {
@@ -412,8 +635,8 @@ class RoyalAccessibilityService : AccessibilityService() {
             val frameWidth = lastFrameWidth
             val frameHeight = lastFrameHeight
             // AccessibilityService resources may not reflect the game's current
-            // display rotation. Vision moves therefore use the exact landscape
-            // screenshot dimensions for both card and arena coordinates.
+            // display geometry. Use the exact captured frame dimensions for
+            // both card and arena coordinates.
             val width: Float
             val height: Float
             if (basicMode) {
@@ -421,7 +644,7 @@ class RoyalAccessibilityService : AccessibilityService() {
                 width = metrics.widthPixels.toFloat()
                 height = metrics.heightPixels.toFloat()
             } else {
-                if (!ScreenGeometry.isValidLandscape(frameWidth, frameHeight)) {
+                if (!ScreenGeometry.isValidFrame(frameWidth, frameHeight)) {
                     gestureBusy.set(false)
                     return
                 }
@@ -435,7 +658,7 @@ class RoyalAccessibilityService : AccessibilityService() {
             val cardPoint = ScreenGeometry.cardCenter(width.toInt(), height.toInt(), slot)
             val arenaPoint = ScreenGeometry.arenaTarget(width.toInt(), height.toInt(), x.toFloat(), y.toFloat())
             if (cardPoint == null || arenaPoint == null) {
-                lastActionStatus = "blocked: screenshot geometry is not a valid landscape match"
+                lastActionStatus = "blocked: screenshot geometry is invalid"
                 gestureBusy.set(false)
                 return
             }
@@ -456,7 +679,8 @@ class RoyalAccessibilityService : AccessibilityService() {
             // Use the game's native two-tap flow after Android confirms the
             // selection tap was dispatched, rather than silently aborting.
             val selected = dispatchTap(startX, startY, onCompleted = {
-                lastActionStatus = "card-selection gesture dispatched; awaiting visual verification"
+                PlacementTelemetry.record(PlacementTelemetry.Stage.CARD_TAP_SENT)
+                lastActionStatus = "CARD_TAP_SENT: selection tap completed; awaiting visual verification"
                 // Android accepting the tap is not proof that Clash Royale
                 // selected the card. Capture a fresh frame and require visual
                 // confirmation before sending the arena tap.
@@ -524,10 +748,12 @@ class RoyalAccessibilityService : AccessibilityService() {
                         lastActionStatus = "blocked: placement command expired before arena tap"
                         clearPendingGesture(card)
                     } else if (selected == true) {
-                        lastActionStatus = "card selection visually confirmed; arena tap pending"
+                        PlacementTelemetry.record(PlacementTelemetry.Stage.CARD_SELECTED)
+                        lastActionStatus = "CARD_SELECTED: visual selection confirmed; arena tap pending"
                         val placed = dispatchTap(endX, endY, onCompleted = {
+                            PlacementTelemetry.record(PlacementTelemetry.Stage.ARENA_TAP_SENT)
                             lastGestureAtMs = SystemClock.elapsedRealtime()
-                            lastActionStatus = "arena gesture callback completed; awaiting next-frame hand verification"
+                            lastActionStatus = "ARENA_TAP_SENT: arena gesture completed; awaiting CARD_PLAY_CONFIRMED"
                             gestureBusy.set(false)
                         }, onCancelled = {
                             clearPendingGesture(card)
@@ -535,6 +761,8 @@ class RoyalAccessibilityService : AccessibilityService() {
                         if (!placed) clearPendingGesture(card)
                     } else if (selected == false && attempt == 0) {
                         val retried = dispatchTap(startX, startY, onCompleted = {
+                            PlacementTelemetry.record(PlacementTelemetry.Stage.CARD_TAP_SENT)
+                            lastActionStatus = "CARD_TAP_SENT: retry completed; rechecking selection"
                             mainHandler.postDelayed({
                                 verifyCardSelection(
                                     card, slot, startX, startY, endX, endY, expiresAtMs, attempt = 1

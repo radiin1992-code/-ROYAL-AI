@@ -24,6 +24,30 @@ class ForegroundGuardTest {
     }
 
     @Test
+    fun ownAppRootIsNeverMistakenForTheGame() {
+        assertFalse(
+            ForegroundGuard.isGameForeground(
+                rootPackage = "com.radiin.royalai",
+                lastEventPackage = "com.supercell.clashroyale",
+                lastEventAgeMs = 300L,
+                ownPackage = "com.radiin.royalai"
+            )
+        )
+    }
+
+    @Test
+    fun ownAppEventsAreNeverAcceptedAsTheGame() {
+        assertFalse(
+            ForegroundGuard.isGameForeground(
+                rootPackage = "com.radiin.royalai",
+                lastEventPackage = "com.radiin.royalai",
+                lastEventAgeMs = 100L,
+                ownPackage = "com.radiin.royalai"
+            )
+        )
+    }
+
+    @Test
     fun freshAccessibilityEventCanBeUsedWhenRootWindowIsUnavailable() {
         assertTrue(
             ForegroundGuard.isGameForeground(
