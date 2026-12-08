@@ -198,8 +198,7 @@ class OnDeviceVision(private val context: Context) {
     }
 
 
-    private data class Letterbox(val bitmap: Bitmap, val scale: Float, val padX: Float, val padY: Float)
-    private data class Geometry(val scale: Float, val padX: Float, val padY: Float)
+    private val imagePreprocessor = YoloImagePreprocessor()
     private var detector: Interpreter? = null
     private var handDetector: Interpreter? = null
     private var towerDetector: Interpreter? = null
@@ -487,9 +486,9 @@ class OnDeviceVision(private val context: Context) {
         if (shape[1] == 3) { width = shape[3]; height = shape[2] }
         else { height = shape[1]; width = shape[2] }
         require(width > 0 && height > 0)
-        val boxed = letterbox(frame, width, height)
+        val boxed = imagePreprocessor.letterbox(frame, width, height)
         val input = try {
-            imageTensor(boxed.bitmap, width, height, shape[1] == 3)
+            imagePreprocessor.toTensor(boxed.bitmap, width, height, shape[1] == 3)
         } finally {
             boxed.bitmap.recycle()
         }
@@ -499,7 +498,7 @@ class OnDeviceVision(private val context: Context) {
         val raw = Array(1) { Array(outShape[1]) { FloatArray(outShape[2]) } }
         model.run(input, raw)
 
-        val lb = letterboxGeometry(frame.width, frame.height, width, height)
+        val lb = boxed.transform
         return YoloOutputDecoder.decode(
             raw = raw,
             outputShape = outShape,
@@ -528,54 +527,6 @@ class OnDeviceVision(private val context: Context) {
      */
     private fun inferSideFromHealthBar(frame: Bitmap, box: Detection): String? =
         TroopSideClassifier.classify(frame, box.left, box.top, box.right, box.bottom)
-
-    private fun letterboxGeometry(sw: Int, sh: Int, tw: Int, th: Int): Geometry {
-        val scale = min(tw.toFloat() / sw, th.toFloat() / sh)
-        return Geometry(scale, (tw - sw * scale) / 2f, (th - sh * scale) / 2f)
-    }
-
-    private fun letterbox(source: Bitmap, tw: Int, th: Int): Letterbox {
-        val scale = min(tw.toFloat() / source.width, th.toFloat() / source.height)
-        val nw = (source.width * scale).toInt().coerceAtLeast(1)
-        val nh = (source.height * scale).toInt().coerceAtLeast(1)
-        val px = (tw - nw) / 2f
-        val py = (th - nh) / 2f
-        val result = Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(result)
-        canvas.drawColor(Color.rgb(114, 114, 114))
-        val scaled = Bitmap.createScaledBitmap(source, nw, nh, true)
-        try {
-            canvas.drawBitmap(scaled, px, py, Paint(Paint.FILTER_BITMAP_FLAG))
-        } finally {
-            // Android may return the original Bitmap when no resize is needed.
-            // Never recycle the caller-owned screenshot in that case.
-            if (scaled !== source) scaled.recycle()
-        }
-        return Letterbox(result, scale, px, py)
-    }
-
-    private fun imageTensor(bitmap: Bitmap, width: Int, height: Int, channelsFirst: Boolean): ByteBuffer {
-        val resized = if (bitmap.width == width && bitmap.height == height) bitmap else Bitmap.createScaledBitmap(bitmap, width, height, true)
-        val pixels = IntArray(width * height)
-        resized.getPixels(pixels, 0, width, 0, 0, width, height)
-        if (resized !== bitmap) resized.recycle()
-        val buffer = ByteBuffer.allocateDirect(width * height * 3 * 4).order(ByteOrder.nativeOrder())
-        if (channelsFirst) {
-            for (c in 0..2) for (pixel in pixels) {
-                val v = when (c) { 0 -> Color.red(pixel); 1 -> Color.green(pixel); else -> Color.blue(pixel) }
-                buffer.putFloat(v / 255f)
-            }
-        } else {
-            for (pixel in pixels) {
-                buffer.putFloat(Color.red(pixel) / 255f)
-                buffer.putFloat(Color.green(pixel) / 255f)
-                buffer.putFloat(Color.blue(pixel) / 255f)
-            }
-        }
-        buffer.rewind()
-        return buffer
-    }
-
 
     private fun iou(a: Detection, b: Detection): Float {
         val iw = max(0f, min(a.right,b.right)-max(a.left,b.left))
