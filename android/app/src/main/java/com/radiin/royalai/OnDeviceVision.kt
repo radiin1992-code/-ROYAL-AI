@@ -211,6 +211,7 @@ class OnDeviceVision(private val context: Context) {
     private var handNames: List<String> = emptyList()
     private var towerNames: List<String> = emptyList()
     private val textRecognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+    private val unitTracker = UnitTracker()
 
     @Synchronized
     fun close() {
@@ -301,6 +302,20 @@ class OnDeviceVision(private val context: Context) {
                     put("confidence", d.confidence.toDouble())
                     put("hp", JSONObject.NULL)
                 })
+            }
+            val unitObservations = (0 until units.length()).mapNotNull { index ->
+                val item = units.optJSONObject(index) ?: return@mapNotNull null
+                UnitObservation(
+                    name = item.optString("name", ""),
+                    side = item.optString("side", ""),
+                    x = item.optDouble("screen_x", Double.NaN).toFloat(),
+                    y = item.optDouble("screen_y", Double.NaN).toFloat(),
+                    confidence = item.optDouble("confidence", Double.NaN).toFloat()
+                )
+            }
+            val trackedUnits = unitTracker.update(unitObservations, SystemClockCompat.elapsedRealtime())
+            for (index in 0 until units.length()) {
+                units.optJSONObject(index)?.put("track_id", trackedUnits.getOrNull(index)?.trackId ?: JSONObject.NULL)
             }
             val hud = readHud(frame) ?: run {
                 lastError = "Match timer or elixir meter could not be read confidently"
