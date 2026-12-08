@@ -456,7 +456,9 @@ class RoyalAccessibilityService : AccessibilityService() {
                                             val expiry = command?.optLong("expires_at_ms", 0L) ?: 0L
                                             val now = System.currentTimeMillis()
                                             if (action == null || expiry <= now || expiry > now + 5000L) {
-                                                lastActionStatus = "No fresh safe recommendation; continuing observation"
+                                                val reason = state.optString("reason", "no safe recommendation")
+                                                lastActionStatus = "NO MOVE • $reason • continuing observation"
+                                                try { preview.showStatus("ROYAL AI • WAIT • $reason") } catch (_: Exception) { }
                                                 publishStatus()
                                                 return@post
                                             }
