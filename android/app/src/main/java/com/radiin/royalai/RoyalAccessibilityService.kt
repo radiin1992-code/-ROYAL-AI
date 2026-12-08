@@ -432,15 +432,18 @@ class RoyalAccessibilityService : AccessibilityService() {
                                         detectionCount = state.optJSONArray("tracked_units")?.length() ?: 0
                                         towerDetectionCount = state.optJSONArray("visible_towers")?.length() ?: 0
                                         val slotsForStatus = state.optJSONArray("hand_slots")
-                                        handRecognitionStatus = if (slotsForStatus != null &&
-                                            (0 until slotsForStatus.length()).any { !slotsForStatus.isNull(it) }) {
-                                            "recognized"
-                                        } else "uncertain"
+                                        val recognizedSlots = slotsForStatus?.let { slots ->
+                                            (0 until slots.length()).count { !slots.isNull(it) }
+                                        } ?: 0
+                                        handRecognitionStatus = "$recognizedSlots/4 cards"
                                         gameStateStatus = if (state.optBoolean("ready", false)) "valid" else
                                             state.optString("reason", "not ready")
                                         lastDecision = state.optJSONObject("action")?.toString()
                                             ?: state.optString("reason", "none")
-                                        lastError = "none"
+                                        val visionErrors = state.optJSONArray("vision_errors")
+                                        lastError = if (visionErrors != null && visionErrors.length() > 0) {
+                                            (0 until visionErrors.length()).joinToString(" | ") { visionErrors.optString(it) }
+                                        } else "none"
                                     }
                                     if (state == null) {
                                         detectionCount = 0
