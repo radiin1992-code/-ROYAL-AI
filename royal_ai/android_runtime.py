@@ -303,7 +303,7 @@ def analyze_state(payload):
         # Preserve visual observations for diagnostics, but never produce a
         # playable command without a verified elixir reading.
         return json.dumps({
-            "ready": False, "reason": "elixir_unreadable", "command": None,
+            "ready": False, "reason": "invalid_elixir", "command": None,
             "action": None,
             "tracked_units": data.get("units", []) if isinstance(data.get("units", []), list) else [],
             "visible_towers": data.get("towers", []) if isinstance(data.get("towers", []), list) else [],
