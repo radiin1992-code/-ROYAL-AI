@@ -18,9 +18,21 @@ class ModelExportContractTests(unittest.TestCase):
             ["hog_rider", "fireball", "archers"],
         )
 
+    def test_dynamic_cost_cards_are_valid_hand_labels(self):
+        self.assertEqual(
+            EXPORT.runtime_labels("cards", ["Mirror", "Spirit Empress"]),
+            ["mirror", "spirit_empress"],
+        )
+
+    def test_mystery_detector_class_keeps_its_index_but_is_non_playable(self):
+        self.assertEqual(
+            EXPORT.runtime_labels("cards", ["Knight", "mystery-card"]),
+            ["knight", "unknown_card"],
+        )
+
     def test_unknown_hand_label_fails_closed(self):
         with self.assertRaisesRegex(RuntimeError, "do not map"):
-            EXPORT.runtime_labels("cards", ["mystery card"])
+            EXPORT.runtime_labels("cards", ["unrecognized-creature"])
 
     def test_alias_collision_fails_closed(self):
         with self.assertRaisesRegex(RuntimeError, "collide"):
