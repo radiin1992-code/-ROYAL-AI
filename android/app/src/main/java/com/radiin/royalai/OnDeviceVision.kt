@@ -547,39 +547,8 @@ class OnDeviceVision(private val context: Context) {
      * The scan is restricted to the narrow strip immediately above the
      * detected unit. Ambiguous/no-bar detections are intentionally rejected.
      */
-    private fun inferSideFromHealthBar(frame: Bitmap, box: Detection): String? {
-        val left = (box.left * frame.width).toInt().coerceIn(0, frame.width - 1)
-        val right = (box.right * frame.width).toInt().coerceIn(left + 1, frame.width)
-        val top = (box.top * frame.height).toInt().coerceIn(1, frame.height - 1)
-        val boxHeight = ((box.bottom - box.top) * frame.height).toInt().coerceAtLeast(12)
-        val scanTop = (top - boxHeight * 0.22f).toInt().coerceAtLeast(0)
-        val scanBottom = (top + boxHeight * 0.025f).toInt().coerceAtMost(frame.height - 1)
-        val scanWidth = right - left
-        if (scanWidth < 8 || scanBottom < scanTop) return null
-
-        var red = 0
-        var blue = 0
-        // Sample multiple rows to tolerate small detector-box offsets.
-        val stepX = (scanWidth / 48).coerceAtLeast(1)
-        val stepY = ((scanBottom - scanTop + 1) / 4).coerceAtLeast(1)
-        for (y in scanTop..scanBottom step stepY) {
-            for (x in left until right step stepX) {
-                val color = frame.getPixel(x, y)
-                val r = Color.red(color)
-                val g = Color.green(color)
-                val b = Color.blue(color)
-                if (r > 145 && r > g * 1.30f && r > b * 1.18f) red++
-                if (b > 125 && b > r * 1.12f && b > g * 1.08f) blue++
-            }
-        }
-        val total = red + blue
-        if (total < 3) return null
-        return when {
-            red >= blue * 1.8 && red >= 3 -> "red"
-            blue >= red * 1.8 && blue >= 3 -> "blue"
-            else -> null
-        }
-    }
+    private fun inferSideFromHealthBar(frame: Bitmap, box: Detection): String? =
+        TroopSideClassifier.classify(frame, box.left, box.top, box.right, box.bottom)
 
     private fun letterboxGeometry(sw: Int, sh: Int, tw: Int, th: Int): Geometry {
         val scale = min(tw.toFloat() / sw, th.toFloat() / sh)
