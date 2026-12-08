@@ -62,6 +62,9 @@ class RoyalAccessibilityService : AccessibilityService() {
     @Volatile private var lastGestureAtMs: Long = 0L
     @Volatile private var lastFrameWidth: Int = 0
     @Volatile private var lastFrameHeight: Int = 0
+    @Volatile private var pendingBeforeHand: List<String?> = emptyList()
+    @Volatile private var pendingSelectionConfirmed: Boolean? = null
+    @Volatile private var pendingArenaGestureDispatched: Boolean = false
     private val vision by lazy { OnDeviceVision(applicationContext) }
 
     override fun onServiceConnected() {
@@ -157,6 +160,7 @@ class RoyalAccessibilityService : AccessibilityService() {
                 takeScreenshot(Display.DEFAULT_DISPLAY, worker, object : TakeScreenshotCallback {
                     override fun onSuccess(screenshot: ScreenshotResult) {
                         screenshotStatus = "captured"
+                        val capturedAtElapsedMs = SystemClock.elapsedRealtime()
                         var frame: Bitmap? = null
                         try {
                             val buffer = screenshot.hardwareBuffer
@@ -175,7 +179,7 @@ class RoyalAccessibilityService : AccessibilityService() {
                             worker.execute {
                                 try {
                                     val startedAt = SystemClock.elapsedRealtime()
-                                    val state = analyzeFrame(copy)
+                                    val state = analyzeFrame(copy, capturedAtElapsedMs)
                                     lastLatencyMs = SystemClock.elapsedRealtime() - startedAt
                                     if (state != null) {
                                         lastInferenceAtMs = System.currentTimeMillis()
@@ -199,20 +203,36 @@ class RoyalAccessibilityService : AccessibilityService() {
                                             val slots = state.optJSONArray("hand_slots")
                                             val pending = pendingCard
                                             if (pending != null) {
+                                                val afterHand = slots?.let { hand ->
+                                                    (0 until hand.length()).map { index ->
+                                                        if (hand.isNull(index)) null else hand.optString(index)
+                                                    }
+                                                } ?: emptyList()
+                                                val verification = PostActionVerifier.verify(
+                                                    PlacementEvidence(
+                                                        gestureDispatched = pendingArenaGestureDispatched,
+                                                        selectedCardBeforeDrop = pendingSelectionConfirmed,
+                                                        expectedCard = pending,
+                                                        beforeHand = pendingBeforeHand,
+                                                        afterHand = afterHand,
+                                                        observationAgeMs = (now - state.optLong("frame_captured_at_elapsed_ms", now)).coerceAtLeast(0L)
+                                                    )
+                                                )
+                                                when (verification.status) {
+                                                    PostActionVerifier.PlacementVerification.Status.CONFIRMED ->
+                                                        lastActionStatus = "game card consumption confirmed: ${verification.reason}"
+                                                    PostActionVerifier.PlacementVerification.Status.REJECTED ->
+                                                        lastActionStatus = "game rejected/unconfirmed placement: ${verification.reason}"
+                                                    PostActionVerifier.PlacementVerification.Status.UNKNOWN ->
+                                                        lastActionStatus = "placement result unknown: ${verification.reason}"
+                                                }
                                                 val sameSlotStillHasCard = slots != null &&
                                                     pendingSlot in 0 until slots.length() &&
                                                     slots.optString(pendingSlot) == pending
-                                                // Prefer a confirmed hand-slot change. If a gesture was
-                                                // accepted by Android but the game ignored it, release the
-                                                // pending lock after a bounded timeout so the policy can retry.
-                                                if (!sameSlotStillHasCard) {
-                                                    lastActionStatus = "hand slot changed after placement; game consumption observed"
-                                                }
-                                                if (sameSlotStillHasCard &&
-                                                    now - pendingAtMs < 3200L) return@post
-                                                if (sameSlotStillHasCard) {
-                                                    lastActionStatus = "unconfirmed: card remained in hand; retry blocked"
-                                                    // Latch an unconfirmed placement until the hand slot changes.
+                                                if (verification.status != PostActionVerifier.PlacementVerification.Status.CONFIRMED &&
+                                                    sameSlotStillHasCard && now - pendingAtMs < 3200L) return@post
+                                                if (verification.status != PostActionVerifier.PlacementVerification.Status.CONFIRMED &&
+                                                    sameSlotStillHasCard) {
                                                     blockedAttempts = PlacementRetryGuard.nextAttempt(
                                                         pending, pendingSlot, blockedCard, blockedSlot, blockedAttempts
                                                     )
@@ -222,6 +242,9 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                 }
                                                 pendingCard = null
                                                 pendingSlot = -1
+                                                pendingBeforeHand = emptyList()
+                                                pendingSelectionConfirmed = null
+                                                pendingArenaGestureDispatched = false
                                             }
                                             val command = state.optJSONObject("command")
                                             val blocked = blockedCard
@@ -278,6 +301,9 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                 commandAllowed &&
                                                 now - lastGestureAtMs >= 1200L &&
                                                 placementScheduled.compareAndSet(false, true)) {
+                                                pendingBeforeHand = slots?.let { hand -> (0 until hand.length()).map { index -> if (hand.isNull(index)) null else hand.optString(index) } } ?: emptyList()
+                                                pendingSelectionConfirmed = null
+                                                pendingArenaGestureDispatched = false
                                                 command.put("card", action?.optString("card", "") ?: "")
                                                 command.put("lane", action?.optString("lane", "") ?: "")
                                                 command.put("placement", action?.optString("placement", "") ?: "")
@@ -344,7 +370,16 @@ class RoyalAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun analyzeFrame(bitmap: Bitmap): JSONObject? {
+    private fun analyzeFrame(bitmap: Bitmap, capturedAtElapsedMs: Long): JSONObject? {
+        val frameValidation = FrameValidator.validate(
+            FrameSnapshot(bitmap.width, bitmap.height, capturedAtElapsedMs, rotationDegrees = 0),
+            SystemClock.elapsedRealtime()
+        )
+        if (!frameValidation.accepted) {
+            lastError = "Frame rejected: ${frameValidation.reason}"
+            gameStateStatus = "frame rejected"
+            return null
+        }
         // Keep the exact screenshot geometry used by the vision crop/coordinates.
         lastFrameWidth = bitmap.width
         lastFrameHeight = bitmap.height
@@ -357,6 +392,7 @@ class RoyalAccessibilityService : AccessibilityService() {
             return null
         }
         // Audio descriptors are diagnostic only until a validated card classifier is integrated.
+        state.put("frame_captured_at_elapsed_ms", capturedAtElapsedMs)
         state.put("audio_observation", GameAudioCaptureService.snapshot())
         return try {
             val result = Python.getInstance()
@@ -534,10 +570,12 @@ class RoyalAccessibilityService : AccessibilityService() {
                         lastActionStatus = "blocked: placement command expired before arena tap"
                         clearPendingGesture(card)
                     } else if (selected == true) {
+                        pendingSelectionConfirmed = true
                         lastActionStatus = "card selection visually confirmed; arena tap pending"
                         val placed = dispatchTap(endX, endY, onCompleted = {
+                            pendingArenaGestureDispatched = true
                             lastGestureAtMs = SystemClock.elapsedRealtime()
-                            lastActionStatus = "arena gesture callback completed; awaiting next-frame hand verification"
+                            lastActionStatus = "arena gesture callback completed; awaiting evidence-based game verification"
                             gestureBusy.set(false)
                         }, onCancelled = {
                             clearPendingGesture(card)
@@ -577,6 +615,9 @@ class RoyalAccessibilityService : AccessibilityService() {
             lastActionStatus = "unconfirmed/aborted; bounded retry cooldown active"
             pendingCard = null
             pendingSlot = -1
+            pendingBeforeHand = emptyList()
+            pendingSelectionConfirmed = null
+            pendingArenaGestureDispatched = false
         }
         gestureBusy.set(false)
     }
