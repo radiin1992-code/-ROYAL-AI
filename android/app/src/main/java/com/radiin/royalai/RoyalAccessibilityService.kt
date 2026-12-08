@@ -52,7 +52,8 @@ class RoyalAccessibilityService : AccessibilityService() {
     private val frameBusy = AtomicBoolean(false)
     private val gestureBusy = AtomicBoolean(false)
     private val placementScheduled = AtomicBoolean(false)
-    private val preview by lazy { PlacementPreviewOverlay(this) }
+    private val previewDelegate = lazy(LazyThreadSafetyMode.NONE) { PlacementPreviewOverlay(this) }
+    private val preview by previewDelegate
     @Volatile private var lastPackage: String? = null
     @Volatile private var lastPackageEventAtMs: Long = 0L
     @Volatile private var pythonReady = false
@@ -67,7 +68,8 @@ class RoyalAccessibilityService : AccessibilityService() {
     @Volatile private var lastGestureAtMs: Long = 0L
     @Volatile private var lastFrameWidth: Int = 0
     @Volatile private var lastFrameHeight: Int = 0
-    private val vision by lazy { OnDeviceVision(applicationContext) }
+    private val visionDelegate = lazy(LazyThreadSafetyMode.NONE) { OnDeviceVision(applicationContext) }
+    private val vision by visionDelegate
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -85,21 +87,27 @@ class RoyalAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        event?.packageName?.toString()?.let { observedPackage ->
-            // Events emitted by ROYAL AI itself (including its optional overlay)
-            // must never replace the last observed external application.
-            if (observedPackage != packageName) {
-                lastPackage = observedPackage
-                lastPackageEventAtMs = SystemClock.elapsedRealtime()
+        try {
+            event?.packageName?.toString()?.let { observedPackage ->
+                // Events emitted by ROYAL AI itself (including its optional overlay)
+                // must never replace the last observed external application.
+                if (observedPackage != packageName) {
+                    lastPackage = observedPackage
+                    lastPackageEventAtMs = SystemClock.elapsedRealtime()
+                }
             }
+            currentForegroundPackage = lastPackage ?: "unknown"
+        } catch (error: Exception) {
+            lastError = "Accessibility event callback recovered: ${error.javaClass.simpleName}: ${error.message}"
         }
-        currentForegroundPackage = lastPackage ?: "unknown"
     }
 
     override fun onInterrupt() {
         running = false
         gestureBusy.set(false)
-        mainHandler.post { preview.hide() }
+        if (previewDelegate.isInitialized()) {
+            mainHandler.post { runCatching { preview.hide() } }
+        }
     }
 
     override fun onDestroy() {
@@ -110,9 +118,14 @@ class RoyalAccessibilityService : AccessibilityService() {
         runtimeStartRequested = false
         running = false
         mainHandler.removeCallbacksAndMessages(null)
-        try { preview.hide() } catch (_: Exception) { }
+        // Do not initialize optional components during service teardown.
+        if (previewDelegate.isInitialized()) {
+            try { preview.hide() } catch (_: Exception) { }
+        }
         worker.shutdownNow()
-        try { vision.close() } catch (_: Exception) { }
+        if (visionDelegate.isInitialized()) {
+            try { vision.close() } catch (_: Exception) { }
+        }
         super.onDestroy()
     }
 
@@ -158,6 +171,7 @@ class RoyalAccessibilityService : AccessibilityService() {
 
     private val loop = object : Runnable {
         override fun run() {
+            try {
             val pendingNow = pendingCard
             if (running && pendingNow != null &&
                 SystemClock.elapsedRealtime() - pendingAtMs > 5000L) {
@@ -428,7 +442,15 @@ class RoyalAccessibilityService : AccessibilityService() {
                     frameBusy.set(false)
                 }
             }
-            mainHandler.postDelayed(this, 900)
+            } catch (error: Exception) {
+                // OEM accessibility/window implementations can throw transient
+                // runtime exceptions. Keep one bad callback from killing the
+                // service's main-thread loop and surfacing as "Not working".
+                lastError = "Service loop recovered: ${error.javaClass.simpleName}: ${error.message}"
+                lastActionStatus = "service loop recovered; waiting for next cycle"
+            } finally {
+                if (serviceConnected) mainHandler.postDelayed(this, 900L)
+            }
         }
     }
 
