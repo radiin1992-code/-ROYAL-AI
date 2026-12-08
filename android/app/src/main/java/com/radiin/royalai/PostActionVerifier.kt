@@ -25,6 +25,8 @@ object PostActionVerifier {
         if (evidence.expectedCard.isBlank() || evidence.beforeHand.size != 4 ||
             evidence.afterHand.size != 4 || evidence.observationAgeMs < 0L)
             return PlacementVerification(PlacementVerification.Status.UNKNOWN, "invalid_evidence")
+        if (evidence.expectedCard !in evidence.beforeHand)
+            return PlacementVerification(PlacementVerification.Status.UNKNOWN, "expected_card_missing_from_before_hand")
         if (!evidence.gestureDispatched)
             return PlacementVerification(PlacementVerification.Status.REJECTED, "gesture_not_dispatched")
         if (evidence.observationAgeMs > MAX_EVIDENCE_AGE_MS)
