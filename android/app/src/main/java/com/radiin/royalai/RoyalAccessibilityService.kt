@@ -47,8 +47,7 @@ class RoyalAccessibilityService : AccessibilityService() {
         const val EXTRA_ENABLED = "enabled"
         private const val GAME_PACKAGE = "com.supercell.clashroyale"
 
-        // Explicit package-scoped broadcasts are the IPC bridge between the
-        // UI process and the isolated AccessibilityService process.
+        // Package-scoped broadcasts connect the activity and accessibility service.
         fun setAutomationEnabled(context: Context, enabled: Boolean) {
             context.sendBroadcast(
                 Intent(ACTION_SET_AUTOMATION)
@@ -106,42 +105,81 @@ class RoyalAccessibilityService : AccessibilityService() {
 
     override fun onCreate() {
         super.onCreate()
-        val filter = IntentFilter().apply {
-            addAction(ACTION_SET_AUTOMATION)
-            addAction(ACTION_REQUEST_STATUS)
+        recordLifecycle("onCreate: entered")
+        installCrashRecorder()
+        try {
+            val filter = IntentFilter().apply {
+                addAction(ACTION_SET_AUTOMATION)
+                addAction(ACTION_REQUEST_STATUS)
+            }
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(commandReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                registerReceiver(commandReceiver, filter)
+            }
+            recordLifecycle("onCreate: receiver registered")
+        } catch (error: Throwable) {
+            recordLifecycle("onCreate: failed", error)
+            throw error
         }
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(commandReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("DEPRECATION")
-            registerReceiver(commandReceiver, filter)
-        }
-        // Preserve the last fatal service crash so the next app launch can
-        // show its cause even when Android has already marked the service dead.
-        if (!crashHandlerInstalled) {
+    }
+
+    private fun recordLifecycle(stage: String, error: Throwable? = null) {
+        try {
             synchronized(RoyalAccessibilityService::class.java) {
-                if (!crashHandlerInstalled) {
-                    val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
-                    Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-                        try {
-                            openFileOutput("royal_ai_accessibility_crash.txt", MODE_PRIVATE).bufferedWriter().use { out ->
+                val name = "royal_ai_accessibility_lifecycle.txt"
+                if (getFileStreamPath(name).length() > 24000L) deleteFile(name)
+                val mode = if (getFileStreamPath(name).exists()) MODE_APPEND else MODE_PRIVATE
+                openFileOutput(name, mode).bufferedWriter().use { out ->
+                    out.append("${System.currentTimeMillis()} | ${Thread.currentThread().name} | $stage")
+                    if (error != null) out.append(" | ${error.javaClass.name}: ${error.message}")
+                    out.newLine()
+                    if (error != null) {
+                        error.stackTrace.take(8).forEach { frame ->
+                            out.append("    at ").append(frame.toString()).newLine()
+                        }
+                    }
+                }
+            }
+        } catch (_: Throwable) { }
+    }
+
+    private fun installCrashRecorder() {
+        if (crashHandlerInstalled) return
+        synchronized(RoyalAccessibilityService::class.java) {
+            if (crashHandlerInstalled) return
+            val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+            val appContext = applicationContext
+            Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+                try {
+                    synchronized(RoyalAccessibilityService::class.java) {
+                        appContext.openFileOutput("royal_ai_accessibility_crash.txt", Context.MODE_PRIVATE)
+                            .bufferedWriter().use { out ->
                                 out.appendLine("Thread: ${thread.name}")
                                 out.appendLine("Time: ${System.currentTimeMillis()}")
                                 out.appendLine(error.stackTraceToString())
                             }
-                        } catch (_: Throwable) { }
-                        previousHandler?.uncaughtException(thread, error)
+                        appContext.openFileOutput("royal_ai_accessibility_lifecycle.txt", Context.MODE_APPEND)
+                            .bufferedWriter().use { out ->
+                                out.appendLine("${System.currentTimeMillis()} | ${thread.name} | UNCAUGHT ${error.javaClass.name}: ${error.message}")
+                                error.stackTrace.take(12).forEach { out.appendLine("    at $it") }
+                            }
                     }
-                    crashHandlerInstalled = true
-                }
+                } catch (_: Throwable) { }
+                previousHandler?.uncaughtException(thread, error)
             }
+            crashHandlerInstalled = true
         }
     }
 
     override fun onServiceConnected() {
-        super.onServiceConnected()
-        serviceConnected = true
-        publishStatus()
+        recordLifecycle("onServiceConnected: entered")
+        try {
+            super.onServiceConnected()
+            serviceConnected = true
+            recordLifecycle("onServiceConnected: framework callback completed")
+            publishStatus()
         // Keep Accessibility binding lightweight. Python initialization and the
         // three TFLite interpreter validations can allocate substantial memory;
         // doing that during system binding can make Android mark the service
@@ -150,8 +188,15 @@ class RoyalAccessibilityService : AccessibilityService() {
         modelValidationStatus = "not started"
         pythonReady = false
         modelAssetsReady = false
-        runtimeStartRequested = false
-        mainHandler.post(loop)
+            runtimeStartRequested = false
+            mainHandler.post(loop)
+            recordLifecycle("onServiceConnected: loop scheduled")
+        } catch (error: Throwable) {
+            serviceConnected = false
+            lastError = "Service connection failed: ${error.javaClass.simpleName}: ${error.message}"
+            recordLifecycle("onServiceConnected: failed", error)
+            throw error
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -165,12 +210,14 @@ class RoyalAccessibilityService : AccessibilityService() {
                 }
             }
             currentForegroundPackage = lastPackage ?: "unknown"
-        } catch (error: Exception) {
+        } catch (error: Throwable) {
             lastError = "Accessibility event callback recovered: ${error.javaClass.simpleName}: ${error.message}"
+            recordLifecycle("onAccessibilityEvent: recovered", error)
         }
     }
 
     override fun onInterrupt() {
+        recordLifecycle("onInterrupt: called by Android")
         running = false
         runtimeStartRequested = false
         pendingCard = null
@@ -186,6 +233,7 @@ class RoyalAccessibilityService : AccessibilityService() {
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
+        recordLifecycle("onUnbind: called by Android")
         serviceConnected = false
         running = false
         runtimeStartRequested = false
@@ -203,6 +251,7 @@ class RoyalAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        recordLifecycle("onDestroy: entered")
         serviceConnected = false
         running = false
         pythonReady = false
@@ -221,6 +270,7 @@ class RoyalAccessibilityService : AccessibilityService() {
         }
         publishStatus()
         super.onDestroy()
+        recordLifecycle("onDestroy: completed")
     }
 
     private fun publishStatus() {
@@ -578,10 +628,9 @@ class RoyalAccessibilityService : AccessibilityService() {
                     frameBusy.set(false)
                 }
             }
-            } catch (error: Exception) {
-                // OEM accessibility/window implementations can throw transient
-                // runtime exceptions. Keep one bad callback from killing the
-                // service's main-thread loop and surfacing as "Not working".
+            } catch (error: Throwable) {
+                recordLifecycle("service loop exception", error)
+                if (error is Error) throw error
                 lastError = "Service loop recovered: ${error.javaClass.simpleName}: ${error.message}"
                 lastActionStatus = "service loop recovered; waiting for next cycle"
             } finally {
