@@ -1,0 +1,92 @@
+# ROYAL AI — مستقل‌سازی کامل زیرسیستم‌ها
+
+این سند قرارداد معماری است؛ هر زیرسیستم باید فایل، ورودی/خروجی، خطا و تست مستقل داشته باشد. سبز شدن کامپایل به‌تنهایی به معنی تشخیص درست یا اجرای موفق بازی نیست.
+
+## مسیر داده
+
+```text
+Android screenshot / game audio
+        |
+        +--> FrameCapture --> FrameValidator
+        |                       |
+        |                       +--> HandCardRecognizer (4 slots)
+        |                       +--> ElixirMeterReader (0..10)
+        |                       +--> MatchTimerReader
+        |                       +--> ArenaMapSegmenter (river, lanes, playable area)
+        |                       +--> UnitDetector + UnitTracker (friendly/enemy)
+        |                       +--> TowerDetector + TowerHealthReader
+        |
+        +--> GameAudioCapture --> AudioFeatureExtractor --> CardSoundClassifier
+                                                            |
+                                                            v
+                         ObservationFusion + Confidence/ freshness checks
+                                                            |
+                                      OpponentCycle / MatchState
+                                                            |
+                                      StrategyEngine (recommend only)
+                                                            |
+                                      PlacementPlanner (legal target)
+                                                            |
+                                      PlacementCommandValidator
+                                                            |
+                                      TouchInputController (Accessibility)
+                                                            |
+                                      PostActionVerifier (selected card, hand change)
+                                                            |
+                                      Telemetry / HUD / per-module diagnostics
+```
+
+## قرارداد مستقل هر ماژول
+
+| ماژول | مسئولیت واحد | خروجی لازم | شرط شکست امن |
+|---|---|---|---|
+| FrameCapture | گرفتن فریم و ابعاد واقعی | Bitmap + timestamp + rotation | فریم قدیمی/خالی رد شود |
+| FrameValidator | نسبت تصویر، رزولوشن، cropها | frame معتبر | مختصات نامعتبر = بدون حرکت |
+| HandCardRecognizer | چهار جای کارت و هویت هر کارت | دقیقاً ۴ slot؛ unknown مجاز | کارت ناشناخته حدس زده نشود |
+| CardCatalog | نام canonical، هزینه و نوع کارت | metadata نسخه‌دار | کارت ناشناخته قابل بازی نباشد |
+| ElixirMeterReader | پرشدگی نوار اکسیر خود بازیکن | مقدار ۰ تا ۱۰ + confidence | نوار اشتباه/نامعلوم = عدم اقدام |
+| MatchTimerReader | OCR تایمر و تشخیص فاز بازی | ثانیه + confidence | تایمر نامعلوم = عدم اقدام |
+| ArenaMapSegmenter | محدوده زمین، رودخانه، پل‌ها، خطوط و سمت‌ها | polygon/normalized regions | مختصات بیرون زمین رد شود |
+| UnitDetector | تشخیص نیروها/ساختمان‌ها و کلاس | boxes + class + score | تشخیص مبهم فقط مشاهده شود |
+| UnitTracker | اتصال تشخیص‌های متوالی | track id، سرعت و جهت | track ناپایدار تهدید قطعی نشود |
+| TowerDetector | مکان و نوع برج‌ها | tower boxes | برج گمشده حدس زده نشود |
+| TowerHealthReader | خواندن نوار/عدد جان برج | HP تخمینی + confidence | مقدار نامطمئن وارد تصمیم حیاتی نشود |
+| GameAudioCapture | دریافت صدای بازی با مجوز Android | PCM + sample rate + timestamp | نبود مجوز/صدا یعنی audio unavailable |
+| AudioFeatureExtractor | ویژگی طیفی/زمانی مستقل از مدل | feature vector | داده بی‌کیفیت کنار گذاشته شود |
+| CardSoundClassifier | تشخیص صدای کارت از داده برچسب‌خورده | card id + calibrated score | طیف خام به‌تنهایی هویت کارت نیست |
+| ObservationFusion | ادغام تصویر و صدا بدون دوباره‌شماری | وضعیت یکپارچه + منبع هر مشاهده | اختلاف تصویر/صدا = unknown |
+| OpponentCycle | حافظه کارت‌های مصرف‌شده حریف | چرخه/هزینه/عدم قطعیت | صدای مبهم کارت ثبت نکند |
+| StrategyEngine | انتخاب کارت از دست معتبر | wait یا play proposal | هزینه/دست/اکسیر نامعتبر = wait |
+| PlacementPlanner | تعیین هدف مجاز روی زمین | normalized target + reason | هدف بیرون زمین رد شود |
+| PlacementCommandValidator | اعتبار کارت، slot، مختصات، انقضا | command معتبر immutable | هر فیلد ناقص = reject |
+| TouchInputController | لمس انتخاب کارت و هدف | callback اندروید | dispatch موفق را معادل قبول بازی نداند |
+| PostActionVerifier | بررسی انتخاب کارت و مصرف شدن آن | confirmed / rejected / unknown | unknown هرگز موفق گزارش نشود |
+| Telemetry/HUD | نمایش سلامت هر ماژول | وضعیت، latency، خطای دقیق | خطای یک ماژول پنهان نشود |
+
+## قرارداد داده و واحدها
+
+- مختصات بین‌ماژولی فقط normalized در بازه ۰ تا ۱ است؛ تبدیل به پیکسل فقط در TouchInputController و با ابعاد همان screenshot انجام می‌شود.
+- زمان observation با ساعت monotonic ثبت می‌شود؛ timestamp دیواری برای سنجش تازگی فریم مناسب نیست.
+- هر خروجی تشخیص باید value، confidence، observed_at_ms، source و status داشته باشد.
+- unknown یک مقدار معتبر است؛ هرگز به کارت، اکسیر، تایمر، برج یا سمت ساختگی تبدیل نشود.
+- صدای بازی فقط با رضایت/مجوز سیستم و API پشتیبانی‌شده Android قابل دریافت است. صدای کارت باید با نمونه‌های واقعی و برچسب‌خورده آموزش/ارزیابی شود؛ FFT یا تشخیص شدت صدا، کارت را شناسایی نمی‌کند.
+- دسترسی Accessibility فقط gesture را به Android تحویل می‌دهد. تأیید callback اندروید اثبات نمی‌کند خود بازی کارت را پذیرفته است.
+
+## وضعیت واقعی فعلی (صادقانه)
+
+در مخزن فعلی چند جزء جدا از قبل وجود دارد: HandSlotAssignment، ScreenGeometry، AudioSpectrum، ForegroundGuard، PlacementRetryGuard، مدل‌های Python و تست‌های مستقل. اما OnDeviceVision هنوز چند نوع تشخیص را در یک کلاس جمع کرده و RoyalAccessibilityService هنوز چرخهٔ capture، تصمیم و لمس را هماهنگ می‌کند.
+
+صدای فعلی فقط capture/ویژگی‌های طیفی و دادهٔ تشخیصی است؛ classifier معتبر برای نام کارت‌ها وجود ندارد. خواندن اکسیر و HP برج نیز باید روی ویدئو/فریم‌های واقعی دستگاه کالیبره و ارزیابی شود. بنابراین این سند ادعای تکمیل آن قابلیت‌ها نیست.
+
+## ترتیب پیاده‌سازی و دروازهٔ پذیرش
+
+1. ابتدا قراردادها و تست‌های واحد هر ماژول.
+2. جداسازی capture و validation فریم.
+3. جداسازی دست کارت، اکسیر و تایمر؛ تست روی مجموعهٔ فریم‌های واقعی.
+4. جداسازی نقشه، نیروها، trackها، برج‌ها و HP؛ تست با ground-truth.
+5. ساخت دیتاست صدای کارت و classifier مستقل؛ تا قبل از ارزیابی، صدا فقط سیگنال کمکی است.
+6. ادغام مشاهده‌ها و سیاست تصمیم؛ replay روی مسابقات کامل و سنجش false-positive.
+7. جدا کردن touch controller و verifier؛ تست مختصات و چرخهٔ انتخاب/تأیید.
+8. فقط پس از عبور همهٔ معیارها، فعال کردن اجرای خودکار.
+
+هیچ APK نباید قابلیت تشخیص قطعی یا کارت‌گذاری موفق را ادعا کند مگر همان ادعا روی مسابقات جدا از دادهٔ آموزش، روی دستگاه هدف و با ثبت نتیجهٔ واقعی تأیید شده باشد.
