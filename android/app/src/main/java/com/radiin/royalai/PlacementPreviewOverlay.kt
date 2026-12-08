@@ -59,21 +59,21 @@ class PlacementPreviewOverlay(private val service: AccessibilityService) {
     ) : View(service) {
         private val density = resources.displayMetrics.density
         private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(80, 220, 255)
+            color = Color.rgb(255, 214, 0)
             style = Paint.Style.STROKE
-            strokeWidth = 3.5f * density
+            strokeWidth = 6f * density
         }
         private val cross = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            strokeWidth = 2f * density
+            strokeWidth = 3.5f * density
         }
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xD91B2733.toInt()
+            color = 0xF0000000.toInt()
             style = Paint.Style.FILL
         }
         private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = 13f * density
+            textSize = 15f * density
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
         }
 
@@ -81,20 +81,26 @@ class PlacementPreviewOverlay(private val service: AccessibilityService) {
             super.onDraw(canvas)
             val cx = width * nx
             val cy = height * ny
-            val radius = 21f * density
+            val radius = 29f * density
+            canvas.drawCircle(cx, cy, radius + 5f * density, ring)
             canvas.drawCircle(cx, cy, radius, ring)
-            canvas.drawCircle(cx, cy, 4f * density, ring)
+            val center = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(255, 214, 0)
+                style = Paint.Style.FILL
+            }
+            canvas.drawCircle(cx, cy, 7f * density, center)
             canvas.drawLine(cx - radius - 8f * density, cy, cx + radius + 8f * density, cy, cross)
             canvas.drawLine(cx, cy - radius - 8f * density, cx, cy + radius + 8f * density, cross)
 
-            val caption = label.take(42)
+            val caption = "PLACE: " + label.take(48)
             val pad = 9f * density
             val boxWidth = text.measureText(caption) + pad * 2
             val boxHeight = 30f * density
             val left = (cx - boxWidth / 2f).coerceIn(4f, width - boxWidth - 4f)
             val top = (cy - radius - boxHeight - 12f * density).coerceAtLeast(4f)
             canvas.drawRoundRect(RectF(left, top, left + boxWidth, top + boxHeight), 8f * density, 8f * density, fill)
-            canvas.drawText(caption, left + pad, top + 20f * density, text)
+            val labelPaint = Paint(text).apply { color = Color.rgb(255, 214, 0) }
+            canvas.drawText(caption, left + pad, top + 21f * density, labelPaint)
         }
     }
 }
