@@ -137,7 +137,8 @@ class RoyalAccessibilityService : AccessibilityService() {
                     out.newLine()
                     if (error != null) {
                         error.stackTrace.take(8).forEach { frame ->
-                            out.append("    at ").append(frame.toString()).newLine()
+                            out.write("    at " + frame.toString())
+                            out.newLine()
                         }
                     }
                 }
