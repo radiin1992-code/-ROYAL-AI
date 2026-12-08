@@ -38,3 +38,25 @@ The pinned CRBot checkpoints are upstream model conversions, not models trained
 by this repository. Their public code repository is MIT-licensed, but this
 does not certify their game-asset training data or recognition quality. The
 project remains unofficial and is not affiliated with Supercell.
+
+
+## Release gate (added in the from-scratch rewrite)
+
+The Android runtime now requires an explicit held-out gameplay evaluation in
+`royal_ai_model_manifest.json`. A successful TFLite conversion, checksum,
+tensor-shape check, or zero-input smoke inference is not sufficient to enable
+live actions.
+
+The evaluation must be match-separated and report at least:
+- 5 held-out matches and 200 held-out frames,
+- hand top-1 accuracy >= 98%,
+- troop precision and recall >= 90%,
+- tower precision and recall >= 95%,
+- elixir mean absolute error <= 0.5,
+- timer exact accuracy >= 98%.
+
+The exporter resets this report to `not_evaluated` whenever it exports the
+upstream checkpoints. Therefore the current upstream checkpoints remain
+ineligible for live play until they are evaluated against real gameplay data.
+This is intentional: it prevents a green APK build from being mistaken for a
+working autonomous player.
