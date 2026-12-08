@@ -345,6 +345,15 @@ class OnDeviceVision(private val context: Context) {
                 })
                 put("hand_slots", JSONArray(handSlots))
                 put("hand_slot_confidences", handSlotConfidences)
+                put("hand_card_metadata", JSONArray(handSlots.map { cardName ->
+                    val reference = cardName?.let { CardCatalog.find(it) }
+                    JSONObject().apply {
+                        put("name", cardName ?: JSONObject.NULL)
+                        put("elixir_cost", reference?.elixirCost ?: JSONObject.NULL)
+                        put("kind", reference?.kind?.name?.lowercase() ?: JSONObject.NULL)
+                        put("catalog_known", reference != null)
+                    }
+                }))
                 put("available_cards", JSONArray(handSlots.filterNotNull()))
                 put("units", units)
                 put("towers", visibleTowers)
