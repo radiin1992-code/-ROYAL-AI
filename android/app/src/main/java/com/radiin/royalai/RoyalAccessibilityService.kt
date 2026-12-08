@@ -375,6 +375,19 @@ class RoyalAccessibilityService : AccessibilityService() {
                     }
                 }
             }
+            // Make the live state visible immediately on game entry. Previously the HUD
+            // was created only after a fully valid vision+Python recommendation, so any
+            // OCR/hand/model rejection looked exactly like a dead app.
+            if (running && isGameForeground()) {
+                try {
+                    preview.showStatus(
+                        "LIVE • Python: $pythonRuntimeStatus • Models: $modelValidationStatus • " +
+                            lastError.take(72)
+                    )
+                } catch (error: Exception) {
+                    lastError = "Status HUD failed: ${error.javaClass.simpleName}: ${error.message}"
+                }
+            }
             val modelsReady = modelAssetsReady
             if (running && !modelsReady && OnDeviceVision.lastError.isNotBlank() &&
                 modelValidationStatus == "failed") lastError = OnDeviceVision.lastError
