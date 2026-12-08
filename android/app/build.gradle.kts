@@ -22,7 +22,8 @@ android {
         versionName = "0.5.0"
 
         ndk {
-            abiFilters += listOf("arm64-v8a")
+            // Physical ARM64 phones plus x86_64 Android emulators/Chromebooks.
+            abiFilters += listOf("arm64-v8a", "x86_64")
         }
     }
 
