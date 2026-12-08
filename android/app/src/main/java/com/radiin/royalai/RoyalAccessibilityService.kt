@@ -394,18 +394,25 @@ class RoyalAccessibilityService : AccessibilityService() {
     private fun performPlacement(command: JSONObject) {
         if (!running || !isGameForeground() || !gestureBusy.compareAndSet(false, true)) return
 
-        val slot = command.optInt("slot", -1)
-        val card = command.optString("card", "")
-        val x = command.optDouble("x", -1.0)
-        val y = command.optDouble("y", -1.0)
-        val expiresAtMs = command.optLong("expires_at_ms", 0L)
-        if (card.isBlank() || slot !in 0..3 || !x.isFinite() || !y.isFinite() ||
-            x !in 0.03..0.97 || y !in 0.12..0.82 ||
-            expiresAtMs <= System.currentTimeMillis() ||
-            expiresAtMs > System.currentTimeMillis() + 5000L) {
+        val validation = PlacementCommandValidator.validate(
+            card = command.optString("card", ""),
+            slot = command.optInt("slot", -1),
+            x = command.optDouble("x", Double.NaN),
+            y = command.optDouble("y", Double.NaN),
+            expiresAtMs = command.optLong("expires_at_ms", 0L),
+            nowMs = System.currentTimeMillis()
+        )
+        val validated = validation.command
+        if (validated == null) {
+            lastActionStatus = "blocked: ${validation.reason}"
             gestureBusy.set(false)
             return
         }
+        val slot = validated.slot
+        val card = validated.card
+        val x = validated.x.toDouble()
+        val y = validated.y.toDouble()
+        val expiresAtMs = validated.expiresAtMs
 
         try {
             val basicMode = command.optBoolean("basic_mode", false)
