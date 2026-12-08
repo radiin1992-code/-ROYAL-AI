@@ -19,7 +19,6 @@
         </activity>
         <service
             android:name=".RoyalAccessibilityService"
-            android:process=":accessibility_service_process"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
             android:exported="true"
             android:label="ROYAL AI game companion">
