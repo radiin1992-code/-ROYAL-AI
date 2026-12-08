@@ -304,17 +304,9 @@ class RoyalAccessibilityService : AccessibilityService() {
         val rootPackage = rawRootPackage?.takeIf { it != ownPackage }
         val eventAgeMs = SystemClock.elapsedRealtime() - lastPackageEventAtMs
         val gameForeground = when {
-            rawRootPackage == ownPackage -> false
-            rootPackage != null -> ForegroundGuard.isGameForeground(
-                rootPackage = rootPackage,
-                lastEventPackage = lastPackage,
-                lastEventAgeMs = eventAgeMs,
-                gamePackage = GAME_PACKAGE,
-                ownPackage = ownPackage
-            )
             visibleGameWindow -> true
             else -> ForegroundGuard.isGameForeground(
-                rootPackage = null,
+                rootPackage = rootPackage,
                 lastEventPackage = lastPackage,
                 lastEventAgeMs = eventAgeMs,
                 gamePackage = GAME_PACKAGE,
@@ -322,9 +314,9 @@ class RoyalAccessibilityService : AccessibilityService() {
             )
         }
         currentForegroundPackage = when {
-            rawRootPackage == ownPackage -> ownPackage
+            visibleGameWindow || gameForeground -> GAME_PACKAGE
             rootPackage != null -> rootPackage
-            visibleGameWindow -> GAME_PACKAGE
+            rawRootPackage == ownPackage -> ownPackage
             lastPackage != null && eventAgeMs in 0L..ForegroundGuard.MAX_EVENT_AGE_MS -> lastPackage!!
             else -> "unknown"
         }
@@ -370,20 +362,28 @@ class RoyalAccessibilityService : AccessibilityService() {
                         modelValidationStatus = "not run"
                     }
                     if (!pythonReady || !modelAssetsReady) {
-                        running = false
-                        lastActionStatus = "blocked: runtime/model initialization failed"
+                        // Keep the session armed so the diagnostic HUD remains
+                        // visible and the exact startup failure is not hidden.
+                        lastActionStatus = "blocked: runtime/model initialization failed; HUD remains active"
                     }
+                    publishStatus()
                 }
             }
             // Make the live state visible immediately on game entry. Previously the HUD
             // was created only after a fully valid vision+Python recommendation, so any
             // OCR/hand/model rejection looked exactly like a dead app.
-            if (running && isGameForeground()) {
+            val gameForeground = running && isGameForeground()
+            // Keep a visible diagnostic HUD even when foreground detection or
+            // model initialization fails; otherwise a rejected frame looks like
+            // the entire app is dead and gives the user no actionable feedback.
+            if (running) {
                 try {
                     preview.showStatus(
-                        "LIVE • Python: $pythonRuntimeStatus • Models: $modelValidationStatus • " +
+                        "LIVE • Game: ${if (gameForeground) "foreground" else "not detected"} • " +
+                            "Python: $pythonRuntimeStatus • Models: $modelValidationStatus • " +
                             lastError.take(72)
                     )
+                    if (preview.lastError != "none") lastError = preview.lastError
                 } catch (error: Exception) {
                     lastError = "Status HUD failed: ${error.javaClass.simpleName}: ${error.message}"
                 }
@@ -393,7 +393,7 @@ class RoyalAccessibilityService : AccessibilityService() {
                 modelValidationStatus == "failed") lastError = OnDeviceVision.lastError
             if (running && modelsReady &&
                 pythonReady && Build.VERSION.SDK_INT >= 30 &&
-                isGameForeground() && frameBusy.compareAndSet(false, true)) {
+                gameForeground && frameBusy.compareAndSet(false, true)) {
                 try {
                     takeScreenshot(Display.DEFAULT_DISPLAY, worker, object : TakeScreenshotCallback {
                     override fun onSuccess(screenshot: ScreenshotResult) {
