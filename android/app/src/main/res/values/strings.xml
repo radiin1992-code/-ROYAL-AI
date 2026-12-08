@@ -1,4 +1,4 @@
 <resources>
     <string name="app_name">ROYAL AI Companion</string>
-    <string name="accessibility_description">Captures Clash Royale frames and performs card gestures only when the user explicitly arms ROYAL AI.</string>
+    <string name="accessibility_description">Reads supported Clash Royale screen information and displays card and placement recommendations for the player to perform manually.</string>
 </resources>
