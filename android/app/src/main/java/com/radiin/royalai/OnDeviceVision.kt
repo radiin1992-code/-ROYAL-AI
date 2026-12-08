@@ -59,6 +59,39 @@ class OnDeviceVision(private val context: Context) {
                 val manifest = JSONObject(context.assets.open(MODEL_MANIFEST).bufferedReader().use { it.readText() })
                 require(manifest.optInt("schema_version", -1) == 1) { "Unsupported model manifest schema" }
                 require(manifest.optString("upstream_revision") == MODEL_SOURCE_REVISION) { "Model source revision does not match the reviewed pin" }
+
+                // Tensor compatibility and a zero-input smoke test do not prove
+                // that these checkpoints recognize current Clash Royale footage.
+                // Live play is disabled until a held-out, match-separated
+                // evaluation report is attached to the exact exported weights.
+                val evaluation = manifest.optJSONObject("evaluation")
+                    ?: error("No held-out gameplay evaluation report; live play is disabled")
+                require(evaluation.optString("status") == "passed") {
+                    "Vision models are not accuracy-certified on held-out matches; live play is disabled"
+                }
+                require(evaluation.optInt("held_out_matches", 0) >= 5) {
+                    "Evaluation requires at least five held-out matches"
+                }
+                require(evaluation.optInt("held_out_frames", 0) >= 200) {
+                    "Evaluation requires at least 200 held-out frames"
+                }
+                require(evaluation.optDouble("hand_top1_accuracy", 0.0) >= 0.98) {
+                    "Hand-card recognition accuracy is below the 98% release threshold"
+                }
+                require(evaluation.optDouble("troop_precision", 0.0) >= 0.90 &&
+                    evaluation.optDouble("troop_recall", 0.0) >= 0.90) {
+                    "Troop detector has not met held-out precision/recall thresholds"
+                }
+                require(evaluation.optDouble("tower_precision", 0.0) >= 0.95 &&
+                    evaluation.optDouble("tower_recall", 0.0) >= 0.95) {
+                    "Tower detector has not met held-out precision/recall thresholds"
+                }
+                require(evaluation.optDouble("elixir_mean_absolute_error", 99.0) <= 0.5) {
+                    "Elixir reader has not met its held-out error threshold"
+                }
+                require(evaluation.optDouble("timer_exact_accuracy", 0.0) >= 0.98) {
+                    "Timer reader has not met its held-out accuracy threshold"
+                }
                 val licenseFile = manifest.getString("license_file")
                 require(sha256Asset(context, licenseFile) == manifest.getString("license_sha256")) { "Third-party license checksum mismatch" }
                 val detectorNames = JSONArray(context.assets.open(DETECTOR_CLASSES).bufferedReader().use { it.readText() })
