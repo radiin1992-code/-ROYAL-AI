@@ -87,7 +87,7 @@ class MainActivity : Activity() {
         armButton = Button(this).apply {
             text = "3. START LIVE AI"
             setOnClickListener {
-                if (!RoyalAccessibilityService.serviceConnected) {
+                if (!serviceState.getBoolean("service_connected", false)) {
                     val enabled = isAccessibilityPermissionEnabled()
                     val message = if (enabled) {
                         "مجوز روشن است اما سرویس متصل نیست؛ در صفحه Accessibility سرویس ROYAL AI را خاموش و دوباره روشن کن."
