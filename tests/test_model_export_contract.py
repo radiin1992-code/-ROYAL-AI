@@ -24,6 +24,12 @@ class ModelExportContractTests(unittest.TestCase):
             ["mirror", "spirit_empress"],
         )
 
+    def test_evolution_detector_label_maps_to_base_hand_card(self):
+        self.assertEqual(
+            EXPORT.runtime_labels("cards", ["snowball-evo"]),
+            ["giant_snowball"],
+        )
+
     def test_mystery_detector_class_keeps_its_index_but_is_non_playable(self):
         self.assertEqual(
             EXPORT.runtime_labels("cards", ["Knight", "mystery-card"]),
