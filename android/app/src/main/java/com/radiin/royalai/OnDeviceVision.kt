@@ -213,6 +213,7 @@ class OnDeviceVision(private val context: Context) {
     private var towerNames: List<String> = emptyList()
     private val textRecognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     private val unitTracker = UnitTracker()
+    private var lastOcrCandidates: List<TowerTextCandidate> = emptyList()
 
     @Synchronized
     fun close() {
@@ -301,7 +302,15 @@ class OnDeviceVision(private val context: Context) {
                     put("screen_x", d.cx.toDouble())
                     put("screen_y", d.cy.toDouble())
                     put("confidence", d.confidence.toDouble())
-                    put("hp", JSONObject.NULL)
+                    val hpReading = TowerHealthReader.parse(
+                        lastOcrCandidates,
+                        (d.cx * frame.width).toInt(),
+                        (d.cy * frame.height).toInt(),
+                        frame.width,
+                        frame.height
+                    )
+                    put("hp", hpReading.hitPoints ?: JSONObject.NULL)
+                    put("hp_status", hpReading.status)
                 })
             }
             val unitObservations = (0 until units.length()).mapNotNull { index ->
@@ -405,6 +414,7 @@ class OnDeviceVision(private val context: Context) {
                 TimerCandidate(line.text, box.centerX(), box.centerY())
             }
         }
+        lastOcrCandidates = candidates.map { TowerTextCandidate(it.text, it.centerX, it.centerY) }
         val timer = MatchTimerReader.parse(candidates, frame.width, frame.height)
         val elixir = elixirMeterReader.read(frame)
         val seconds = timer.seconds
