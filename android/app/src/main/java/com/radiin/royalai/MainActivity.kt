@@ -79,7 +79,7 @@ class MainActivity : Activity() {
                     Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
                     startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 } else {
-                    RoyalAccessibilityService.setAutomationEnabled(true)
+                    RoyalAccessibilityService.setAutomationEnabled(this@MainActivity, true)
                     refresh()
                     Toast.makeText(this@MainActivity, "در حال راه‌اندازی موتور و بررسی مدل‌ها؛ تا آماده‌شدن هیچ حرکتی انجام نمی‌شود.", Toast.LENGTH_LONG).show()
                 }
@@ -97,7 +97,7 @@ class MainActivity : Activity() {
         root.addView(Button(this).apply {
             text = "STOP ALL"
             setOnClickListener {
-                RoyalAccessibilityService.setAutomationEnabled(false)
+                RoyalAccessibilityService.setAutomationEnabled(this@MainActivity, false)
                 stopService(Intent(this@MainActivity, GameAudioCaptureService::class.java))
                 refresh()
                 Toast.makeText(this@MainActivity, "Automation and audio capture stopped", Toast.LENGTH_SHORT).show()
@@ -174,11 +174,13 @@ class MainActivity : Activity() {
     }
 
     private fun refresh() {
-        val enabled = RoyalAccessibilityService.running
-        val connected = RoyalAccessibilityService.serviceConnected
+        val state = getSharedPreferences(RoyalAccessibilityService.STATE_PREFS, MODE_PRIVATE)
+        val enabled = state.getBoolean("running", false)
+        val connected = state.getBoolean("service_connected", false)
         val permissionEnabled = isAccessibilityPermissionEnabled()
-        val visionReady = RoyalAccessibilityService.modelValidationStatus == "ready"
-        val pythonStatus = RoyalAccessibilityService.pythonRuntimeStatus
+        val modelStatus = state.getString("model_validation_status", "not started") ?: "not started"
+        val visionReady = modelStatus == "ready"
+        val pythonStatus = state.getString("python_runtime_status", "not started") ?: "not started"
         // Keep this actionable: pressing Start while disconnected opens Android's
         // Accessibility page instead of leaving a permanently grey button.
         armButton.isEnabled = true
@@ -187,9 +189,9 @@ class MainActivity : Activity() {
             permissionEnabled && !connected -> "Accessibility permission is ON, but service is NOT CONNECTED"
             !permissionEnabled -> "Accessibility permission is OFF"
             pythonStatus.startsWith("failed") -> "Python runtime: $pythonStatus"
-            RoyalAccessibilityService.modelValidationStatus == "failed" -> "Model validation failed"
+            modelStatus == "failed" -> "Model validation failed"
             pythonStatus != "ready" -> "Accessibility connected — runtime: $pythonStatus"
-            !visionReady -> "Runtime ready; model validation: ${RoyalAccessibilityService.modelValidationStatus}"
+            !visionReady -> "Runtime ready; model validation: $modelStatus"
             else -> "Model integrity checks passed — ready for live mode"
         }
         details.text = buildString {
@@ -220,7 +222,7 @@ class MainActivity : Activity() {
             append(if (GameAudioCaptureService.isCapturing) "capturing game playback" else "not enabled")
             append("\nAudio capture uses Android's explicit screen-capture consent and does not use the microphone or save recordings.")
             append("\nVision diagnostics: ")
-            append(OnDeviceVision.lastError)
+            append(state.getString("last_error", "none") ?: "none")
             append("\nService: ")
             append(if (connected) "connected" else "disconnected")
             append("\nPython runtime: ")
@@ -228,37 +230,37 @@ class MainActivity : Activity() {
             append("\nModel validation: ")
             append(RoyalAccessibilityService.modelValidationStatus)
             append("\nForeground package: ")
-            append(RoyalAccessibilityService.currentForegroundPackage)
+            append(state.getString("current_foreground_package", "unknown") ?: "unknown")
             append("\nScreenshot: ")
-            append(RoyalAccessibilityService.screenshotStatus)
+            append(state.getString("screenshot_status", "not started") ?: "not started")
             append(" (")
-            append(RoyalAccessibilityService.frameWidth)
+            append(state.getInt("frame_width", 0))
             append(" x ")
-            append(RoyalAccessibilityService.frameHeight)
-            append(if (RoyalAccessibilityService.frameHeight > RoyalAccessibilityService.frameWidth) ", portrait)" else ", landscape)")
+            append(state.getInt("frame_height", 0))
+            append(if (state.getInt("frame_height", 0) > state.getInt("frame_width", 0)) ", portrait)" else ", landscape)")
             append("\nLast vision attempt: ")
-            append(if (RoyalAccessibilityService.lastInferenceAtMs == 0L) "never" else RoyalAccessibilityService.lastInferenceAtMs.toString())
+            append(if (state.getLong("last_inference_at_ms", 0L) == 0L) "never" else state.getLong("last_inference_at_ms", 0L).toString())
             append("\nVision attempts: ")
-            append(RoyalAccessibilityService.visionAttemptCount)
+            append(state.getInt("vision_attempt_count", 0))
             append("\nDetections: ")
-            append(RoyalAccessibilityService.detectionCount)
+            append(state.getInt("detection_count", 0))
             append("\nHand recognition: ")
-            append(RoyalAccessibilityService.handRecognitionStatus)
+            append(state.getString("hand_recognition_status", "unknown") ?: "unknown")
             append("\nTower detections: ")
-            append(RoyalAccessibilityService.towerDetectionCount)
+            append(state.getInt("tower_detection_count", 0))
             append("\nGame-state parsing: ")
-            append(RoyalAccessibilityService.gameStateStatus)
+            append(state.getString("game_state_status", "unknown") ?: "unknown")
             append("\nDecision: ")
-            append(RoyalAccessibilityService.lastDecision)
+            append(state.getString("last_decision", "none") ?: "none")
             append("\nPlacement stages: ")
-            append(PlacementTelemetry.snapshot())
+            append(state.getString("placement_telemetry", "no telemetry") ?: "no telemetry")
             append("\nAction: ")
-            append(RoyalAccessibilityService.lastActionStatus)
+            append(state.getString("last_action_status", "not attempted") ?: "not attempted")
             append("\nProcessing latency: ")
-            append(RoyalAccessibilityService.lastLatencyMs)
+            append(state.getLong("last_latency_ms", 0L))
             append(" ms")
             append("\nLast error: ")
-            append(RoyalAccessibilityService.lastError)
+            append(state.getString("last_error", "none") ?: "none")
             append("\n")
             if (!visionReady) {
                 append("Live mode requires compatible battlefield and four-card-hand model assets. Audio features alone are not treated as card identities, so the app will not guess or spend elixir.")
