@@ -375,9 +375,9 @@ class RoyalAccessibilityService : AccessibilityService() {
             if (running) {
                 try {
                     preview.showStatus(
-                        "LIVE • Game: ${if (gameForeground) "foreground" else "not detected"} • " +
-                            "Python: $pythonRuntimeStatus • Models: $modelValidationStatus • " +
-                            lastError.take(72)
+                        "GAME: ${if (gameForeground) "LIVE" else "not detected"} • Python: $pythonRuntimeStatus • Models: $modelValidationStatus • " +
+                            "Vision: $gameStateStatus • Units: $detectionCount • Hand: $handRecognitionStatus • " +
+                            lastError.take(48)
                     )
                     if (preview.lastError != "none") lastError = preview.lastError
                 } catch (error: Exception) {
