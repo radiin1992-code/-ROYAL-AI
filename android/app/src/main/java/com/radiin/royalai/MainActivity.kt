@@ -159,7 +159,7 @@ class MainActivity : Activity() {
         status.text = when {
             enabled -> "LIVE AI ACTIVE — GAMEPLAY PERCEPTION IS STILL UNCALIBRATED"
             !connected -> "Accessibility service is OFF"
-            !visionReady -> "Required model assets are missing or incompatible"
+            !visionReady -> "LIVE ACTIONS BLOCKED — " + OnDeviceVision.lastError
             pythonStatus != "ready" -> "Python runtime: $pythonStatus"
             else -> "Model integrity checks passed — ready for live mode"
         }
