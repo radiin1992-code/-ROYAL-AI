@@ -67,8 +67,7 @@ class RoyalAccessibilityService : AccessibilityService() {
                     if (enable && !running) runtimeStartRequested = true
                     if (!enable) runtimeStartRequested = false
                     running = enable
-                    if (!enable) {
-                    }
+                    if (!enable) hidePreviewIfInitialized()
                     mainHandler.removeCallbacks(loop)
                     if (serviceConnected) mainHandler.post(loop)
                     publishStatus()
