@@ -3,6 +3,8 @@ package com.radiin.royalai
 import android.Manifest
 import android.app.Activity
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.content.ComponentName
 import android.content.Intent
 import android.content.ClipData
@@ -33,6 +35,15 @@ class MainActivity : Activity() {
     private lateinit var details: TextView
     private lateinit var armButton: Button
     private lateinit var audioButton: Button
+    private var serviceState = Bundle()
+    private val serviceStatusReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == RoyalAccessibilityService.ACTION_SERVICE_STATUS) {
+                serviceState = intent.extras ?: Bundle()
+                refresh()
+            }
+        }
+    }
 
     companion object {
         private const val REQUEST_AUDIO_PERMISSION = 7401
@@ -41,6 +52,13 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val statusFilter = IntentFilter(RoyalAccessibilityService.ACTION_SERVICE_STATUS)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(serviceStatusReceiver, statusFilter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(serviceStatusReceiver, statusFilter)
+        }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -157,11 +175,18 @@ class MainActivity : Activity() {
         super.onResume()
         diagnosticsHandler.removeCallbacks(diagnosticsRefresh)
         diagnosticsHandler.post(diagnosticsRefresh)
+        sendBroadcast(Intent(RoyalAccessibilityService.ACTION_REQUEST_STATUS).setPackage(packageName))
     }
 
     override fun onPause() {
         diagnosticsHandler.removeCallbacks(diagnosticsRefresh)
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        diagnosticsHandler.removeCallbacks(diagnosticsRefresh)
+        try { unregisterReceiver(serviceStatusReceiver) } catch (_: Exception) { }
+        super.onDestroy()
     }
 
     private fun isAccessibilityPermissionEnabled(): Boolean {
@@ -174,7 +199,7 @@ class MainActivity : Activity() {
     }
 
     private fun refresh() {
-        val state = getSharedPreferences(RoyalAccessibilityService.STATE_PREFS, MODE_PRIVATE)
+        val state = serviceState
         val enabled = state.getBoolean("running", false)
         val connected = state.getBoolean("service_connected", false)
         val permissionEnabled = isAccessibilityPermissionEnabled()
