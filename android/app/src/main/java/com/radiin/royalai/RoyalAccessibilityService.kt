@@ -441,8 +441,8 @@ class RoyalAccessibilityService : AccessibilityService() {
                                             val card = action.optString("card", "").trim()
                                             val lane = action.optString("lane", "").trim()
                                             val zone = action.optString("placement", "").trim()
-                                            val x = action.optDouble("x", -1.0).toFloat()
-                                            val y = action.optDouble("y", -1.0).toFloat()
+                                            val x = command?.optDouble("x", -1.0)?.toFloat() ?: -1f
+                                            val y = command?.optDouble("y", -1.0)?.toFloat() ?: -1f
                                             val slot = command?.optInt("slot", -1) ?: -1
                                             val handSlots = state.optJSONArray("hand_slots")
                                             val handConfidences = state.optJSONArray("hand_slot_confidences")
@@ -535,7 +535,7 @@ class RoyalAccessibilityService : AccessibilityService() {
         val startY = 0.905f * frameHeight
         val targetX = x * frameWidth
         val targetY = y * frameHeight
-        val key = "$card|$slot|\${(x * 1000).toInt()}|\${(y * 1000).toInt()}"
+        val key = listOf(card, slot.toString(), (x * 1000).toInt().toString(), (y * 1000).toInt().toString()).joinToString("|")
         val now = SystemClock.elapsedRealtime()
         if (key == lastAutoPlacementKey && now - lastAutoPlacementAtMs < 3500L) {
             lastActionStatus = "Auto placement skipped: duplicate recommendation cooldown"
