@@ -439,17 +439,20 @@ class RoyalAccessibilityService : AccessibilityService() {
                 gestureBusy.set(false)
                 return
             }
-            val cardPoint = ScreenGeometry.cardCenter(width.toInt(), height.toInt(), slot)
-            val arenaPoint = ScreenGeometry.arenaTarget(width.toInt(), height.toInt(), x.toFloat(), y.toFloat())
-            if (cardPoint == null || arenaPoint == null) {
-                lastActionStatus = "blocked: screenshot geometry is not a valid landscape match"
+            val touchPlan = CardPlacementTouchPlanner.create(
+                validated,
+                width.toInt(),
+                height.toInt()
+            )
+            if (touchPlan == null) {
+                lastActionStatus = "blocked: touch planner rejected screenshot geometry or target"
                 gestureBusy.set(false)
                 return
             }
-            val startX = cardPoint.x
-            val startY = cardPoint.y
-            val endX = arenaPoint.x
-            val endY = arenaPoint.y
+            val startX = touchPlan.selectX
+            val startY = touchPlan.selectY
+            val endX = touchPlan.placeX
+            val endY = touchPlan.placeY
             // Use the game's native tap-card, then tap-arena interaction.
             // A long drag can be accepted by Android while the game misses the
             // card-selection edge; two explicit taps make selection deterministic.
