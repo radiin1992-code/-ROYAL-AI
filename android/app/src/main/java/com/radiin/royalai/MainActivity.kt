@@ -3,6 +3,7 @@ package com.radiin.royalai
 import android.Manifest
 import android.app.Activity
 import android.content.Context
+import android.content.ComponentName
 import android.content.Intent
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -69,7 +70,13 @@ class MainActivity : Activity() {
             text = "3. START LIVE AI"
             setOnClickListener {
                 if (!RoyalAccessibilityService.serviceConnected) {
-                    Toast.makeText(this@MainActivity, "اول Accessibility را برای ROYAL AI فعال کن", Toast.LENGTH_LONG).show()
+                    val enabled = isAccessibilityPermissionEnabled()
+                    val message = if (enabled) {
+                        "مجوز روشن است اما سرویس متصل نیست؛ در صفحه Accessibility سرویس ROYAL AI را خاموش و دوباره روشن کن."
+                    } else {
+                        "اول Accessibility را برای ROYAL AI فعال کن."
+                    }
+                    Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
                     startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 } else {
                     RoyalAccessibilityService.setAutomationEnabled(true)
@@ -157,15 +164,28 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
+    private fun isAccessibilityPermissionEnabled(): Boolean {
+        val enabledServices = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+        val expected = ComponentName(this, RoyalAccessibilityService::class.java).flattenToString()
+        return enabledServices.split(':').any { it.equals(expected, ignoreCase = true) }
+    }
+
     private fun refresh() {
         val enabled = RoyalAccessibilityService.running
         val connected = RoyalAccessibilityService.serviceConnected
+        val permissionEnabled = isAccessibilityPermissionEnabled()
         val visionReady = RoyalAccessibilityService.modelValidationStatus == "ready"
         val pythonStatus = RoyalAccessibilityService.pythonRuntimeStatus
-        armButton.isEnabled = connected
+        // Keep this actionable: pressing Start while disconnected opens Android's
+        // Accessibility page instead of leaving a permanently grey button.
+        armButton.isEnabled = true
         status.text = when {
             enabled -> "LIVE AI ACTIVE — GAMEPLAY PERCEPTION IS STILL UNCALIBRATED"
-            !connected -> "Accessibility service is OFF"
+            permissionEnabled && !connected -> "Accessibility permission is ON, but service is NOT CONNECTED"
+            !permissionEnabled -> "Accessibility permission is OFF"
             pythonStatus.startsWith("failed") -> "Python runtime: $pythonStatus"
             RoyalAccessibilityService.modelValidationStatus == "failed" -> "Model validation failed"
             pythonStatus != "ready" -> "Accessibility connected — runtime: $pythonStatus"
@@ -188,6 +208,14 @@ class MainActivity : Activity() {
             append(packageName)
             append("\\nApp version: ")
             append(packageManager.getPackageInfo(packageName, 0).versionName ?: "unknown")
+            append("\\nAccessibility permission: ")
+            append(if (permissionEnabled) "enabled in Android settings" else "disabled")
+            append("\\nAccessibility runtime: ")
+            append(if (connected) "connected" else "not connected")
+            append("\\nPrevious fatal crash: ")
+            append(runCatching {
+                openFileInput("royal_ai_accessibility_crash.txt").bufferedReader().use { it.readText().takeLast(6000) }
+            }.getOrDefault("none"))
             append("\\nAudio: ")
             append(if (GameAudioCaptureService.isCapturing) "capturing game playback" else "not enabled")
             append("\nAudio capture uses Android's explicit screen-capture consent and does not use the microphone or save recordings.")
