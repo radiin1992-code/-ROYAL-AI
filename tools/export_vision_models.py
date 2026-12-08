@@ -96,6 +96,20 @@ def runtime_labels(key: str, raw_labels: list[str]) -> list[str]:
 
         canonical = canonical_card_for_unit(label)
         reference = CARD_CATALOG.get(canonical) if canonical else None
+
+        # Evolution/hero artwork is still the same playable hand card. The
+        # detector may emit a suffixed class (for example snowball-evo), while
+        # the hand slot must resolve to the base card key (giant_snowball).
+        if reference is None and canonical:
+            for suffix in ("_evolution", "_evo", "_hero"):
+                if canonical.endswith(suffix):
+                    base_key = canonical.removesuffix(suffix)
+                    base_reference = CARD_CATALOG.get(base_key)
+                    if base_reference is not None:
+                        canonical = base_key
+                        reference = base_reference
+                        break
+
         if reference is None or reference.kind == "tower_troop":
             unknown.append(label)
             continue
