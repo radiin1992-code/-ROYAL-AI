@@ -197,6 +197,7 @@ class OnDeviceVision(private val context: Context) {
         maxResults = 80,
         nmsIou = NMS_IOU
     )
+    private var modelSession: VisionModelSession? = null
     private var detector: Interpreter? = null
     private var handDetector: Interpreter? = null
     private var towerDetector: Interpreter? = null
@@ -209,12 +210,14 @@ class OnDeviceVision(private val context: Context) {
 
     @Synchronized
     fun close() {
-        detector?.close()
-        handDetector?.close()
-        towerDetector?.close()
+        modelSession?.close()
+        modelSession = null
         detector = null
         handDetector = null
         towerDetector = null
+        detectorNames = emptyList()
+        handNames = emptyList()
+        towerNames = emptyList()
     }
 
     @Synchronized
@@ -346,42 +349,16 @@ class OnDeviceVision(private val context: Context) {
     }
 
     private fun ensureModels() {
-        if (detector != null && handDetector != null && towerDetector != null) return
+        if (modelSession != null) return
         close()
-        detectorNames = readNames(DETECTOR_CLASSES)
-        handNames = readNames(HAND_CLASSES)
-        towerNames = readNames(TOWER_CLASSES)
-        require(detectorNames.isNotEmpty() && handNames.isNotEmpty() && towerNames.isNotEmpty())
-        detector = Interpreter(loadAsset(DETECTOR), Interpreter.Options().setNumThreads(2))
-        handDetector = Interpreter(loadAsset(HAND), Interpreter.Options().setNumThreads(2))
-        towerDetector = Interpreter(loadAsset(TOWER), Interpreter.Options().setNumThreads(2))
-        validateFloatModel(detector!!)
-        validateFloatModel(handDetector!!)
-        validateFloatModel(towerDetector!!)
-        require(detector!!.getInputTensor(0).shape().size == 4)
-        require(handDetector!!.getInputTensor(0).shape().size == 4)
-        require(towerDetector!!.getInputTensor(0).shape().size == 4)
-        requireYoloOutput(detector!!, detectorNames.size)
-        requireYoloOutput(handDetector!!, handNames.size)
-        requireYoloOutput(towerDetector!!, towerNames.size)
-    }
-
-    private fun readNames(asset: String): List<String> {
-        val text = context.assets.open(asset).bufferedReader().use { it.readText() }
-        val json = JSONArray(text)
-        return (0 until json.length()).map { json.getString(it) }
-    }
-
-    private fun loadAsset(name: String): MappedByteBuffer {
-        val afd = context.assets.openFd(name)
-        FileInputStream(afd.fileDescriptor).use { stream ->
-            return stream.channel.map(FileChannel.MapMode.READ_ONLY, afd.startOffset, afd.declaredLength)
-        }
-    }
-
-    private fun validateFloatModel(model: Interpreter) {
-        require(model.getInputTensor(0).dataType() == DataType.FLOAT32)
-        require(model.getOutputTensor(0).dataType() == DataType.FLOAT32)
+        val session = VisionModelSession.load(context)
+        modelSession = session
+        detector = session.detector
+        handDetector = session.handDetector
+        towerDetector = session.towerDetector
+        detectorNames = session.detectorNames
+        handNames = session.handNames
+        towerNames = session.towerNames
     }
 
 
