@@ -4,6 +4,8 @@ import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.media.projection.MediaProjectionManager
 import android.content.pm.PackageManager
 import android.os.Build
@@ -77,6 +79,14 @@ class MainActivity : Activity() {
             }
         }
         root.addView(armButton)
+        root.addView(Button(this).apply {
+            text = "COPY DIAGNOSTICS"
+            setOnClickListener {
+                val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("ROYAL AI diagnostics", details.text))
+                Toast.makeText(this@MainActivity, "گزارش تشخیصی کپی شد؛ می‌توانی اینجا ارسالش کنی.", Toast.LENGTH_LONG).show()
+            }
+        })
         root.addView(Button(this).apply {
             text = "STOP ALL"
             setOnClickListener {
@@ -163,7 +173,22 @@ class MainActivity : Activity() {
             else -> "Model integrity checks passed — ready for live mode"
         }
         details.text = buildString {
-            append("Audio: ")
+            append("Device: ")
+            append(Build.MANUFACTURER)
+            append(" ")
+            append(Build.MODEL)
+            append("\\nAndroid: ")
+            append(Build.VERSION.RELEASE)
+            append(" (API ")
+            append(Build.VERSION.SDK_INT)
+            append(")")
+            append("\\nSupported ABIs: ")
+            append(Build.SUPPORTED_ABIS.joinToString())
+            append("\\nApp package: ")
+            append(packageName)
+            append("\\nApp version: ")
+            append(packageManager.getPackageInfo(packageName, 0).versionName ?: "unknown")
+            append("\\nAudio: ")
             append(if (GameAudioCaptureService.isCapturing) "capturing game playback" else "not enabled")
             append("\nAudio capture uses Android's explicit screen-capture consent and does not use the microphone or save recordings.")
             append("\nVision diagnostics: ")
