@@ -36,10 +36,14 @@ class RoyalAccessibilityService : AccessibilityService() {
         @Volatile var lastActionStatus: String = "not attempted"
         @Volatile var lastLatencyMs: Long = 0L
         @Volatile var lastError: String = "none"
+        @Volatile var modelValidationStatus: String = "not started"
+        @Volatile private var runtimeStartRequested: Boolean = false
         private const val GAME_PACKAGE = "com.supercell.clashroyale"
 
         fun setAutomationEnabled(enabled: Boolean) {
             running = enabled
+            if (enabled) runtimeStartRequested = true
+            else runtimeStartRequested = false
         }
     }
 
@@ -68,36 +72,15 @@ class RoyalAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         serviceConnected = true
-        pythonRuntimeStatus = "starting"
-        // All required accessibility capabilities are declared in the XML service
-        // metadata. Do not mutate serviceInfo during connection: some OEM builds
-        // return an incomplete serviceInfo snapshot during initial binding.
-        worker.execute {
-            try {
-                if (!Python.isStarted()) Python.start(AndroidPlatform(applicationContext))
-                Python.getInstance().getModule("royal_ai.android_runtime").callAttr("health_check")
-                pythonReady = true
-                pythonRuntimeStatus = "ready"
-                lastError = "none"
-            } catch (error: Throwable) {
-                pythonReady = false
-                pythonRuntimeStatus = "failed: " + error.javaClass.simpleName + ": " + error.message
-                lastError = "Python runtime startup failed: ${error.javaClass.simpleName}: ${error.message}"
-                if (error is VirtualMachineError || error is ThreadDeath) throw error
-            }
-
-            // Model integrity checks instantiate several TFLite interpreters.
-            // Run them off the main thread; never block AccessibilityService's
-            // binding/dispatch thread while Android is bringing the service up.
-            try {
-                modelAssetsReady = OnDeviceVision.hasRequiredAssets(applicationContext)
-                if (!modelAssetsReady) lastError = OnDeviceVision.lastError
-            } catch (error: Throwable) {
-                modelAssetsReady = false
-                lastError = "Model startup failed: ${error.javaClass.simpleName}: ${error.message}"
-                if (error is VirtualMachineError || error is ThreadDeath) throw error
-            }
-        }
+        // Keep Accessibility binding lightweight. Python initialization and the
+        // three TFLite interpreter validations can allocate substantial memory;
+        // doing that during system binding can make Android mark the service
+        // "Not working". They are started only after the user presses START LIVE AI.
+        pythonRuntimeStatus = "not started"
+        modelValidationStatus = "not started"
+        pythonReady = false
+        modelAssetsReady = false
+        runtimeStartRequested = false
         mainHandler.post(loop)
     }
 
@@ -123,6 +106,8 @@ class RoyalAccessibilityService : AccessibilityService() {
         serviceConnected = false
         pythonReady = false
         pythonRuntimeStatus = "stopped"
+        modelValidationStatus = "not started"
+        runtimeStartRequested = false
         running = false
         mainHandler.removeCallbacksAndMessages(null)
         try { preview.hide() } catch (_: Exception) { }
@@ -192,8 +177,44 @@ class RoyalAccessibilityService : AccessibilityService() {
                 placementScheduled.set(false)
                 preview.hide()
             }
+            if (running && runtimeStartRequested) {
+                runtimeStartRequested = false
+                pythonRuntimeStatus = "starting"
+                modelValidationStatus = "checking"
+                worker.execute {
+                    try {
+                        if (!Python.isStarted()) Python.start(AndroidPlatform(applicationContext))
+                        Python.getInstance().getModule("royal_ai.android_runtime").callAttr("health_check")
+                        pythonReady = true
+                        pythonRuntimeStatus = "ready"
+                    } catch (error: Throwable) {
+                        pythonReady = false
+                        pythonRuntimeStatus = "failed: ${error.javaClass.simpleName}: ${error.message}"
+                        lastError = "Python runtime startup failed: ${error.javaClass.simpleName}: ${error.message}"
+                    }
+                    if (pythonReady) {
+                        try {
+                            modelAssetsReady = OnDeviceVision.hasRequiredAssets(applicationContext)
+                            modelValidationStatus = if (modelAssetsReady) "ready" else "failed"
+                            if (!modelAssetsReady) lastError = OnDeviceVision.lastError
+                        } catch (error: Throwable) {
+                            modelAssetsReady = false
+                            modelValidationStatus = "failed"
+                            lastError = "Model startup failed: ${error.javaClass.simpleName}: ${error.message}"
+                        }
+                    } else {
+                        modelAssetsReady = false
+                        modelValidationStatus = "not run"
+                    }
+                    if (!pythonReady || !modelAssetsReady) {
+                        running = false
+                        lastActionStatus = "blocked: runtime/model initialization failed"
+                    }
+                }
+            }
             val modelsReady = modelAssetsReady
-            if (running && !modelsReady && OnDeviceVision.lastError.isNotBlank()) lastError = OnDeviceVision.lastError
+            if (running && !modelsReady && OnDeviceVision.lastError.isNotBlank() &&
+                modelValidationStatus == "failed") lastError = OnDeviceVision.lastError
             if (running && modelsReady &&
                 pythonReady && Build.VERSION.SDK_INT >= 30 &&
                 isGameForeground() && frameBusy.compareAndSet(false, true)) {
