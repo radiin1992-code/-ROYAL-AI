@@ -31,6 +31,11 @@ class PostActionVerifierTest {
             PostActionVerifier.verify(PlacementEvidence(true, true, "knight", before.dropLast(1), after, 100)).status)
     }
 
+    @Test fun cannotConfirmWhenExpectedCardWasNotInTheOriginalHand() {
+        val result = PostActionVerifier.verify(PlacementEvidence(true, true, "not-in-hand", before, after, 100))
+        assertEquals(PlacementVerification.Status.UNKNOWN, result.status)
+    }
+
     @Test fun unchangedHandCannotConfirm() {
         assertEquals(PlacementVerification.Status.UNKNOWN,
             PostActionVerifier.verify(PlacementEvidence(true, true, "knight", before, before, 100)).status)
