@@ -5,9 +5,7 @@ import android.content.Context
 import android.content.BroadcastReceiver
 import android.content.Intent
 import android.content.IntentFilter
-import android.accessibilityservice.GestureDescription
 import android.graphics.Bitmap
-import android.graphics.Path
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -174,11 +172,34 @@ class RoyalAccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() {
         running = false
+        runtimeStartRequested = false
+        pendingCard = null
+        pendingSlot = -1
         gestureBusy.set(false)
+        placementScheduled.set(false)
+        mainHandler.removeCallbacks(loop)
         if (previewDelegate.isInitialized()) {
             mainHandler.post { runCatching { preview.hide() } }
         }
+        lastActionStatus = "service interrupted by Android"
         publishStatus()
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        serviceConnected = false
+        running = false
+        runtimeStartRequested = false
+        pendingCard = null
+        pendingSlot = -1
+        gestureBusy.set(false)
+        placementScheduled.set(false)
+        mainHandler.removeCallbacksAndMessages(null)
+        if (previewDelegate.isInitialized()) {
+            runCatching { preview.hide() }
+        }
+        lastActionStatus = "Accessibility service unbound by Android"
+        publishStatus()
+        return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
@@ -288,7 +309,10 @@ class RoyalAccessibilityService : AccessibilityService() {
                 // A failed screenshot/OCR frame must not leave the gesture lock
                 // held forever. Release it even when no valid state reaches the
                 // normal hand-transition timeout path.
-                clearPendingGesture(pendingNow)
+                pendingCard = null
+                pendingSlot = -1
+                placementScheduled.set(false)
+                gestureBusy.set(false)
             }
             if (!running) {
                 pendingCard = null
@@ -506,21 +530,20 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                         // disable the actual accessibility service.
                                                         lastError = "Preview overlay failed: ${error.javaClass.simpleName}: ${error.message}"
                                                     }
-                                                    // Give the player a short visual preview before the
-                                                    // guarded gesture. The overlay is non-touchable.
+                                                    // Recommendation-only mode: keep the highlighted card and
+                                                    // target visible long enough for the player to act manually.
+                                                    // No Accessibility gestures are dispatched.
                                                     mainHandler.postDelayed({
-                                                        preview.hide()
-                                                        try {
-                                                            if (running && isGameForeground() && pendingCard == null &&
-                                                                System.currentTimeMillis() < commandExpiry) {
-                                                                performPlacement(command)
-                                                            } else {
-                                                                lastActionStatus = "blocked: command expired before gesture dispatch"
-                                                            }
-                                                        } finally {
-                                                            placementScheduled.set(false)
+                                                        if (running && isGameForeground() &&
+                                                            System.currentTimeMillis() < commandExpiry) {
+                                                            lastActionStatus = "recommendation displayed; manual action required"
+                                                        } else {
+                                                            preview.hide()
+                                                            lastActionStatus = "recommendation expired"
                                                         }
-                                                    }, 420L)
+                                                        placementScheduled.set(false)
+                                                        publishStatus()
+                                                    }, 2200L)
                                                 } else {
                                                     placementScheduled.set(false)
                                                 }
@@ -595,207 +618,5 @@ class RoyalAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun dispatchTap(
-        x: Float,        y: Float,
-        onCompleted: () -> Unit,
-        onCancelled: () -> Unit
-    ): Boolean {
-        val path = Path().apply {
-            moveTo(x, y)
-            lineTo(x + 1f, y + 1f)
-        }
-        val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0, 85))
-            .build()
-        return dispatchGesture(gesture, object : GestureResultCallback() {
-            override fun onCompleted(gestureDescription: GestureDescription?) = onCompleted()
-            override fun onCancelled(gestureDescription: GestureDescription?) = onCancelled()
-        }, mainHandler)
-    }
 
-    /** Dispatch a validated card drag on Android's main thread only. */
-    private fun performPlacement(command: JSONObject) {
-        if (!running || !isGameForeground() || !gestureBusy.compareAndSet(false, true)) return
-
-        val slot = command.optInt("slot", -1)
-        val card = command.optString("card", "")
-        val x = command.optDouble("x", -1.0)
-        val y = command.optDouble("y", -1.0)
-        val expiresAtMs = command.optLong("expires_at_ms", 0L)
-        if (card.isBlank() || slot !in 0..3 || !x.isFinite() || !y.isFinite() ||
-            x !in 0.03..0.97 || y !in 0.12..0.82 ||
-            expiresAtMs <= System.currentTimeMillis() ||
-            expiresAtMs > System.currentTimeMillis() + 5000L) {
-            gestureBusy.set(false)
-            return
-        }
-
-        try {
-            val basicMode = command.optBoolean("basic_mode", false)
-            val frameWidth = lastFrameWidth
-            val frameHeight = lastFrameHeight
-            // AccessibilityService resources may not reflect the game's current
-            // display geometry. Use the exact captured frame dimensions for
-            // both card and arena coordinates.
-            val width: Float
-            val height: Float
-            if (basicMode) {
-                val metrics = resources.displayMetrics
-                width = metrics.widthPixels.toFloat()
-                height = metrics.heightPixels.toFloat()
-            } else {
-                if (!ScreenGeometry.isValidFrame(frameWidth, frameHeight)) {
-                    gestureBusy.set(false)
-                    return
-                }
-                width = frameWidth.toFloat()
-                height = frameHeight.toFloat()
-            }
-            if (width <= 0f || height <= 0f) {
-                gestureBusy.set(false)
-                return
-            }
-            val cardPoint = ScreenGeometry.cardCenter(width.toInt(), height.toInt(), slot)
-            val arenaPoint = ScreenGeometry.arenaTarget(width.toInt(), height.toInt(), x.toFloat(), y.toFloat())
-            if (cardPoint == null || arenaPoint == null) {
-                lastActionStatus = "blocked: screenshot geometry is invalid"
-                gestureBusy.set(false)
-                return
-            }
-            val startX = cardPoint.x
-            val startY = cardPoint.y
-            val endX = arenaPoint.x
-            val endY = arenaPoint.y
-            // Use the game's native tap-card, then tap-arena interaction.
-            // A long drag can be accepted by Android while the game misses the
-            // card-selection edge; two explicit taps make selection deterministic.
-            pendingCard = card
-            pendingSlot = slot
-            pendingAtMs = SystemClock.elapsedRealtime()
-
-            // The hand detector is not reliable enough to gate a live move:
-            // a valid selected card can disappear from its crop while lifted.
-            // The strategy already validated the exact card, slot and elixir.
-            // Use the game's native two-tap flow after Android confirms the
-            // selection tap was dispatched, rather than silently aborting.
-            val selected = dispatchTap(startX, startY, onCompleted = {
-                PlacementTelemetry.record(PlacementTelemetry.Stage.CARD_TAP_SENT)
-                lastActionStatus = "CARD_TAP_SENT: selection tap completed; awaiting visual verification"
-                // Android accepting the tap is not proof that Clash Royale
-                // selected the card. Capture a fresh frame and require visual
-                // confirmation before sending the arena tap.
-                mainHandler.postDelayed({
-                    verifyCardSelection(
-                        card, slot, startX, startY, endX, endY, expiresAtMs, attempt = 0
-                    )
-                }, 180L)
-            }, onCancelled = {
-                clearPendingGesture(card)
-            })
-            if (!selected) clearPendingGesture(card)
-        } catch (error: Exception) {
-            lastError = "Gesture dispatch failed: " + error.javaClass.simpleName + ": " + error.message
-            clearPendingGesture(card)
-        }
-    }
-
-    /**
-     * Do not place until a fresh screenshot confirms that the intended card
-     * has visibly lifted from its hand slot. One re-tap is allowed on a clear
-     * negative result; an unknown result aborts the move.
-     */
-    private fun verifyCardSelection(
-        card: String,
-        slot: Int,
-        startX: Float,
-        startY: Float,
-        endX: Float,
-        endY: Float,
-        expiresAtMs: Long,
-        attempt: Int
-    ) {
-        if (System.currentTimeMillis() >= expiresAtMs) {
-            lastActionStatus = "blocked: placement command expired during selection verification"
-            clearPendingGesture(card)
-            return
-        }
-        if (!running || !isGameForeground() || pendingCard != card) {
-            clearPendingGesture(card)
-            return
-        }
-        takeScreenshot(Display.DEFAULT_DISPLAY, worker, object : TakeScreenshotCallback {
-            override fun onSuccess(screenshot: ScreenshotResult) {
-                var frame: Bitmap? = null
-                val selected = try {
-                    val buffer = screenshot.hardwareBuffer
-                    try {
-                        frame = Bitmap.wrapHardwareBuffer(buffer, screenshot.colorSpace)
-                            ?.copy(Bitmap.Config.ARGB_8888, false)
-                    } finally {
-                        buffer.close()
-                    }
-                    frame?.let { vision.isCardSelected(it, slot, card) }
-                } catch (error: Exception) {
-                    lastError = "Selection screenshot failed: " + error.javaClass.simpleName + ": " + error.message
-                    null
-                } finally {
-                    frame?.recycle()
-                }
-                mainHandler.post {
-                    if (!running || !isGameForeground() || pendingCard != card) {
-                        clearPendingGesture(card)
-                    } else if (System.currentTimeMillis() >= expiresAtMs) {
-                        lastActionStatus = "blocked: placement command expired before arena tap"
-                        clearPendingGesture(card)
-                    } else if (selected == true) {
-                        PlacementTelemetry.record(PlacementTelemetry.Stage.CARD_SELECTED)
-                        lastActionStatus = "CARD_SELECTED: visual selection confirmed; arena tap pending"
-                        val placed = dispatchTap(endX, endY, onCompleted = {
-                            PlacementTelemetry.record(PlacementTelemetry.Stage.ARENA_TAP_SENT)
-                            lastGestureAtMs = SystemClock.elapsedRealtime()
-                            lastActionStatus = "ARENA_TAP_SENT: arena gesture completed; awaiting CARD_PLAY_CONFIRMED"
-                            gestureBusy.set(false)
-                        }, onCancelled = {
-                            clearPendingGesture(card)
-                        })
-                        if (!placed) clearPendingGesture(card)
-                    } else if (selected == false && attempt == 0) {
-                        val retried = dispatchTap(startX, startY, onCompleted = {
-                            PlacementTelemetry.record(PlacementTelemetry.Stage.CARD_TAP_SENT)
-                            lastActionStatus = "CARD_TAP_SENT: retry completed; rechecking selection"
-                            mainHandler.postDelayed({
-                                verifyCardSelection(
-                                    card, slot, startX, startY, endX, endY, expiresAtMs, attempt = 1
-                                )
-                            }, 180L)
-                        }, onCancelled = {
-                            clearPendingGesture(card)
-                        })
-                        if (!retried) clearPendingGesture(card)
-                    } else {
-                        clearPendingGesture(card)
-                    }
-                }
-            }
-
-            override fun onFailure(errorCode: Int) {
-                mainHandler.post { clearPendingGesture(card) }
-            }
-        })
-    }
-
-    private fun clearPendingGesture(card: String) {
-        if (pendingCard == card) {
-            blockedAttempts = PlacementRetryGuard.nextAttempt(
-                card, pendingSlot, blockedCard, blockedSlot, blockedAttempts
-            )
-            blockedCard = card
-            blockedSlot = pendingSlot
-            blockedUntilMs = SystemClock.elapsedRealtime() + 2400L
-            lastActionStatus = "unconfirmed/aborted; bounded retry cooldown active"
-            pendingCard = null
-            pendingSlot = -1
-        }
-        gestureBusy.set(false)
-    }
 }
