@@ -250,6 +250,11 @@ class MainActivity : Activity() {
             append(if (permissionEnabled) "enabled in Android settings" else "disabled")
             append("\\nAccessibility runtime: ")
             append(if (connected) "connected" else "not connected")
+            append("\\nAccessibility lifecycle history: ")
+            append(runCatching {
+                openFileInput("royal_ai_accessibility_lifecycle.txt").bufferedReader().use { it.readText().takeLast(12000) }
+            }.getOrDefault("no lifecycle callbacks recorded"))
+            append("\\n")
             append("\\nPrevious fatal crash: ")
             append(runCatching {
                 openFileInput("royal_ai_accessibility_crash.txt").bufferedReader().use { it.readText().takeLast(6000) }
