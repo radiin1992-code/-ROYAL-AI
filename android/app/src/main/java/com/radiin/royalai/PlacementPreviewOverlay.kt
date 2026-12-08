@@ -133,18 +133,18 @@ class PlacementPreviewOverlay(private val service: AccessibilityService) {
             val left = 12f * density
             val top = 14f * density
             val panelWidth = (width - 24f * density).coerceAtLeast(180f * density)
-            val panelHeight = 82f * density
+            val panelHeight = 100f * density
             val bounds = RectF(left, top, left + panelWidth, top + panelHeight)
             canvas.drawRoundRect(bounds, 12f * density, 12f * density, panel)
             canvas.drawRoundRect(bounds, 12f * density, 12f * density, panelBorder)
             canvas.drawText("ROYAL AI  •  LIVE TACTICAL HUD", left + pad, top + 21f * density, titlePaint)
-            val lines = wrapText(message, bodyPaint, panelWidth - pad * 2, 2)
+            val lines = wrapText(message, bodyPaint, panelWidth - pad * 2, 3)
             var lineY = top + 43f * density
             for (line in lines) {
                 canvas.drawText(line, left + pad, lineY, bodyPaint)
                 lineY += 15f * density
             }
-            canvas.drawText("LIVE STATUS  •  GAME TOUCHES NOT BLOCKED", left + pad, top + 73f * density, notePaint)
+            canvas.drawText("LIVE STATUS  •  RECOMMENDATIONS ONLY", left + pad, top + 91f * density, notePaint)
 
             if (markerVisible) {
                 val cx = (width * nx).coerceIn(30f * density, width - 30f * density)
