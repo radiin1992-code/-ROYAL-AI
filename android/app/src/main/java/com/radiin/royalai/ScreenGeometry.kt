@@ -6,8 +6,9 @@ object ScreenGeometry {
 
     private val handCenters = floatArrayOf(0.311f, 0.498f, 0.687f, 0.875f)
 
+    /** Clash Royale battle UI and all calibrated hand/arena regions are landscape-only. */
     fun isValidFrame(width: Int, height: Int): Boolean =
-        width >= 500 && height >= 250
+        width >= 500 && height >= 250 && width > height
 
     fun cardCenter(width: Int, height: Int, slot: Int): Point? {
         if (!isValidFrame(width, height) || slot !in handCenters.indices) return null
