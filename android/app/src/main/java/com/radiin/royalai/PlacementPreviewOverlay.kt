@@ -158,7 +158,7 @@ class PlacementPreviewOverlay(private val service: AccessibilityService) {
         }
 
         private fun wrapText(value: String, paint: Paint, maxWidth: Float, maxLines: Int): List<String> {
-            val words = value.replace('\\n', ' ').split(Regex("\\\\s+")).filter { it.isNotBlank() }
+            val words = value.replace('\n', ' ').split(Regex("\\s+")).filter { it.isNotBlank() }
             val result = ArrayList<String>()
             var current = ""
             for (word in words) {
