@@ -17,8 +17,6 @@ import java.nio.MappedByteBuffer
 import java.nio.channels.FileChannel
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
-import kotlin.math.max
-import kotlin.math.min
 
 /**
  * Local-only TFLite perception pipeline.
@@ -523,14 +521,6 @@ class OnDeviceVision(private val context: Context) {
      */
     private fun inferSideFromHealthBar(frame: Bitmap, box: Detection): String? =
         TroopSideClassifier.classify(frame, box.left, box.top, box.right, box.bottom)
-
-    private fun iou(a: Detection, b: Detection): Float {
-        val iw = max(0f, min(a.right,b.right)-max(a.left,b.left))
-        val ih = max(0f, min(a.bottom,b.bottom)-max(a.top,b.top))
-        val intersection = iw * ih
-        val union = (a.right-a.left)*(a.bottom-a.top) + (b.right-b.left)*(b.bottom-b.top) - intersection
-        return if (union <= 0f) 0f else intersection / union
-    }
 
     private fun softmaxProbability(values: FloatArray, index: Int): Float {
         val maxValue = values.maxOrNull() ?: return 0f
