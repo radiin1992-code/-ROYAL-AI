@@ -28,6 +28,14 @@ class HandCardRecognizer(
         val top = (frame.height * cropTopRatio).toInt().coerceIn(0, frame.height - 1)
         val crop = Bitmap.createBitmap(frame, 0, top, frame.width, frame.height - top)
         val detections = try { detect(crop) } finally { crop.recycle() }
+        return assignDetections(detections, canonicalize)
+    }
+
+    /** Pure four-slot assignment API for deterministic tests and alternate frame sources. */
+    fun assignDetections(
+        detections: List<HandCardDetection>,
+        canonicalize: (String) -> String
+    ): List<HandCardRecognition> {
         val candidates = detections.filter {
             it.centerY in 0.10f..0.95f && it.centerX.isFinite() &&
                 it.confidence.isFinite() && it.confidence in 0f..1f
