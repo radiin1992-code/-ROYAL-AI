@@ -250,6 +250,11 @@ class OnDeviceVision(private val context: Context) {
 
             val detections = detectArena(frame, det)
             val towerDetections = detectObjects(frame, towerModel, towerNames, TOWER_CONFIDENCE)
+            // Acquire this frame's OCR before tower HP parsing; never reuse stale text from a prior frame.
+            val hud = readHud(frame) ?: run {
+                lastError = "Match timer or elixir meter could not be read confidently"
+                return null
+            }
             val units = JSONArray()
             val visibleTowers = JSONArray()
             val semanticUnits = UnitDetector().detect(
@@ -310,10 +315,6 @@ class OnDeviceVision(private val context: Context) {
             val trackedUnits = unitTracker.update(unitObservations, SystemClock.elapsedRealtime())
             for (index in 0 until units.length()) {
                 units.optJSONObject(index)?.put("track_id", trackedUnits.getOrNull(index)?.trackId ?: JSONObject.NULL)
-            }
-            val hud = readHud(frame) ?: run {
-                lastError = "Match timer or elixir meter could not be read confidently"
-                return null
             }
             JSONObject().apply {
                 put("schema_version", 1)
