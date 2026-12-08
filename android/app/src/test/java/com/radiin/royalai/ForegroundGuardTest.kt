@@ -24,12 +24,24 @@ class ForegroundGuardTest {
     }
 
     @Test
-    fun ownAppRootIsNeverMistakenForTheGame() {
+    fun ownOverlayRootFallsBackToRecentGameEvent() {
+        assertTrue(
+            ForegroundGuard.isGameForeground(
+                rootPackage = "com.radiin.royalai",
+                lastEventPackage = "com.supercell.clashroyale",
+                lastEventAgeMs = 3000L,
+                ownPackage = "com.radiin.royalai"
+            )
+        )
+    }
+
+    @Test
+    fun ownAppRootDoesNotAcceptStaleGameEvent() {
         assertFalse(
             ForegroundGuard.isGameForeground(
                 rootPackage = "com.radiin.royalai",
                 lastEventPackage = "com.supercell.clashroyale",
-                lastEventAgeMs = 300L,
+                lastEventAgeMs = ForegroundGuard.MAX_EVENT_AGE_MS + 1,
                 ownPackage = "com.radiin.royalai"
             )
         )
