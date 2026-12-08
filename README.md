@@ -1,3 +1,7 @@
+## Architecture and module boundaries
+
+See [ROYAL AI independent subsystem architecture](docs/ROYAL_AI_MODULE_ARCHITECTURE.md) for the separate contracts for hand cards, elixir, timer, arena/map, troops, towers, audio/card sounds, strategy, placement, touch input, post-action verification, and diagnostics.
+
 # ROYAL AI
 
 Clash Royale strategy research project: tactical sandbox, matchup knowledge,
