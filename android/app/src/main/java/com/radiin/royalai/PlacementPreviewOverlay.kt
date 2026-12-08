@@ -10,17 +10,32 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 
-/**
- * Non-interactive tactical HUD shown above Clash Royale.
- * It never intercepts touches; all game actions remain manual.
- */
+/** Live diagnostic HUD; it is non-touchable and never blocks the game. */
 class PlacementPreviewOverlay(private val service: AccessibilityService) {
     private val windowManager = service.getSystemService(WindowManager::class.java)
     private var view: HudView? = null
 
+    /** Always show a status panel while the game is foreground, even before vision is ready. */
+    fun showStatus(label: String) {
+        val current = view
+        if (current != null) {
+            current.updateLabel(label)
+            return
+        }
+        attach(HudView(service, label))
+    }
+
+    /** Update the same HUD with a recommendation marker, without tearing down the window. */
     fun show(x: Float, y: Float, label: String) {
-        hide()
-        val hud = HudView(service, x, y, label)
+        val current = view
+        if (current != null) {
+            current.updateRecommendation(x, y, label)
+            return
+        }
+        attach(HudView(service, label).apply { updateRecommendation(x, y, label) })
+    }
+
+    private fun attach(hud: HudView) {
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -51,13 +66,12 @@ class PlacementPreviewOverlay(private val service: AccessibilityService) {
         }
     }
 
-    private class HudView(
-        service: AccessibilityService,
-        private val nx: Float,
-        private val ny: Float,
-        private val recommendation: String
-    ) : View(service) {
+    private class HudView(service: AccessibilityService, label: String) : View(service) {
         private val density = resources.displayMetrics.density
+        @Volatile private var message: String = label
+        @Volatile private var markerVisible = false
+        @Volatile private var nx = 0.5f
+        @Volatile private var ny = 0.5f
         private val panel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xE8172438.toInt()
             style = Paint.Style.FILL
@@ -96,6 +110,19 @@ class PlacementPreviewOverlay(private val service: AccessibilityService) {
             style = Paint.Style.FILL
         }
 
+        fun updateLabel(label: String) {
+            message = label
+            postInvalidate()
+        }
+
+        fun updateRecommendation(x: Float, y: Float, label: String) {
+            nx = x.coerceIn(0.03f, 0.97f)
+            ny = y.coerceIn(0.12f, 0.82f)
+            markerVisible = true
+            message = label
+            postInvalidate()
+        }
+
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val pad = 12f * density
@@ -107,27 +134,27 @@ class PlacementPreviewOverlay(private val service: AccessibilityService) {
             canvas.drawRoundRect(bounds, 12f * density, 12f * density, panel)
             canvas.drawRoundRect(bounds, 12f * density, 12f * density, panelBorder)
             canvas.drawText("ROYAL AI  •  LIVE TACTICAL HUD", left + pad, top + 21f * density, titlePaint)
-
-            val maxWidth = panelWidth - pad * 2
-            val lines = wrapText(recommendation, bodyPaint, maxWidth, 2)
+            val lines = wrapText(message, bodyPaint, panelWidth - pad * 2, 2)
             var lineY = top + 43f * density
             for (line in lines) {
                 canvas.drawText(line, left + pad, lineY, bodyPaint)
                 lineY += 15f * density
             }
-            canvas.drawText("SUGGESTION ONLY  •  PLAY MANUALLY", left + pad, top + 73f * density, notePaint)
+            canvas.drawText("LIVE STATUS  •  GAME TOUCHES NOT BLOCKED", left + pad, top + 73f * density, notePaint)
 
-            val cx = (width * nx).coerceIn(30f * density, width - 30f * density)
-            val cy = (height * ny).coerceIn(90f * density, height - 90f * density)
-            val radius = 27f * density
-            canvas.drawCircle(cx, cy, radius, ring)
-            canvas.drawCircle(cx, cy, 6f * density, center)
-            canvas.drawLine(cx - radius - 7f * density, cy, cx + radius + 7f * density, cy, cross)
-            canvas.drawLine(cx, cy - radius - 7f * density, cx, cy + radius + 7f * density, cross)
+            if (markerVisible) {
+                val cx = (width * nx).coerceIn(30f * density, width - 30f * density)
+                val cy = (height * ny).coerceIn(90f * density, height - 90f * density)
+                val radius = 27f * density
+                canvas.drawCircle(cx, cy, radius, ring)
+                canvas.drawCircle(cx, cy, 6f * density, center)
+                canvas.drawLine(cx - radius - 7f * density, cy, cx + radius + 7f * density, cy, cross)
+                canvas.drawLine(cx, cy - radius - 7f * density, cx, cy + radius + 7f * density, cross)
+            }
         }
 
         private fun wrapText(value: String, paint: Paint, maxWidth: Float, maxLines: Int): List<String> {
-            val words = value.replace('\n', ' ').split(Regex("\\s+")).filter { it.isNotBlank() }
+            val words = value.replace('\\n', ' ').split(Regex("\\\\s+")).filter { it.isNotBlank() }
             val result = ArrayList<String>()
             var current = ""
             for (word in words) {
@@ -141,12 +168,6 @@ class PlacementPreviewOverlay(private val service: AccessibilityService) {
                 }
             }
             if (result.size < maxLines && current.isNotEmpty()) result.add(current)
-            if (result.size == maxLines && result.last().length > 3) {
-                val last = result.last()
-                if (paint.measureText(last) > maxWidth) {
-                    result[result.lastIndex] = last.take((last.length * 0.75f).coerceAtLeast(3f).toInt()) + "…"
-                }
-            }
             return result
         }
     }
