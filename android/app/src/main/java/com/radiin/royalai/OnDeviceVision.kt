@@ -432,10 +432,13 @@ class OnDeviceVision(private val context: Context) {
             }
             val centers = floatArrayOf(0.311f, 0.498f, 0.687f, 0.875f)
             val expected = canonicalCardName(expectedCard)
+            if (expected.isBlank()) return null
             val match = detections
                 .filter {
+                    val detectedCard = canonicalCardName(it.name)
+                    detectedCard.isNotBlank() &&
                     kotlin.math.abs(it.cx - centers[slot]) <= 0.105f &&
-                    canonicalCardName(it.name) == expected
+                    detectedCard == expected
                 }
                 .maxByOrNull { it.confidence }
                 ?: return null
@@ -525,6 +528,10 @@ class OnDeviceVision(private val context: Context) {
     private fun canonicalKey(raw: String): String =
         raw.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
 
-    private fun canonicalCardName(raw: String): String =
-        normalizeUnitName(canonicalKey(raw))
+    private fun canonicalCardName(raw: String): String {
+        val normalized = normalizeUnitName(canonicalKey(raw))
+        // Unknown detector labels are not cards. Returning an empty value lets
+        // HandCardRecognizer discard them rather than exposing a fake card key.
+        return normalized.takeIf { CardCatalog.contains(it) } ?: ""
+    }
 }
