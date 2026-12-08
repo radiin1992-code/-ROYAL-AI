@@ -16,6 +16,9 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.graphics.Color
+import android.content.res.ColorStateList
+import android.graphics.drawable.GradientDrawable
 import android.provider.Settings
 import android.view.Gravity
 import android.widget.Button
@@ -60,33 +63,52 @@ class MainActivity : Activity() {
             @Suppress("DEPRECATION")
             registerReceiver(serviceStatusReceiver, statusFilter)
         }
+        window.statusBarColor = Color.rgb(9, 14, 27)
+        window.navigationBarColor = Color.rgb(9, 14, 27)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(28, 36, 28, 36)
+            setPadding(24, 28, 24, 32)
+            setBackgroundColor(Color.rgb(9, 14, 27))
         }
         root.addView(TextView(this).apply {
             text = "ROYAL AI"
-            textSize = 28f
+            textSize = 30f
+            setTextColor(Color.rgb(236, 243, 255))
             gravity = Gravity.CENTER
+            setPadding(0, 4, 0, 4)
+        })
+        root.addView(TextView(this).apply {
+            text = "CLASH ROYALE • LIVE COMPANION"
+            textSize = 11f
+            letterSpacing = 0.16f
+            setTextColor(Color.rgb(99, 185, 255))
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 18)
         })
         status = TextView(this).apply {
-            textSize = 16f
+            textSize = 15f
+            setTextColor(Color.rgb(226, 235, 250))
             gravity = Gravity.CENTER
-            setPadding(0, 20, 0, 16)
+            setPadding(16, 18, 16, 18)
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(20, 31, 51))
+                cornerRadius = 18f
+                setStroke(1, Color.rgb(43, 69, 103))
+            }
         }
         root.addView(status)
-        root.addView(Button(this).apply {
-            text = "1. Enable Accessibility"
+        root.addView(styledButton("1. ENABLE ACCESSIBILITY", Color.rgb(35, 91, 145)).apply {
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         })
-        audioButton = Button(this).apply {
-            text = "2. ENABLE GAME AUDIO (CONSENT)"
+        root.addView(styledButton("OPEN CLASH ROYALE", Color.rgb(33, 125, 102)).apply {
+            setOnClickListener { openClashRoyale() }
+        })
+        audioButton = styledButton("2. ENABLE GAME AUDIO (CONSENT)", Color.rgb(91, 72, 143)).apply {
             setOnClickListener { requestGameAudioCapture() }
         }
         root.addView(audioButton)
-        armButton = Button(this).apply {
-            text = "3. START LIVE ANALYSIS"
+        armButton = styledButton("3. START ANALYSIS & OPEN GAME", Color.rgb(19, 130, 176)).apply {
             setOnClickListener {
                 if (!isServiceConnected()) {
                     val enabled = isAccessibilityPermissionEnabled()
@@ -100,31 +122,36 @@ class MainActivity : Activity() {
                 } else {
                     RoyalAccessibilityService.setAutomationEnabled(this@MainActivity, true)
                     refresh()
-                    Toast.makeText(this@MainActivity, "در حال راه‌اندازی موتور و بررسی مدل‌ها؛ تا آماده‌شدن هیچ حرکتی انجام نمی‌شود.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, "تحلیل زنده شروع شد؛ بازی باز می‌شود. پیشنهادها فقط برای اقدام دستی هستند.", Toast.LENGTH_LONG).show()
+                    diagnosticsHandler.postDelayed({ openClashRoyale() }, 450L)
                 }
             }
         }
         root.addView(armButton)
-        root.addView(Button(this).apply {
-            text = "COPY DIAGNOSTICS"
+        root.addView(styledButton("COPY DIAGNOSTICS", Color.rgb(55, 68, 91)).apply {
             setOnClickListener {
                 val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
                 clipboard.setPrimaryClip(ClipData.newPlainText("ROYAL AI diagnostics", details.text))
                 Toast.makeText(this@MainActivity, "گزارش تشخیصی کپی شد؛ می‌توانی اینجا ارسالش کنی.", Toast.LENGTH_LONG).show()
             }
         })
-        root.addView(Button(this).apply {
-            text = "STOP ALL"
+        root.addView(styledButton("STOP ANALYSIS + AUDIO", Color.rgb(133, 57, 65)).apply {
             setOnClickListener {
                 RoyalAccessibilityService.setAutomationEnabled(this@MainActivity, false)
                 stopService(Intent(this@MainActivity, GameAudioCaptureService::class.java))
                 refresh()
-                Toast.makeText(this@MainActivity, "Automation and audio capture stopped", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@MainActivity, "تحلیل و دریافت صدا متوقف شد.", Toast.LENGTH_SHORT).show()
             }
         })
         details = TextView(this).apply {
-            textSize = 14f
-            setPadding(0, 24, 0, 0)
+            textSize = 13f
+            setTextColor(Color.rgb(204, 216, 235))
+            setPadding(16, 20, 16, 20)
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(15, 24, 40))
+                cornerRadius = 18f
+                setStroke(1, Color.rgb(36, 54, 80))
+            }
         }
         root.addView(details)
         val scroll = ScrollView(this).apply {
@@ -133,6 +160,33 @@ class MainActivity : Activity() {
         }
         setContentView(scroll)
         refresh()
+    }
+
+    private fun styledButton(label: String, color: Int): Button = Button(this).apply {
+        text = label
+        textSize = 13f
+        isAllCaps = false
+        setTextColor(Color.WHITE)
+        backgroundTintList = ColorStateList.valueOf(color)
+        setPadding(18, 13, 18, 13)
+        minHeight = 54
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = 10 }
+    }
+
+    private fun openClashRoyale() {
+        val launchIntent = packageManager.getLaunchIntentForPackage("com.supercell.clashroyale")
+        if (launchIntent == null) {
+            Toast.makeText(this, "Clash Royale روی این گوشی نصب نیست.", Toast.LENGTH_LONG).show()
+            return
+        }
+        try {
+            startActivity(launchIntent)
+        } catch (error: Exception) {
+            Toast.makeText(this, "بازکردن بازی ناموفق بود: ${error.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun requestGameAudioCapture() {
@@ -230,6 +284,12 @@ class MainActivity : Activity() {
             !visionReady -> "Runtime ready; model validation: $modelStatus"
             else -> "Model integrity checks passed — ready for live mode"
         }
+        val audio = GameAudioCaptureService.snapshot()
+        audioButton.text = if (audio.optBoolean("capture_active", false)) {
+            "GAME AUDIO: ACTIVE"
+        } else {
+            "2. ENABLE GAME AUDIO (CONSENT)"
+        }
         details.text = buildString {
             append("Device: ")
             append(Build.MANUFACTURER)
@@ -300,13 +360,19 @@ class MainActivity : Activity() {
             append("\nProcessing latency: ")
             append(state.getLong("last_latency_ms", 0L))
             append(" ms")
+            append("\nAudio capture: ")
+            append(audio.optString("capture_status", "not enabled"))
+            append("\nAudio error: ")
+            append(audio.optString("capture_error", "none"))
+            append("\nAudio activity: ")
+            append(if (audio.optBoolean("sound_event_recent", false)) "detected" else "not detected")
             append("\nLast error: ")
             append(state.getString("last_error", "none") ?: "none")
             append("\n")
             if (!visionReady) {
-                append("Live mode requires compatible battlefield and four-card-hand model assets. Audio features alone are not treated as card identities, so the app will not guess or spend elixir.")
+                append("تحلیل زنده به مدل‌های سازگار میدان و دست چهار کارتی نیاز دارد. صدای بازی فقط به‌صورت رویداد و ویژگی طیفی بررسی می‌شود؛ از روی صدای عمومی نام کارت حدس زده نمی‌شود. برنامه محل پیشنهادی را نشان می‌دهد و انتخاب کارت با لمس خودت انجام می‌شود.")
             } else {
-                append("Model files, checksums and tensor compatibility passed. Real-match recognition accuracy and device touch calibration are not yet verified. Watch the live diagnostics closely and press STOP ALL to halt immediately if a move is misplaced. The app reports observed towers without inventing tower HP.")
+                append("اعتبارسنجی فایل‌ها و سازگاری تنسورها انجام شده است؛ دقت تشخیص در مسابقه واقعی روی این گوشی هنوز باید بررسی شود. برنامه فقط پیشنهاد کارت و محل را نمایش می‌دهد و هیچ لمسی را به‌جای بازیکن انجام نمی‌دهد.")
             }
         }
     }
