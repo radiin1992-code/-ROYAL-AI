@@ -192,7 +192,11 @@ class OnDeviceVision(private val context: Context) {
     }
 
 
-    private val imagePreprocessor = YoloImagePreprocessor()
+    private val yoloModelRunner = YoloModelRunner(
+        maxCandidates = MAX_NMS_CANDIDATES,
+        maxResults = 80,
+        nmsIou = NMS_IOU
+    )
     private var detector: Interpreter? = null
     private var handDetector: Interpreter? = null
     private var towerDetector: Interpreter? = null
@@ -473,43 +477,7 @@ class OnDeviceVision(private val context: Context) {
         model: Interpreter,
         classNames: List<String>,
         confidenceThreshold: Float
-    ): List<Detection> {
-        val shape = model.getInputTensor(0).shape()
-        val height: Int
-        val width: Int
-        if (shape[1] == 3) { width = shape[3]; height = shape[2] }
-        else { height = shape[1]; width = shape[2] }
-        require(width > 0 && height > 0)
-        val boxed = imagePreprocessor.letterbox(frame, width, height)
-        val input = try {
-            imagePreprocessor.toTensor(boxed.bitmap, width, height, shape[1] == 3)
-        } finally {
-            boxed.bitmap.recycle()
-        }
-        val outTensor = model.getOutputTensor(0)
-        val outShape = outTensor.shape()
-        require(outShape.size == 3 && outShape[0] == 1)
-        val raw = Array(1) { Array(outShape[1]) { FloatArray(outShape[2]) } }
-        model.run(input, raw)
-
-        val lb = boxed.transform
-        return YoloOutputDecoder.decode(
-            raw = raw,
-            outputShape = outShape,
-            classNames = classNames,
-            confidenceThreshold = confidenceThreshold,
-            frameWidth = frame.width,
-            frameHeight = frame.height,
-            inputWidth = width,
-            inputHeight = height,
-            scale = lb.scale,
-            padX = lb.padX,
-            padY = lb.padY,
-            maxCandidates = MAX_NMS_CANDIDATES,
-            maxResults = 80,
-            nmsIou = NMS_IOU
-        )
-    }
+    ): List<Detection> = yoloModelRunner.detect(frame, model, classNames, confidenceThreshold)
 
     /**
      * Determine team ownership from the troop's health-bar color, not its
