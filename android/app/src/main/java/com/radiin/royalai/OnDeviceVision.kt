@@ -273,7 +273,7 @@ class OnDeviceVision(private val context: Context) {
                 })
             }
             val hud = readHud(frame) ?: run {
-                lastError = "Match timer or elixir meter could not be read confidently"
+                lastError = "Match timer could not be read confidently"
                 return null
             }
             JSONObject().apply {
@@ -294,7 +294,7 @@ class OnDeviceVision(private val context: Context) {
                 put("units", units)
                 put("towers", visibleTowers)
                 put("player_side", "blue")
-                put("elixir", hud.first)
+                put("elixir", hud.first ?: JSONObject.NULL)
                 put("timer_seconds", hud.second)
                 put("vision_confidence", (detections + towerDetections).maxOfOrNull { it.confidence }?.toDouble() ?: 0.0)
             }
@@ -345,7 +345,7 @@ class OnDeviceVision(private val context: Context) {
 
 
     /** Accept OCR only when both the match clock and elixir value are legible. */
-    private fun readHud(frame: Bitmap): Pair<Int, Int>? {
+    private fun readHud(frame: Bitmap): Pair<Int?, Int>? {
         val result = Tasks.await(textRecognizer.process(InputImage.fromBitmap(frame, 0)), 1500, TimeUnit.MILLISECONDS)
         var seconds: Int? = null
         val elixir = readElixirBar(frame)
@@ -364,7 +364,7 @@ class OnDeviceVision(private val context: Context) {
                 }
             }
         }
-        if (seconds == null || elixir == null) return null
+        if (seconds == null) return null
         return Pair(elixir, seconds)
     }
 
