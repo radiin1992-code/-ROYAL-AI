@@ -122,7 +122,7 @@ class MainActivity : Activity() {
                 } else {
                     RoyalAccessibilityService.setAutomationEnabled(this@MainActivity, true)
                     refresh()
-                    Toast.makeText(this@MainActivity, "تحلیل زنده شروع شد؛ بازی باز می‌شود. پیشنهادها فقط برای اقدام دستی هستند.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, "تحلیل زنده و آزمایش جای‌گذاری خودکار کارت شروع شد؛ نتیجه را در گزارش وضعیت می‌بینی.", Toast.LENGTH_LONG).show()
                     diagnosticsHandler.postDelayed({ openClashRoyale() }, 450L)
                 }
             }
@@ -275,7 +275,7 @@ class MainActivity : Activity() {
         // Accessibility page instead of leaving a permanently grey button.
         armButton.isEnabled = true
         status.text = when {
-            enabled -> "LIVE ANALYSIS ACTIVE — REVIEW THE HIGHLIGHTED CARD AND TARGET"
+            enabled -> "LIVE AI + AUTO CARD PLACEMENT TEST ACTIVE"
             permissionEnabled && !connected -> "Accessibility permission is ON, but service is NOT CONNECTED"
             !permissionEnabled -> "Accessibility permission is OFF"
             pythonStatus.startsWith("failed") -> "Python runtime: $pythonStatus"
@@ -375,9 +375,9 @@ class MainActivity : Activity() {
             append(state.getString("last_error", "none") ?: "none")
             append("\n")
             if (!visionReady) {
-                append("تحلیل زنده به مدل‌های سازگار میدان و دست چهار کارتی نیاز دارد. صدای بازی فقط به‌صورت رویداد و ویژگی طیفی بررسی می‌شود؛ از روی صدای عمومی نام کارت حدس زده نمی‌شود. برنامه محل پیشنهادی را نشان می‌دهد و انتخاب کارت با لمس خودت انجام می‌شود.")
+                append("تحلیل زنده به مدل‌های سازگار میدان و دست چهار کارتی نیاز دارد. جای‌گذاری خودکار فقط پس از تطبیق نام کارت، شماره خانه، مختصات تازه و اطمینان کافی تلاش می‌شود.")
             } else {
-                append("اعتبارسنجی فایل‌ها و سازگاری تنسورها انجام شده است؛ دقت تشخیص در مسابقه واقعی روی این گوشی هنوز باید بررسی شود. برنامه فقط پیشنهاد کارت و محل را نمایش می‌دهد و هیچ لمسی را به‌جای بازیکن انجام نمی‌دهد.")
+                append("اعتبارسنجی فایل‌ها و سازگاری تنسورها انجام شده است. حالت آزمایشی می‌تواند کارت پیشنهادی را با Accessibility drag کند؛ تکمیل ژست اندروید به معنی تأیید قطعی ثبت کارت در بازی نیست و باید در مسابقه واقعی بررسی شود.")
             }
         }
     }
