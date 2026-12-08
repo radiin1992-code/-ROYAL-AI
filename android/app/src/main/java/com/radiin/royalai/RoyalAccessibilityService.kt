@@ -77,8 +77,6 @@ class RoyalAccessibilityService : AccessibilityService() {
         }
     }
     private val frameBusy = AtomicBoolean(false)
-    @Volatile private var lastAutoPlacementKey: String = ""
-    @Volatile private var lastAutoPlacementAtMs: Long = 0L
     private val previewDelegate = lazy(LazyThreadSafetyMode.NONE) { PlacementPreviewOverlay(this) }
     private val preview by previewDelegate
     @Volatile private var lastPackage: String? = null
