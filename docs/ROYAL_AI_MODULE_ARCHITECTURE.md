@@ -90,3 +90,13 @@ Android screenshot / game audio
 8. فقط پس از عبور همهٔ معیارها، فعال کردن اجرای خودکار.
 
 هیچ APK نباید قابلیت تشخیص قطعی یا کارت‌گذاری موفق را ادعا کند مگر همان ادعا روی مسابقات جدا از دادهٔ آموزش، روی دستگاه هدف و با ثبت نتیجهٔ واقعی تأیید شده باشد.
+
+## Components now extracted into independent source files
+
+- `ElixirMeterReader.kt`: reads the player's elixir meter and reports value, pixel ratio, sample count, and status. Its pixel-source entry point is deterministic and separately tested. The thresholds/coordinates remain provisional and must be calibrated against real device screenshots.
+- `MatchTimerReader.kt`: parses OCR timer candidates separately from ML Kit OCR acquisition. It rejects candidates outside the top-center HUD and rejects conflicting readings.
+- `CardSoundClassifier.kt`: conservative labelled-template matcher over the audio spectrum. It returns UNKNOWN when no templates exist, the feature vector is invalid, or the match is ambiguous. The repository does not yet contain a labelled per-card audio template pack; therefore this is a tested classifier framework, not a claim of working card-sound recognition.
+- `PlacementCommandValidator.kt`: validates card ID, hand slot, normalized target, and command expiry before any touch is planned.
+- `CardPlacementTouchPlanner.kt`: converts the validated command into separate card-selection and arena-target points using the exact screenshot dimensions. Accessibility dispatch and visual confirmation remain in the service layer.
+
+Corresponding JVM tests are in `android/app/src/test/java/com/radiin/royalai/` for the timer parser, elixir pixel reader, sound-template classifier, placement validator, and touch planner.
