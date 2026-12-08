@@ -11,16 +11,16 @@ import android.view.View
 import android.view.WindowManager
 
 /**
- * Non-interactive tactical preview drawn by the enabled accessibility service.
- * It never intercepts touches and is removed before the next capture cycle.
+ * Non-interactive tactical HUD shown above Clash Royale.
+ * It never intercepts touches; all game actions remain manual.
  */
 class PlacementPreviewOverlay(private val service: AccessibilityService) {
     private val windowManager = service.getSystemService(WindowManager::class.java)
-    private var view: MarkerView? = null
+    private var view: HudView? = null
 
     fun show(x: Float, y: Float, label: String) {
         hide()
-        val marker = MarkerView(service, x, y, label)
+        val hud = HudView(service, x, y, label)
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -31,11 +31,11 @@ class PlacementPreviewOverlay(private val service: AccessibilityService) {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            title = "ROYAL AI placement preview"
+            title = "ROYAL AI live tactical HUD"
         }
         try {
-            windowManager.addView(marker, params)
-            view = marker
+            windowManager.addView(hud, params)
+            view = hud
         } catch (_: Exception) {
             view = null
         }
@@ -51,56 +51,103 @@ class PlacementPreviewOverlay(private val service: AccessibilityService) {
         }
     }
 
-    private class MarkerView(
+    private class HudView(
         service: AccessibilityService,
         private val nx: Float,
         private val ny: Float,
-        private val label: String
+        private val recommendation: String
     ) : View(service) {
         private val density = resources.displayMetrics.density
+        private val panel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xE8172438.toInt()
+            style = Paint.Style.FILL
+        }
+        private val panelBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(67, 166, 255)
+            style = Paint.Style.STROKE
+            strokeWidth = 1.4f * density
+        }
+        private val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(115, 205, 255)
+            textSize = 13f * density
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+        }
+        private val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 12f * density
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+        }
+        private val notePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(255, 215, 90)
+            textSize = 10f * density
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+        }
         private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(255, 214, 0)
             style = Paint.Style.STROKE
-            strokeWidth = 6f * density
+            strokeWidth = 5f * density
         }
         private val cross = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            strokeWidth = 3.5f * density
+            strokeWidth = 2.5f * density
         }
-        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xF0000000.toInt()
+        private val center = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(255, 214, 0)
             style = Paint.Style.FILL
-        }
-        private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textSize = 15f * density
-            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
         }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            val cx = width * nx
-            val cy = height * ny
-            val radius = 29f * density
-            canvas.drawCircle(cx, cy, radius + 5f * density, ring)
-            canvas.drawCircle(cx, cy, radius, ring)
-            val center = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.rgb(255, 214, 0)
-                style = Paint.Style.FILL
-            }
-            canvas.drawCircle(cx, cy, 7f * density, center)
-            canvas.drawLine(cx - radius - 8f * density, cy, cx + radius + 8f * density, cy, cross)
-            canvas.drawLine(cx, cy - radius - 8f * density, cx, cy + radius + 8f * density, cross)
+            val pad = 12f * density
+            val left = 12f * density
+            val top = 14f * density
+            val panelWidth = (width - 24f * density).coerceAtLeast(180f * density)
+            val panelHeight = 82f * density
+            val bounds = RectF(left, top, left + panelWidth, top + panelHeight)
+            canvas.drawRoundRect(bounds, 12f * density, 12f * density, panel)
+            canvas.drawRoundRect(bounds, 12f * density, 12f * density, panelBorder)
+            canvas.drawText("ROYAL AI  •  LIVE TACTICAL HUD", left + pad, top + 21f * density, titlePaint)
 
-            val caption = "PLACE: " + label.take(48)
-            val pad = 9f * density
-            val boxWidth = text.measureText(caption) + pad * 2
-            val boxHeight = 30f * density
-            val left = (cx - boxWidth / 2f).coerceIn(4f, width - boxWidth - 4f)
-            val top = (cy - radius - boxHeight - 12f * density).coerceAtLeast(4f)
-            canvas.drawRoundRect(RectF(left, top, left + boxWidth, top + boxHeight), 8f * density, 8f * density, fill)
-            val labelPaint = Paint(text).apply { color = Color.rgb(255, 214, 0) }
-            canvas.drawText(caption, left + pad, top + 21f * density, labelPaint)
+            val maxWidth = panelWidth - pad * 2
+            val lines = wrapText(recommendation, bodyPaint, maxWidth, 2)
+            var lineY = top + 43f * density
+            for (line in lines) {
+                canvas.drawText(line, left + pad, lineY, bodyPaint)
+                lineY += 15f * density
+            }
+            canvas.drawText("SUGGESTION ONLY  •  PLAY MANUALLY", left + pad, top + 73f * density, notePaint)
+
+            val cx = (width * nx).coerceIn(30f * density, width - 30f * density)
+            val cy = (height * ny).coerceIn(90f * density, height - 90f * density)
+            val radius = 27f * density
+            canvas.drawCircle(cx, cy, radius, ring)
+            canvas.drawCircle(cx, cy, 6f * density, center)
+            canvas.drawLine(cx - radius - 7f * density, cy, cx + radius + 7f * density, cy, cross)
+            canvas.drawLine(cx, cy - radius - 7f * density, cx, cy + radius + 7f * density, cross)
+        }
+
+        private fun wrapText(value: String, paint: Paint, maxWidth: Float, maxLines: Int): List<String> {
+            val words = value.replace('\n', ' ').split(Regex("\\s+")).filter { it.isNotBlank() }
+            val result = ArrayList<String>()
+            var current = ""
+            for (word in words) {
+                val candidate = if (current.isEmpty()) word else "$current $word"
+                if (paint.measureText(candidate) <= maxWidth) {
+                    current = candidate
+                } else {
+                    if (current.isNotEmpty()) result.add(current)
+                    current = word
+                    if (result.size >= maxLines) break
+                }
+            }
+            if (result.size < maxLines && current.isNotEmpty()) result.add(current)
+            if (result.size == maxLines && result.last().length > 3) {
+                val last = result.last()
+                if (paint.measureText(last) > maxWidth) {
+                    result[result.lastIndex] = last.take((last.length * 0.75f).coerceAtLeast(3f).toInt()) + "…"
+                }
+            }
+            return result
         }
     }
 }
