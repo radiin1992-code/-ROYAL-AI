@@ -100,3 +100,7 @@ Android screenshot / game audio
 - `CardPlacementTouchPlanner.kt`: converts the validated command into separate card-selection and arena-target points using the exact screenshot dimensions. Accessibility dispatch and visual confirmation remain in the service layer.
 
 Corresponding JVM tests are in `android/app/src/test/java/com/radiin/royalai/` for the timer parser, elixir pixel reader, sound-template classifier, placement validator, and touch planner.
+
+
+- `ArenaMapGeometry.kt`: isolated normalized arena-zone/lane interpretation and own-ground placement checks. It is a geometry contract, not an image segmentation model; it relies on a correctly calibrated landscape screenshot and card-specific spell legality remains separate.
+- `ArenaMapGeometryTest.kt`: verifies own/enemy halves, lanes, river exclusion, out-of-frame rejection, and ordinary troop placement bounds.
