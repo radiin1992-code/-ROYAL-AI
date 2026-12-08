@@ -10,17 +10,34 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 
-/**
- * Non-interactive tactical preview drawn by the enabled accessibility service.
- * It never intercepts touches and is removed before the next capture cycle.
- */
+/** Live diagnostic HUD; it is non-touchable and never blocks the game. */
 class PlacementPreviewOverlay(private val service: AccessibilityService) {
     private val windowManager = service.getSystemService(WindowManager::class.java)
-    private var view: MarkerView? = null
+    private var view: HudView? = null
+    @Volatile var lastError: String = "not attached"
+        private set
 
+    /** Always show a status panel while the game is foreground, even before vision is ready. */
+    fun showStatus(label: String) {
+        val current = view
+        if (current != null) {
+            current.updateLabel(label)
+            return
+        }
+        attach(HudView(service, label))
+    }
+
+    /** Update the same HUD with a recommendation marker, without tearing down the window. */
     fun show(x: Float, y: Float, label: String) {
-        hide()
-        val marker = MarkerView(service, x, y, label)
+        val current = view
+        if (current != null) {
+            current.updateRecommendation(x, y, label)
+            return
+        }
+        attach(HudView(service, label).apply { updateRecommendation(x, y, label) })
+    }
+
+    private fun attach(hud: HudView) {
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -31,13 +48,15 @@ class PlacementPreviewOverlay(private val service: AccessibilityService) {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            title = "ROYAL AI placement preview"
+            title = "ROYAL AI live tactical HUD"
         }
         try {
-            windowManager.addView(marker, params)
-            view = marker
-        } catch (_: Exception) {
+            windowManager.addView(hud, params)
+            view = hud
+            lastError = "none"
+        } catch (error: Exception) {
             view = null
+            lastError = "HUD attach failed: ${error.javaClass.simpleName}: ${error.message ?: "no details"}"
         }
     }
 
@@ -51,50 +70,109 @@ class PlacementPreviewOverlay(private val service: AccessibilityService) {
         }
     }
 
-    private class MarkerView(
-        service: AccessibilityService,
-        private val nx: Float,
-        private val ny: Float,
-        private val label: String
-    ) : View(service) {
+    private class HudView(service: AccessibilityService, label: String) : View(service) {
         private val density = resources.displayMetrics.density
-        private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(80, 220, 255)
+        @Volatile private var message: String = label
+        @Volatile private var markerVisible = false
+        @Volatile private var nx = 0.5f
+        @Volatile private var ny = 0.5f
+        private val panel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xE8172438.toInt()
+            style = Paint.Style.FILL
+        }
+        private val panelBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(67, 166, 255)
             style = Paint.Style.STROKE
-            strokeWidth = 3.5f * density
+            strokeWidth = 1.4f * density
+        }
+        private val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(115, 205, 255)
+            textSize = 13f * density
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+        }
+        private val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 12f * density
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+        }
+        private val notePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(255, 215, 90)
+            textSize = 10f * density
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+        }
+        private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(255, 214, 0)
+            style = Paint.Style.STROKE
+            strokeWidth = 5f * density
         }
         private val cross = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            strokeWidth = 2f * density
+            strokeWidth = 2.5f * density
         }
-        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xD91B2733.toInt()
+        private val center = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(255, 214, 0)
             style = Paint.Style.FILL
         }
-        private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textSize = 13f * density
-            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+
+        fun updateLabel(label: String) {
+            message = label
+            postInvalidate()
+        }
+
+        fun updateRecommendation(x: Float, y: Float, label: String) {
+            nx = x.coerceIn(0.03f, 0.97f)
+            ny = y.coerceIn(0.12f, 0.82f)
+            markerVisible = true
+            message = label
+            postInvalidate()
         }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            val cx = width * nx
-            val cy = height * ny
-            val radius = 21f * density
-            canvas.drawCircle(cx, cy, radius, ring)
-            canvas.drawCircle(cx, cy, 4f * density, ring)
-            canvas.drawLine(cx - radius - 8f * density, cy, cx + radius + 8f * density, cy, cross)
-            canvas.drawLine(cx, cy - radius - 8f * density, cx, cy + radius + 8f * density, cross)
+            val pad = 12f * density
+            val left = 12f * density
+            val top = 14f * density
+            val panelWidth = (width - 24f * density).coerceAtLeast(180f * density)
+            val panelHeight = 100f * density
+            val bounds = RectF(left, top, left + panelWidth, top + panelHeight)
+            canvas.drawRoundRect(bounds, 12f * density, 12f * density, panel)
+            canvas.drawRoundRect(bounds, 12f * density, 12f * density, panelBorder)
+            canvas.drawText("ROYAL AI  •  LIVE TACTICAL HUD", left + pad, top + 21f * density, titlePaint)
+            val lines = wrapText(message, bodyPaint, panelWidth - pad * 2, 3)
+            var lineY = top + 43f * density
+            for (line in lines) {
+                canvas.drawText(line, left + pad, lineY, bodyPaint)
+                lineY += 15f * density
+            }
+            canvas.drawText("LIVE STATUS  •  RECOMMENDATIONS ONLY", left + pad, top + 91f * density, notePaint)
 
-            val caption = label.take(42)
-            val pad = 9f * density
-            val boxWidth = text.measureText(caption) + pad * 2
-            val boxHeight = 30f * density
-            val left = (cx - boxWidth / 2f).coerceIn(4f, width - boxWidth - 4f)
-            val top = (cy - radius - boxHeight - 12f * density).coerceAtLeast(4f)
-            canvas.drawRoundRect(RectF(left, top, left + boxWidth, top + boxHeight), 8f * density, 8f * density, fill)
-            canvas.drawText(caption, left + pad, top + 20f * density, text)
+            if (markerVisible) {
+                val cx = (width * nx).coerceIn(30f * density, width - 30f * density)
+                val cy = (height * ny).coerceIn(90f * density, height - 90f * density)
+                val radius = 27f * density
+                canvas.drawCircle(cx, cy, radius, ring)
+                canvas.drawCircle(cx, cy, 6f * density, center)
+                canvas.drawLine(cx - radius - 7f * density, cy, cx + radius + 7f * density, cy, cross)
+                canvas.drawLine(cx, cy - radius - 7f * density, cx, cy + radius + 7f * density, cross)
+            }
+        }
+
+        private fun wrapText(value: String, paint: Paint, maxWidth: Float, maxLines: Int): List<String> {
+            val words = value.replace('\n', ' ').split(Regex("\\s+")).filter { it.isNotBlank() }
+            val result = ArrayList<String>()
+            var current = ""
+            for (word in words) {
+                val candidate = if (current.isEmpty()) word else "$current $word"
+                if (paint.measureText(candidate) <= maxWidth) {
+                    current = candidate
+                } else {
+                    if (current.isNotEmpty()) result.add(current)
+                    current = word
+                    if (result.size >= maxLines) break
+                }
+            }
+            if (result.size < maxLines && current.isNotEmpty()) result.add(current)
+            return result
         }
     }
 }

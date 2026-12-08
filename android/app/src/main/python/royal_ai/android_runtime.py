@@ -124,7 +124,7 @@ def _placement_coordinates(action, side, visible_units):
         for px, py in points:
             cluster = [
                 point for point in points
-                if math.hypot(point[0] - px, point[1] - py) <= 0.13
+                if math.hypot(point[0] - px, point[1] - py) <= 0.15
             ]
             if len(cluster) > len(best):
                 best = cluster
@@ -300,7 +300,18 @@ def analyze_state(payload):
     timer_value = data.get("timer_seconds")
     if (isinstance(elixir_value, bool) or not isinstance(elixir_value, (int, float))
             or not math.isfinite(float(elixir_value)) or not 0 <= float(elixir_value) <= 10):
-        return json.dumps({"ready": False, "reason": "invalid_elixir", "command": None})
+        # Preserve visual observations for diagnostics, but never produce a
+        # playable command without a verified elixir reading.
+        return json.dumps({
+            "ready": False, "reason": "invalid_elixir", "command": None,
+            "action": None,
+            "tracked_units": data.get("units", []) if isinstance(data.get("units", []), list) else [],
+            "visible_towers": data.get("towers", []) if isinstance(data.get("towers", []), list) else [],
+            "hand_slots": data.get("hand_slots", []) if isinstance(data.get("hand_slots", []), list) else [],
+            "hand_slot_confidences": data.get("hand_slot_confidences", []) if isinstance(data.get("hand_slot_confidences", []), list) else [],
+            "timer_seconds": timer_value if isinstance(timer_value, int) and not isinstance(timer_value, bool) else None,
+            "placement_blocked": True
+        })
     if (isinstance(timer_value, bool) or not isinstance(timer_value, int)
             or not 0 <= timer_value <= 600):
         return json.dumps({"ready": False, "reason": "invalid_match_timer", "command": None})
@@ -331,10 +342,9 @@ def analyze_state(payload):
     width, height = data.get("screen_width"), data.get("screen_height")
     if width is not None or height is not None:
         if (isinstance(width, bool) or not isinstance(width, int) or width < 500
-                or isinstance(height, bool) or not isinstance(height, int) or height < 250
-                or width <= height):
+                or isinstance(height, bool) or not isinstance(height, int) or height < 250):
             return json.dumps({"ready": False, "reason": "invalid_screen_geometry", "command": None})
-        expected_orientation = "landscape"
+        expected_orientation = "landscape" if width > height else "portrait"
         if data.get("orientation", expected_orientation) != expected_orientation:
             return json.dumps({"ready": False, "reason": "orientation_geometry_mismatch", "command": None})
     phase = data.get("match_phase")

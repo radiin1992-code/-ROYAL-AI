@@ -18,11 +18,12 @@ android {
         applicationId = "com.radiin.royalai"
         minSdk = 30
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 12
+        versionName = "0.5.7"
 
         ndk {
-            abiFilters += listOf("arm64-v8a")
+            // Physical ARM64 phones plus x86_64 Android emulators/Chromebooks.
+            abiFilters += listOf("arm64-v8a", "x86_64")
         }
     }
 

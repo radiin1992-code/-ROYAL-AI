@@ -24,6 +24,42 @@ class ForegroundGuardTest {
     }
 
     @Test
+    fun ownOverlayRootFallsBackToRecentGameEvent() {
+        assertTrue(
+            ForegroundGuard.isGameForeground(
+                rootPackage = "com.radiin.royalai",
+                lastEventPackage = "com.supercell.clashroyale",
+                lastEventAgeMs = 3000L,
+                ownPackage = "com.radiin.royalai"
+            )
+        )
+    }
+
+    @Test
+    fun ownAppRootDoesNotAcceptStaleGameEvent() {
+        assertFalse(
+            ForegroundGuard.isGameForeground(
+                rootPackage = "com.radiin.royalai",
+                lastEventPackage = "com.supercell.clashroyale",
+                lastEventAgeMs = ForegroundGuard.MAX_EVENT_AGE_MS + 1,
+                ownPackage = "com.radiin.royalai"
+            )
+        )
+    }
+
+    @Test
+    fun ownAppEventsAreNeverAcceptedAsTheGame() {
+        assertFalse(
+            ForegroundGuard.isGameForeground(
+                rootPackage = "com.radiin.royalai",
+                lastEventPackage = "com.radiin.royalai",
+                lastEventAgeMs = 100L,
+                ownPackage = "com.radiin.royalai"
+            )
+        )
+    }
+
+    @Test
     fun freshAccessibilityEventCanBeUsedWhenRootWindowIsUnavailable() {
         assertTrue(
             ForegroundGuard.isGameForeground(
