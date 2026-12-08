@@ -124,3 +124,7 @@ Each of these modules has a dedicated JVM test class. The arena geometry tests a
 
 
 - `YoloOutputDecoder.kt`: pure tensor decoder for anchor-first/feature-first YOLO output, with optional objectness, confidence filtering, letterbox reversal, bounded candidate processing, and class-aware non-maximum suppression. `OnDeviceVision.detectObjects` now delegates output decoding/NMS to this module; TensorFlow model invocation and image preprocessing remain in `OnDeviceVision`.
+
+
+- `YoloImagePreprocessor.kt`: owns letterbox resize/padding and float32 RGB NCHW/NHWC tensor creation. Its pure geometry calculation is separately tested. The caller owns the prepared bitmap and recycles it after inference.
+- `YoloOutputDecoder.kt`: consumes the raw model tensor and returns normalized detections with confidence filtering and class-aware NMS. The shared raw model invocation remains in `OnDeviceVision`, but decoding is now separate and reusable by troop, tower, and hand models.
