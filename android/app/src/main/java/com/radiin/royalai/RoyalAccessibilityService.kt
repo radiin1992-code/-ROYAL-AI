@@ -462,12 +462,12 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                 slot in 0..3 && slotCard.equals(card, ignoreCase = true) &&
                                                 slotConfidence >= 0.55f) {
                                                 lastActionStatus = "AI selected $card in $lane lane; dispatching guarded card drag"
+                                                dispatchCardPlacement(card, slot, x, y, lastFrameWidth, lastFrameHeight, expiry)
                                                 try {
                                                     preview.show(x, y, "AI • $card • $lane • $zone • $enemySummary")
                                                 } catch (error: Exception) {
                                                     lastError = "Preview overlay failed: ${error.javaClass.simpleName}: ${error.message}"
                                                 }
-                                                dispatchCardPlacement(card, slot, x, y, lastFrameWidth, lastFrameHeight, expiry)
                                             } else {
                                                 lastActionStatus = "Auto placement blocked: card/slot/coordinates not confidently verified (slot=$slot, confidence=$slotConfidence)"
                                                 publishStatus()
