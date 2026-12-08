@@ -91,6 +91,7 @@ class RoyalAccessibilityService : AccessibilityService() {
     @Volatile private var stableCandidateFrames: Int = 0
     @Volatile private var pendingPlacementKey: String = ""
     @Volatile private var lastPlacementAtMs: Long = 0L
+    @Volatile private var lastPlacementKey: String = ""
     private val visionDelegate = lazy(LazyThreadSafetyMode.NONE) { OnDeviceVision(applicationContext) }
     private val vision by visionDelegate
 
@@ -526,7 +527,9 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                 } catch (error: Exception) {
                                                     lastError = "Preview overlay failed: ${error.javaClass.simpleName}: ${error.message}"
                                                 }
-                                                if (pendingPlacementKey != key) {
+                                                if (lastPlacementKey == key) {
+                                                    lastActionStatus = "Pre-flight passed • waiting for hand-cycle change; duplicate placement suppressed"
+                                                } else if (pendingPlacementKey != key) {
                                                     pendingPlacementKey = key
                                                     mainHandler.postDelayed({
                                                         if (pendingPlacementKey != key) return@postDelayed
@@ -534,6 +537,7 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                         val stillFresh = System.currentTimeMillis() in now..expiry
                                                         if (running && stillFresh && isGameForeground() &&
                                                             stableCandidateKey == key && stableCandidateFrames >= 2) {
+                                                            lastPlacementKey = key
                                                             dispatchCardPlacement(
                                                                 card, slot, x, y, lastFrameWidth, lastFrameHeight, expiry
                                                             )
@@ -609,7 +613,7 @@ class RoyalAccessibilityService : AccessibilityService() {
             publishStatus()
             return
         }
-        if (System.currentTimeMillis() !in now..expiresAtMs && expiresAtMs <= System.currentTimeMillis()) {
+        if (System.currentTimeMillis() > expiresAtMs) {
             lastActionStatus = "Placement blocked: command expired"
             publishStatus()
             return
