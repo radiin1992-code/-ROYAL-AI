@@ -80,11 +80,30 @@ def runtime_labels(key: str, raw_labels: list[str]) -> list[str]:
     # Hand labels are canonicalized at build time so Android never has to guess
     # whether an upstream label such as "hog rider" or "hog_rider" is playable.
     sys.path.insert(0, str(ROOT))
-    from royal_ai.cards import CARDS
+    from royal_ai.knowledge import CARD_CATALOG
     from royal_ai.opponent import canonical_card_for_unit
 
-    mapped = [canonical_card_for_unit(label) for label in raw_labels]
-    unknown = [raw for raw, canonical in zip(raw_labels, mapped) if canonical not in CARDS]
+    mapped = []
+    unknown = []
+    for label in raw_labels:
+        raw_key = str(label).strip().lower().replace(" ", "_").replace("-", "_")
+        # The upstream detector includes a non-card fallback class. Keep its
+        # class index stable in the YOLO label map, but give it a reserved key
+        # that Android deliberately rejects as a playable card.
+        if raw_key in {"mystery_card", "unknown_card", "unknown"}:
+            mapped.append("unknown_card")
+            continue
+
+        canonical = canonical_card_for_unit(label)
+        reference = CARD_CATALOG.get(canonical) if canonical else None
+        if reference is None or reference.kind == "tower_troop":
+            unknown.append(label)
+            continue
+        # A playable card may have a dynamic/no fixed elixir cost (Mirror and
+        # Spirit Empress). Card identity must be validated against the full
+        # card reference catalog, not the combat simulator's cost-gated CARDS.
+        mapped.append(canonical)
+
     if unknown:
         raise RuntimeError(
             "Hand model has labels that do not map to canonical playable card keys: "
