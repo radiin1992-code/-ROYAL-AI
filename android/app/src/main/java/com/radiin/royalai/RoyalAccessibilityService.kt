@@ -543,11 +543,17 @@ class RoyalAccessibilityService : AccessibilityService() {
             publishStatus()
             return
         }
-        val slotCenters = floatArrayOf(0.311f, 0.498f, 0.687f, 0.875f)
-        val startX = slotCenters[slot] * frameWidth
-        val startY = 0.905f * frameHeight
-        val targetX = x * frameWidth
-        val targetY = y * frameHeight
+        val cardStart = ScreenGeometry.cardCenter(frameWidth, frameHeight, slot)
+        val arenaTarget = ScreenGeometry.arenaTarget(frameWidth, frameHeight, x, y)
+        if (cardStart == null || arenaTarget == null) {
+            lastActionStatus = "Auto placement blocked: ScreenGeometry rejected card or arena coordinates"
+            publishStatus()
+            return
+        }
+        val startX = cardStart.x
+        val startY = cardStart.y
+        val targetX = arenaTarget.x
+        val targetY = arenaTarget.y
         val key = listOf(card, slot.toString(), (x * 1000).toInt().toString(), (y * 1000).toInt().toString()).joinToString("|")
         val now = SystemClock.elapsedRealtime()
         if (key == lastAutoPlacementKey && now - lastAutoPlacementAtMs < 3500L) {
