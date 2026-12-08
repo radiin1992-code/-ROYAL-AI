@@ -300,7 +300,18 @@ def analyze_state(payload):
     timer_value = data.get("timer_seconds")
     if (isinstance(elixir_value, bool) or not isinstance(elixir_value, (int, float))
             or not math.isfinite(float(elixir_value)) or not 0 <= float(elixir_value) <= 10):
-        return json.dumps({"ready": False, "reason": "invalid_elixir", "command": None})
+        # Preserve visual observations for diagnostics, but never produce a
+        # playable command without a verified elixir reading.
+        return json.dumps({
+            "ready": False, "reason": "elixir_unreadable", "command": None,
+            "action": None,
+            "tracked_units": data.get("units", []) if isinstance(data.get("units", []), list) else [],
+            "visible_towers": data.get("towers", []) if isinstance(data.get("towers", []), list) else [],
+            "hand_slots": data.get("hand_slots", []) if isinstance(data.get("hand_slots", []), list) else [],
+            "hand_slot_confidences": data.get("hand_slot_confidences", []) if isinstance(data.get("hand_slot_confidences", []), list) else [],
+            "timer_seconds": timer_value if isinstance(timer_value, int) and not isinstance(timer_value, bool) else None,
+            "placement_blocked": True
+        })
     if (isinstance(timer_value, bool) or not isinstance(timer_value, int)
             or not 0 <= timer_value <= 600):
         return json.dumps({"ready": False, "reason": "invalid_match_timer", "command": None})
