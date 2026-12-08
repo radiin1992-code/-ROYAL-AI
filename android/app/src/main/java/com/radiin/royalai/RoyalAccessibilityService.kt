@@ -1,6 +1,8 @@
 package com.radiin.royalai
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.graphics.Path
 import android.content.Context
 import android.content.BroadcastReceiver
 import android.content.Intent
@@ -77,6 +79,8 @@ class RoyalAccessibilityService : AccessibilityService() {
         }
     }
     private val frameBusy = AtomicBoolean(false)
+    @Volatile private var lastAutoPlacementKey: String = ""
+    @Volatile private var lastAutoPlacementAtMs: Long = 0L
     private val previewDelegate = lazy(LazyThreadSafetyMode.NONE) { PlacementPreviewOverlay(this) }
     private val preview by previewDelegate
     @Volatile private var lastPackage: String? = null
@@ -439,6 +443,11 @@ class RoyalAccessibilityService : AccessibilityService() {
                                             val zone = action.optString("placement", "").trim()
                                             val x = action.optDouble("x", -1.0).toFloat()
                                             val y = action.optDouble("y", -1.0).toFloat()
+                                            val slot = command?.optInt("slot", -1) ?: -1
+                                            val handSlots = state.optJSONArray("hand_slots")
+                                            val handConfidences = state.optJSONArray("hand_slot_confidences")
+                                            val slotCard = if (handSlots != null && slot in 0 until handSlots.length()) handSlots.optString(slot, "") else ""
+                                            val slotConfidence = if (handConfidences != null && slot in 0 until handConfidences.length()) handConfidences.optDouble(slot, 0.0).toFloat() else 0f
                                             val opponent = state.optJSONObject("opponent")
                                             val recentEnemy = opponent?.optJSONArray("recently_played")
                                             val enemySummary = if (recentEnemy == null || recentEnemy.length() == 0) {
@@ -449,25 +458,18 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                     recentEnemy.optString(it)
                                                 }.let { "enemy: $it" }
                                             }
-                                            if (card.isNotBlank() && x in 0.03f..0.97f && y in 0.12f..0.82f) {
-                                                lastActionStatus = "recommendation generated: $card; manual action required"
+                                            if (card.isNotBlank() && x in 0.03f..0.97f && y in 0.12f..0.82f &&
+                                                slot in 0..3 && slotCard.equals(card, ignoreCase = true) &&
+                                                slotConfidence >= 0.55f) {
+                                                lastActionStatus = "AI selected $card in $lane lane; dispatching guarded card drag"
                                                 try {
                                                     preview.show(x, y, "AI • $card • $lane • $zone • $enemySummary")
                                                 } catch (error: Exception) {
                                                     lastError = "Preview overlay failed: ${error.javaClass.simpleName}: ${error.message}"
                                                 }
-                                                mainHandler.postDelayed({
-                                                    if (running && isGameForeground() &&
-                                                        System.currentTimeMillis() < expiry) {
-                                                        lastActionStatus = "recommendation displayed; manual action required"
-                                                    } else {
-                                                        hidePreviewIfInitialized()
-                                                        lastActionStatus = "recommendation expired"
-                                                    }
-                                                    publishStatus()
-                                                }, 2600L)
+                                                dispatchCardPlacement(card, slot, x, y, lastFrameWidth, lastFrameHeight, expiry)
                                             } else {
-                                                lastActionStatus = "Recommendation rejected: invalid card or placement coordinates"
+                                                lastActionStatus = "Auto placement blocked: card/slot/coordinates not confidently verified (slot=$slot, confidence=$slotConfidence)"
                                                 publishStatus()
                                             }
                                         }
@@ -510,6 +512,58 @@ class RoyalAccessibilityService : AccessibilityService() {
                 if (serviceConnected) mainHandler.postDelayed(this, 900L)
             }
         }
+    }
+
+    /** Experimental card drag: only fresh, high-confidence hand-slot decisions reach here. */
+    private fun dispatchCardPlacement(
+        card: String, slot: Int, x: Float, y: Float,
+        frameWidth: Int, frameHeight: Int, expiryAtMs: Long
+    ) {
+        if (!running || !serviceConnected || !isGameForeground()) {
+            lastActionStatus = "Auto placement blocked: Clash Royale is not foreground"
+            publishStatus()
+            return
+        }
+        if (System.currentTimeMillis() >= expiryAtMs || frameWidth < 500 || frameHeight < 250 ||
+            slot !in 0..3 || x !in 0.03f..0.97f || y !in 0.12f..0.82f) {
+            lastActionStatus = "Auto placement blocked: stale command or invalid screen geometry"
+            publishStatus()
+            return
+        }
+        val slotCenters = floatArrayOf(0.311f, 0.498f, 0.687f, 0.875f)
+        val startX = slotCenters[slot] * frameWidth
+        val startY = 0.905f * frameHeight
+        val targetX = x * frameWidth
+        val targetY = y * frameHeight
+        val key = "$card|$slot|\${(x * 1000).toInt()}|\${(y * 1000).toInt()}"
+        val now = SystemClock.elapsedRealtime()
+        if (key == lastAutoPlacementKey && now - lastAutoPlacementAtMs < 3500L) {
+            lastActionStatus = "Auto placement skipped: duplicate recommendation cooldown"
+            publishStatus()
+            return
+        }
+        lastAutoPlacementKey = key
+        lastAutoPlacementAtMs = now
+        val path = Path().apply { moveTo(startX, startY); lineTo(targetX, targetY) }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, 520L))
+            .build()
+        lastActionStatus = "Auto placement gesture sent for $card; awaiting Android result"
+        val accepted = dispatchGesture(gesture, object : GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) {
+                lastActionStatus = "Android completed card drag for $card; game placement not yet visually confirmed"
+                publishStatus()
+            }
+            override fun onCancelled(gestureDescription: GestureDescription?) {
+                lastActionStatus = "Android cancelled card drag for $card"
+                publishStatus()
+            }
+        }, mainHandler)
+        if (!accepted) {
+            lastActionStatus = "Auto placement failed: Android rejected Accessibility gesture"
+            lastError = lastActionStatus
+        }
+        publishStatus()
     }
 
     private fun analyzeFrame(bitmap: Bitmap): JSONObject? {
