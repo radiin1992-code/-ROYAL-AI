@@ -19,7 +19,7 @@ data class PlacementVerification(val status: Status, val reason: String) {
  * A callback alone can never produce CONFIRMED.
  */
 object PostActionVerifier {
-    const val MAX_EVIDENCE_AGE_MS = 1_000L
+    const val MAX_EVIDENCE_AGE_MS = 3_500L
 
     fun verify(evidence: PlacementEvidence): PlacementVerification {
         if (evidence.expectedCard.isBlank() || evidence.beforeHand.size != 4 ||
