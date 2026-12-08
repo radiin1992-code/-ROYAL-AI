@@ -1,7 +1,7 @@
 name: Android companion build
 concurrency:
   group: royal-ai-android-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 on:
   workflow_dispatch:
   push:
