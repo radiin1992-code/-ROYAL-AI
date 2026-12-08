@@ -701,8 +701,12 @@ class RoyalAccessibilityService : AccessibilityService() {
                 .toString()
             JSONObject(result).apply {
                 put("elixir", state.opt("elixir"))
-                put("timer_seconds", state.optInt("timer_seconds", -1))
+                // Preserve JSON null: optInt(null) silently becomes 0 and would
+                // turn an unreadable clock into a plausible match timer.
+                put("timer_seconds", state.opt("timer_seconds"))
                 put("vision_confidence", state.optDouble("vision_confidence", 0.0))
+                put("vision_sections", state.optJSONObject("section_status") ?: JSONObject())
+                put("vision_errors", state.optJSONArray("analysis_errors") ?: org.json.JSONArray())
             }
         } catch (error: Exception) {
             lastError = "Python game-state analysis failed: ${error.javaClass.simpleName}: ${error.message}"
