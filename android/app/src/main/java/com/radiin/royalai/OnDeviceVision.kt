@@ -445,31 +445,18 @@ class OnDeviceVision(private val context: Context) {
      * Run the card-bar detector over the bottom hand region and assign detections
      * to the four known card slots. Ambiguous/missing slots remain null.
      */
-    private data class HandRecognition(val card: String?, val confidence: Float)
+    private val handCardRecognizer = HandCardRecognizer()
 
-    private fun classifyHand(frame: Bitmap, model: Interpreter): List<HandRecognition> {
-        val top = (frame.height * 0.755f).toInt().coerceIn(0, frame.height - 1)
-        val crop = Bitmap.createBitmap(frame, 0, top, frame.width, frame.height - top)
-        val detections = try {
-            detectObjects(crop, model, handNames, HAND_CONFIDENCE)
-        } finally {
-            crop.recycle()
-        }
-        val centers = listOf(0.311f, 0.498f, 0.687f, 0.875f)
-        val candidates = detections
-            .filter { it.cy in 0.10f..0.95f }
-            .map {
-                HandSlotAssignment.Candidate(
-                    x = it.cx,
-                    card = canonicalCardName(it.name),
-                    confidence = it.confidence
-                )
-            }
-        val assigned = HandSlotAssignment.assign(candidates, centers, 0.105f)
-        return assigned.map { candidate ->
-            HandRecognition(candidate?.card, candidate?.confidence ?: 0f)
-        }
-    }
+    private fun classifyHand(frame: Bitmap, model: Interpreter): List<HandCardRecognition> =
+        handCardRecognizer.recognize(
+            frame = frame,
+            detect = { crop ->
+                detectObjects(crop, model, handNames, HAND_CONFIDENCE).map {
+                    HandCardDetection(it.name, it.confidence, it.cx, it.cy)
+                }
+            },
+            canonicalize = ::canonicalCardName
+        )
 
     /**
      * Verify the selected card visually before placing it. In Clash Royale a
