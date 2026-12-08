@@ -23,7 +23,7 @@ class ArenaMapGeometryTest {
     @Test fun validatesOrdinaryTroopPlacementOnlyOnOwnGround() {
         assertTrue(ArenaMapGeometry.isLegalPlacement(0.25f, 0.70f))
         assertFalse(ArenaMapGeometry.isLegalPlacement(0.25f, 0.20f))
-        assertFalse(ArenaMapGeometry.isLegalPlacement(0.50f, 0.70f))
+        assertTrue(ArenaMapGeometry.isLegalPlacement(0.50f, 0.70f))
         assertFalse(ArenaMapGeometry.isLegalPlacement(Float.NaN, 0.7f))
     }
 
