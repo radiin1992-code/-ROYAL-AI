@@ -9,24 +9,35 @@ import android.graphics.Bitmap
  */
 object TroopSideClassifier {
     fun classify(frame: Bitmap, leftRatio: Float, topRatio: Float, rightRatio: Float, bottomRatio: Float): String? {
-        if (frame.isRecycled || frame.width <= 0 || frame.height <= 0) return null
+        if (frame.isRecycled) return null
+        return classifyPixels(frame.width, frame.height, leftRatio, topRatio, rightRatio, bottomRatio) { x, y ->
+            frame.getPixel(x, y)
+        }
+    }
+
+    fun classifyPixels(
+        width: Int, height: Int,
+        leftRatio: Float, topRatio: Float, rightRatio: Float, bottomRatio: Float,
+        pixelAt: (Int, Int) -> Int
+    ): String? {
+        if (width <= 0 || height <= 0) return null
         if (listOf(leftRatio, topRatio, rightRatio, bottomRatio).any { !it.isFinite() }) return null
         if (leftRatio !in 0f..1f || topRatio !in 0f..1f ||
             rightRatio !in 0f..1f || bottomRatio !in 0f..1f ||
             rightRatio <= leftRatio || bottomRatio <= topRatio) return null
-        val left = (leftRatio * frame.width).toInt().coerceIn(0, frame.width - 1)
-        val right = (rightRatio * frame.width).toInt().coerceIn(left + 1, frame.width)
-        val top = (topRatio * frame.height).toInt().coerceIn(1, frame.height - 1)
-        val boxHeight = ((bottomRatio - topRatio) * frame.height).toInt().coerceAtLeast(12)
+        val left = (leftRatio * width).toInt().coerceIn(0, width - 1)
+        val right = (rightRatio * width).toInt().coerceIn(left + 1, width)
+        val top = (topRatio * height).toInt().coerceIn(1, height - 1)
+        val boxHeight = ((bottomRatio - topRatio) * height).toInt().coerceAtLeast(12)
         val scanTop = (top - boxHeight * 0.22f).toInt().coerceAtLeast(0)
-        val scanBottom = (top + boxHeight * 0.025f).toInt().coerceAtMost(frame.height - 1)
+        val scanBottom = (top + boxHeight * 0.025f).toInt().coerceAtMost(height - 1)
         if (right - left < 8 || scanBottom < scanTop) return null
         var red = 0
         var blue = 0
         val stepX = ((right - left) / 48).coerceAtLeast(1)
         val stepY = ((scanBottom - scanTop + 1) / 4).coerceAtLeast(1)
         for (y in scanTop..scanBottom step stepY) for (x in left until right step stepX) {
-            val color = frame.getPixel(x, y)
+            val color = pixelAt(x, y)
             val r = (color ushr 16) and 0xff
             val g = (color ushr 8) and 0xff
             val b = color and 0xff
