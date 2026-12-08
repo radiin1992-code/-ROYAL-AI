@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.Gravity
 import android.widget.Button
@@ -87,7 +88,7 @@ class MainActivity : Activity() {
         armButton = Button(this).apply {
             text = "3. START LIVE AI"
             setOnClickListener {
-                if (!serviceState.getBoolean("service_connected", false)) {
+                if (!isServiceConnected()) {
                     val enabled = isAccessibilityPermissionEnabled()
                     val message = if (enabled) {
                         "مجوز روشن است اما سرویس متصل نیست؛ در صفحه Accessibility سرویس ROYAL AI را خاموش و دوباره روشن کن."
@@ -189,6 +190,12 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
+    private fun isServiceConnected(): Boolean {
+        val heartbeat = serviceState.getLong("status_heartbeat_ms", 0L)
+        return serviceState.getBoolean("service_connected", false) &&
+            heartbeat > 0L && SystemClock.elapsedRealtime() - heartbeat < 3500L
+    }
+
     private fun isAccessibilityPermissionEnabled(): Boolean {
         val enabledServices = Settings.Secure.getString(
             contentResolver,
@@ -201,7 +208,7 @@ class MainActivity : Activity() {
     private fun refresh() {
         val state = serviceState
         val enabled = state.getBoolean("running", false)
-        val connected = state.getBoolean("service_connected", false)
+        val connected = isServiceConnected()
         val permissionEnabled = isAccessibilityPermissionEnabled()
         val modelStatus = state.getString("model_validation_status", "not started") ?: "not started"
         val visionReady = modelStatus == "ready"
