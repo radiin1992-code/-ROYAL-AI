@@ -2,6 +2,7 @@ package com.radiin.royalai
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.os.SystemClock
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -313,7 +314,7 @@ class OnDeviceVision(private val context: Context) {
                     confidence = item.optDouble("confidence", Double.NaN).toFloat()
                 )
             }
-            val trackedUnits = unitTracker.update(unitObservations, SystemClockCompat.elapsedRealtime())
+            val trackedUnits = unitTracker.update(unitObservations, SystemClock.elapsedRealtime())
             for (index in 0 until units.length()) {
                 units.optJSONObject(index)?.put("track_id", trackedUnits.getOrNull(index)?.trackId ?: JSONObject.NULL)
             }
