@@ -34,6 +34,8 @@ import kotlin.math.min
  *
  * Missing, quantized, malformed, or low-confidence models fail closed.
  */
+private typealias Detection = VisionDetection
+
 class OnDeviceVision(private val context: Context) {
     companion object {
         private const val DETECTOR = "royal_ai_detector.tflite"
@@ -195,7 +197,6 @@ class OnDeviceVision(private val context: Context) {
         }
     }
 
-    private typealias Detection = VisionDetection
 
     private data class Letterbox(val bitmap: Bitmap, val scale: Float, val padX: Float, val padY: Float)
     private data class Geometry(val scale: Float, val padX: Float, val padY: Float)
