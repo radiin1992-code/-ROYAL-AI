@@ -1,6 +1,7 @@
 package com.radiin.royalai
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Context
 import android.accessibilityservice.GestureDescription
 import android.graphics.Bitmap
 import android.graphics.Path
@@ -39,12 +40,15 @@ class RoyalAccessibilityService : AccessibilityService() {
         @Volatile var modelValidationStatus: String = "not started"
         @Volatile private var runtimeStartRequested: Boolean = false
         @Volatile private var crashHandlerInstalled: Boolean = false
+        const val STATE_PREFS = "royal_ai_accessibility_state"
+        private const val PREF_AUTOMATION_REQUESTED = "automation_requested"
         private const val GAME_PACKAGE = "com.supercell.clashroyale"
 
-        fun setAutomationEnabled(enabled: Boolean) {
-            running = enabled
-            if (enabled) runtimeStartRequested = true
-            else runtimeStartRequested = false
+        // Activity and AccessibilityService now run in separate processes.
+        // SharedPreferences is the small, durable command/status bridge.
+        fun setAutomationEnabled(context: Context, enabled: Boolean) {
+            context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(PREF_AUTOMATION_REQUESTED, enabled).apply()
         }
     }
 
@@ -99,6 +103,7 @@ class RoyalAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         serviceConnected = true
+        publishStatus()
         // Keep Accessibility binding lightweight. Python initialization and the
         // three TFLite interpreter validations can allocate substantial memory;
         // doing that during system binding can make Android mark the service
@@ -137,6 +142,10 @@ class RoyalAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         serviceConnected = false
+        running = false
+        getSharedPreferences(STATE_PREFS, MODE_PRIVATE).edit()
+            .putBoolean(PREF_AUTOMATION_REQUESTED, false).apply()
+        publishStatus()
         pythonReady = false
         pythonRuntimeStatus = "stopped"
         modelValidationStatus = "not started"
@@ -152,6 +161,32 @@ class RoyalAccessibilityService : AccessibilityService() {
             try { vision.close() } catch (_: Exception) { }
         }
         super.onDestroy()
+    }
+
+    private fun publishStatus() {
+        try {
+            getSharedPreferences(STATE_PREFS, MODE_PRIVATE).edit()
+                .putBoolean("service_connected", serviceConnected)
+                .putBoolean("running", running)
+                .putString("python_runtime_status", pythonRuntimeStatus)
+                .putString("model_validation_status", modelValidationStatus)
+                .putString("current_foreground_package", currentForegroundPackage)
+                .putString("screenshot_status", screenshotStatus)
+                .putInt("frame_width", frameWidth)
+                .putInt("frame_height", frameHeight)
+                .putLong("last_inference_at_ms", lastInferenceAtMs)
+                .putInt("vision_attempt_count", visionAttemptCount)
+                .putInt("detection_count", detectionCount)
+                .putString("hand_recognition_status", handRecognitionStatus)
+                .putInt("tower_detection_count", towerDetectionCount)
+                .putString("game_state_status", gameStateStatus)
+                .putString("last_decision", lastDecision)
+                .putString("last_action_status", lastActionStatus)
+                .putLong("last_latency_ms", lastLatencyMs)
+                .putString("last_error", lastError)
+                .putString("placement_telemetry", PlacementTelemetry.snapshot())
+                .apply()
+        } catch (_: Exception) { }
     }
 
     private fun hidePreviewIfInitialized() {
@@ -206,6 +241,15 @@ class RoyalAccessibilityService : AccessibilityService() {
     private val loop = object : Runnable {
         override fun run() {
             try {
+            val requested = getSharedPreferences(STATE_PREFS, MODE_PRIVATE)
+                .getBoolean(PREF_AUTOMATION_REQUESTED, false)
+            if (requested && !running) {
+                running = true
+                runtimeStartRequested = true
+            } else if (!requested && running) {
+                running = false
+                runtimeStartRequested = false
+            }
             val pendingNow = pendingCard
             if (running && pendingNow != null &&
                 SystemClock.elapsedRealtime() - pendingAtMs > 5000L) {
@@ -486,6 +530,7 @@ class RoyalAccessibilityService : AccessibilityService() {
                 lastError = "Service loop recovered: ${error.javaClass.simpleName}: ${error.message}"
                 lastActionStatus = "service loop recovered; waiting for next cycle"
             } finally {
+                publishStatus()
                 if (serviceConnected) mainHandler.postDelayed(this, 900L)
             }
         }
