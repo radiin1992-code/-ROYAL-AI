@@ -210,7 +210,11 @@ class OnDeviceVision(private val context: Context) {
         }.onFailure {
             errors.put("hand: ${it.javaClass.simpleName}: ${it.message ?: "unavailable"}")
         }.getOrNull()
-        sectionStatus.put("hand", if (handRecognition != null && handRecognition.any { it.card != null }) "ok" else "unavailable")
+        val recognizedHandCount = handRecognition?.count { it.card != null } ?: 0
+        sectionStatus.put("hand", if (recognizedHandCount == 4) "ok" else "unavailable")
+        if (handRecognition != null && recognizedHandCount < 4) {
+            errors.put("hand: recognized $recognizedHandCount of 4 card slots; unknown slots are not guessed")
+        }
         val handSlots = JSONArray()
         val handConfidences = JSONArray()
         for (index in 0 until 4) {
@@ -323,7 +327,7 @@ class OnDeviceVision(private val context: Context) {
             put("vision_confidence", confidence.toDouble())
             put("section_status", sectionStatus)
             put("analysis_errors", errors)
-            put("recommendation_ready", handRecognition?.count { it.card != null } == 4 &&
+            put("recommendation_ready", recognizedHandCount == 4 &&
                 hud?.first != null && timer != null)
         }
         lastError = if (errors.length() == 0) {
