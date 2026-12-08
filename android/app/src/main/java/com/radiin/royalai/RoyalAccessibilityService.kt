@@ -479,7 +479,7 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                     lastError = "Preview overlay failed: ${error.javaClass.simpleName}: ${error.message}"
                                                 }
                                             } else {
-                                                lastActionStatus = "Auto placement blocked: card/slot/coordinates not confidently verified (slot=$slot, confidence=$slotConfidence)"
+                                                lastActionStatus = "Recommendation withheld: card/slot/coordinates not confidently verified (slot=$slot, confidence=$slotConfidence)"
                                                 publishStatus()
                                             }
                                         }
