@@ -256,7 +256,7 @@ def main() -> None:
     manifest = load_manifest()
     # Export integrity is not gameplay accuracy. Never label upstream
     # checkpoints as release-ready merely because conversion/smoke tests pass.
-    manifest.setdefault("evaluation", {
+    manifest["evaluation"] = {
         "status": "not_evaluated",
         "reason": "No match-separated held-out evaluation has been supplied.",
         "held_out_matches": 0,
@@ -268,7 +268,7 @@ def main() -> None:
         "tower_recall": 0.0,
         "elixir_mean_absolute_error": 99.0,
         "timer_exact_accuracy": 0.0,
-    })
+    }
     for key, config in MODELS.items():
         export_one(key, config, manifest, license_sha)
     print("All three TFLite models, class maps, provenance hashes and smoke inferences validated.")
