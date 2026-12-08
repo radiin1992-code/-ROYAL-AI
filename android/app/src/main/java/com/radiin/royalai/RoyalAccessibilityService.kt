@@ -2,6 +2,9 @@ package com.radiin.royalai
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
 import android.accessibilityservice.GestureDescription
 import android.graphics.Bitmap
 import android.graphics.Path
@@ -40,20 +43,46 @@ class RoyalAccessibilityService : AccessibilityService() {
         @Volatile var modelValidationStatus: String = "not started"
         @Volatile private var runtimeStartRequested: Boolean = false
         @Volatile private var crashHandlerInstalled: Boolean = false
-        const val STATE_PREFS = "royal_ai_accessibility_state"
-        private const val PREF_AUTOMATION_REQUESTED = "automation_requested"
+        const val ACTION_SET_AUTOMATION = "com.radiin.royalai.SET_AUTOMATION"
+        const val ACTION_REQUEST_STATUS = "com.radiin.royalai.REQUEST_SERVICE_STATUS"
+        const val ACTION_SERVICE_STATUS = "com.radiin.royalai.SERVICE_STATUS"
+        const val EXTRA_ENABLED = "enabled"
         private const val GAME_PACKAGE = "com.supercell.clashroyale"
 
-        // Activity and AccessibilityService now run in separate processes.
-        // SharedPreferences is the small, durable command/status bridge.
+        // Explicit package-scoped broadcasts are the IPC bridge between the
+        // UI process and the isolated AccessibilityService process.
         fun setAutomationEnabled(context: Context, enabled: Boolean) {
-            context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
-                .edit().putBoolean(PREF_AUTOMATION_REQUESTED, enabled).apply()
+            context.sendBroadcast(
+                Intent(ACTION_SET_AUTOMATION)
+                    .setPackage(context.packageName)
+                    .putExtra(EXTRA_ENABLED, enabled)
+            )
         }
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
+    private val commandReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                ACTION_SET_AUTOMATION -> {
+                    val enable = intent.getBooleanExtra(EXTRA_ENABLED, false)
+                    running = enable
+                    runtimeStartRequested = enable
+                    if (!enable) {
+                        pendingCard = null
+                        pendingSlot = -1
+                        gestureBusy.set(false)
+                        placementScheduled.set(false)
+                    }
+                    mainHandler.removeCallbacks(loop)
+                    if (serviceConnected) mainHandler.post(loop)
+                    publishStatus()
+                }
+                ACTION_REQUEST_STATUS -> publishStatus()
+            }
+        }
+    }
     private val frameBusy = AtomicBoolean(false)
     private val gestureBusy = AtomicBoolean(false)
     private val placementScheduled = AtomicBoolean(false)
@@ -78,6 +107,16 @@ class RoyalAccessibilityService : AccessibilityService() {
 
     override fun onCreate() {
         super.onCreate()
+        val filter = IntentFilter().apply {
+            addAction(ACTION_SET_AUTOMATION)
+            addAction(ACTION_REQUEST_STATUS)
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(commandReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(commandReceiver, filter)
+        }
         // Preserve the last fatal service crash so the next app launch can
         // show its cause even when Android has already marked the service dead.
         if (!crashHandlerInstalled) {
@@ -143,8 +182,6 @@ class RoyalAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         serviceConnected = false
         running = false
-        getSharedPreferences(STATE_PREFS, MODE_PRIVATE).edit()
-            .putBoolean(PREF_AUTOMATION_REQUESTED, false).apply()
         publishStatus()
         pythonReady = false
         pythonRuntimeStatus = "stopped"
@@ -152,6 +189,7 @@ class RoyalAccessibilityService : AccessibilityService() {
         runtimeStartRequested = false
         running = false
         mainHandler.removeCallbacksAndMessages(null)
+        try { unregisterReceiver(commandReceiver) } catch (_: Exception) { }
         // Do not initialize optional components during service teardown.
         if (previewDelegate.isInitialized()) {
             try { preview.hide() } catch (_: Exception) { }
@@ -165,27 +203,28 @@ class RoyalAccessibilityService : AccessibilityService() {
 
     private fun publishStatus() {
         try {
-            getSharedPreferences(STATE_PREFS, MODE_PRIVATE).edit()
-                .putBoolean("service_connected", serviceConnected)
-                .putBoolean("running", running)
-                .putString("python_runtime_status", pythonRuntimeStatus)
-                .putString("model_validation_status", modelValidationStatus)
-                .putString("current_foreground_package", currentForegroundPackage)
-                .putString("screenshot_status", screenshotStatus)
-                .putInt("frame_width", frameWidth)
-                .putInt("frame_height", frameHeight)
-                .putLong("last_inference_at_ms", lastInferenceAtMs)
-                .putInt("vision_attempt_count", visionAttemptCount)
-                .putInt("detection_count", detectionCount)
-                .putString("hand_recognition_status", handRecognitionStatus)
-                .putInt("tower_detection_count", towerDetectionCount)
-                .putString("game_state_status", gameStateStatus)
-                .putString("last_decision", lastDecision)
-                .putString("last_action_status", lastActionStatus)
-                .putLong("last_latency_ms", lastLatencyMs)
-                .putString("last_error", lastError)
-                .putString("placement_telemetry", PlacementTelemetry.snapshot())
-                .apply()
+            val statusIntent = Intent(ACTION_SERVICE_STATUS).setPackage(packageName).apply {
+                putExtra("service_connected", serviceConnected)
+                putExtra("running", running)
+                putExtra("python_runtime_status", pythonRuntimeStatus)
+                putExtra("model_validation_status", modelValidationStatus)
+                putExtra("current_foreground_package", currentForegroundPackage)
+                putExtra("screenshot_status", screenshotStatus)
+                putExtra("frame_width", frameWidth)
+                putExtra("frame_height", frameHeight)
+                putExtra("last_inference_at_ms", lastInferenceAtMs)
+                putExtra("vision_attempt_count", visionAttemptCount)
+                putExtra("detection_count", detectionCount)
+                putExtra("hand_recognition_status", handRecognitionStatus)
+                putExtra("tower_detection_count", towerDetectionCount)
+                putExtra("game_state_status", gameStateStatus)
+                putExtra("last_decision", lastDecision)
+                putExtra("last_action_status", lastActionStatus)
+                putExtra("last_latency_ms", lastLatencyMs)
+                putExtra("last_error", lastError)
+                putExtra("placement_telemetry", PlacementTelemetry.snapshot())
+            }
+            sendBroadcast(statusIntent)
         } catch (_: Exception) { }
     }
 
@@ -241,15 +280,6 @@ class RoyalAccessibilityService : AccessibilityService() {
     private val loop = object : Runnable {
         override fun run() {
             try {
-            val requested = getSharedPreferences(STATE_PREFS, MODE_PRIVATE)
-                .getBoolean(PREF_AUTOMATION_REQUESTED, false)
-            if (requested && !running) {
-                running = true
-                runtimeStartRequested = true
-            } else if (!requested && running) {
-                running = false
-                runtimeStartRequested = false
-            }
             val pendingNow = pendingCard
             if (running && pendingNow != null &&
                 SystemClock.elapsedRealtime() - pendingAtMs > 5000L) {
