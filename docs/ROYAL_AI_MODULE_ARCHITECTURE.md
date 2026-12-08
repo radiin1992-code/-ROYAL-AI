@@ -121,3 +121,6 @@ Each of these modules has a dedicated JVM test class. The arena geometry tests a
 
 - `UnitDetector.kt`: semantic stage between raw YOLO boxes and strategy observations. It filters detections to arena bounds, resolves explicit dataset ownership or delegates to the health-bar classifier, and refuses unknown ownership. `OnDeviceVision` now delegates troop semantics to it.
 - `TowerDetector.kt`: filters and normalizes tower boxes, tower type, and explicit team labels. It does not infer a side when the detector label does not provide one. `OnDeviceVision` now delegates tower semantics to it.
+
+
+- `YoloOutputDecoder.kt`: pure tensor decoder for anchor-first/feature-first YOLO output, with optional objectness, confidence filtering, letterbox reversal, bounded candidate processing, and class-aware non-maximum suppression. `OnDeviceVision.detectObjects` now delegates output decoding/NMS to this module; TensorFlow model invocation and image preprocessing remain in `OnDeviceVision`.
