@@ -79,7 +79,7 @@ class MainActivity : Activity() {
             setPadding(0, 4, 0, 4)
         })
         root.addView(TextView(this).apply {
-            text = "CLASH ROYALE • LIVE COMPANION"
+            text = "CLASH ROYALE • ROYAL AI AUTO-PLAY"
             textSize = 11f
             letterSpacing = 0.16f
             setTextColor(Color.rgb(99, 185, 255))
@@ -108,7 +108,7 @@ class MainActivity : Activity() {
             setOnClickListener { requestGameAudioCapture() }
         }
         root.addView(audioButton)
-        armButton = styledButton("3. START ANALYSIS & OPEN GAME", Color.rgb(19, 130, 176)).apply {
+        armButton = styledButton("3. START ROYAL AI & OPEN CLASH", Color.rgb(19, 130, 176)).apply {
             setOnClickListener {
                 if (!isServiceConnected()) {
                     val enabled = isAccessibilityPermissionEnabled()
@@ -122,7 +122,7 @@ class MainActivity : Activity() {
                 } else {
                     RoyalAccessibilityService.setAutomationEnabled(this@MainActivity, true)
                     refresh()
-                    Toast.makeText(this@MainActivity, "تحلیل زنده شروع شد؛ پیشنهاد کارت روی صفحه بازی نمایش داده می‌شود و کارت را خودت داخل بازی قرار بده.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, "ROYAL AI فعال شد؛ ابتدا نشانه‌های کارت، اکسیر، برج‌ها و مختصات را بررسی می‌کند و فقط پس از عبور از کنترل‌های چندمرحله‌ای حرکت می‌کند.", Toast.LENGTH_LONG).show()
                     diagnosticsHandler.postDelayed({ openClashRoyale() }, 450L)
                 }
             }
