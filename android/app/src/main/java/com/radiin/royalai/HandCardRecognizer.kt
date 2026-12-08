@@ -36,14 +36,19 @@ class HandCardRecognizer(
         detections: List<HandCardDetection>,
         canonicalize: (String) -> String
     ): List<HandCardRecognition> {
-        val candidates = detections.filter {
-            it.centerY in 0.10f..0.95f && it.centerX.isFinite() &&
-                it.confidence.isFinite() && it.confidence in 0f..1f
-        }.map {
+        val candidates = detections.mapNotNull { detection ->
+            if (detection.centerY !in 0.10f..0.95f || !detection.centerX.isFinite() ||
+                !detection.confidence.isFinite() || detection.confidence !in 0f..1f) {
+                return@mapNotNull null
+            }
+            val canonicalCard = canonicalize(detection.name).trim()
+            // Non-playable detector classes (for example "mystery-card") must
+            // never occupy a hand slot or become a placement candidate.
+            if (canonicalCard.isEmpty()) return@mapNotNull null
             HandSlotAssignment.Candidate(
-                x = it.centerX,
-                card = canonicalize(it.name),
-                confidence = it.confidence
+                x = detection.centerX,
+                card = canonicalCard,
+                confidence = detection.confidence
             )
         }
         return HandSlotAssignment.assign(candidates, slotCenters, maxSlotDistance)
