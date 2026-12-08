@@ -638,7 +638,10 @@ class RoyalAccessibilityService : AccessibilityService() {
             publishStatus()
             return
         }
-        val metrics = resources.displayMetrics
+        val metrics = android.util.DisplayMetrics()
+        val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        @Suppress("DEPRECATION")
+        wm.defaultDisplay.getRealMetrics(metrics)
         val displayWidth = metrics.widthPixels
         val displayHeight = metrics.heightPixels
         val sourceRatio = sourceWidth.toFloat() / sourceHeight.toFloat()
