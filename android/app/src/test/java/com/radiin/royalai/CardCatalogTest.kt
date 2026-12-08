@@ -24,6 +24,6 @@ class CardCatalogTest {
         val all = CardCatalog.all()
         assertTrue(all.size >= 100)
         assertEquals(all.size, all.map { CardCatalog.normalize(it.name) }.toSet().size)
-        assertTrue(all.filter { it.elixirCost != null }.all { it.elixirCost in 1..10 })
+        assertTrue(all.all { card -> card.elixirCost?.let { it in 1..10 } ?: true })
     }
 }
