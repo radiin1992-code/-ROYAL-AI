@@ -202,8 +202,8 @@ class AdvisorPerceptionTests(unittest.TestCase):
                     own_hand=["fireball"], hand_slots=["fireball"],
                     timer_seconds=120,
                     visible_units=[
-                        Detection("archers", 0.94, (190, 220, 220, 250)),
-                        Detection("musketeer", 0.93, (225, 230, 255, 260)),
+                        Detection("archers", 0.94, (190, 150, 220, 180)),
+                        Detection("musketeer", 0.93, (225, 160, 255, 190)),
                     ],
                 )
 
