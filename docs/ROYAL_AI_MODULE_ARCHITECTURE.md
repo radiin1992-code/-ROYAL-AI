@@ -117,3 +117,7 @@ Each of these modules has a dedicated JVM test class. The arena geometry tests a
 
 
 - `HandCardRecognizer.kt`: owns the bottom-hand crop and maps detector outputs to four stable card slots. The TFLite inference callback and canonical-name resolver are injected; missing/low-quality slots remain unknown. `OnDeviceVision` now delegates its hand crop/slot assignment to this component.
+
+
+- `UnitDetector.kt`: semantic stage between raw YOLO boxes and strategy observations. It filters detections to arena bounds, resolves explicit dataset ownership or delegates to the health-bar classifier, and refuses unknown ownership. `OnDeviceVision` now delegates troop semantics to it.
+- `TowerDetector.kt`: filters and normalizes tower boxes, tower type, and explicit team labels. It does not infer a side when the detector label does not provide one. `OnDeviceVision` now delegates tower semantics to it.
