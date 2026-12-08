@@ -14,6 +14,8 @@ import android.view.WindowManager
 class PlacementPreviewOverlay(private val service: AccessibilityService) {
     private val windowManager = service.getSystemService(WindowManager::class.java)
     private var view: HudView? = null
+    @Volatile var lastError: String = "not attached"
+        private set
 
     /** Always show a status panel while the game is foreground, even before vision is ready. */
     fun showStatus(label: String) {
@@ -51,8 +53,10 @@ class PlacementPreviewOverlay(private val service: AccessibilityService) {
         try {
             windowManager.addView(hud, params)
             view = hud
-        } catch (_: Exception) {
+            lastError = "none"
+        } catch (error: Exception) {
             view = null
+            lastError = "HUD attach failed: ${error.javaClass.simpleName}: ${error.message ?: "no details"}"
         }
     }
 
