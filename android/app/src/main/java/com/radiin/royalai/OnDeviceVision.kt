@@ -3,9 +3,7 @@ package com.radiin.royalai
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.SystemClock
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
 import org.json.JSONArray
 import org.json.JSONObject
 import org.tensorflow.lite.DataType
@@ -15,8 +13,6 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.io.FileInputStream
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.nio.MappedByteBuffer
 import java.nio.channels.FileChannel
 import java.security.MessageDigest
