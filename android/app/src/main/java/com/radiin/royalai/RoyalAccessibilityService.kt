@@ -219,19 +219,19 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                     )
                                                 )
                                                 when (verification.status) {
-                                                    PostActionVerifier.PlacementVerification.Status.CONFIRMED ->
+                                                    PlacementVerification.Status.CONFIRMED ->
                                                         lastActionStatus = "game card consumption confirmed: ${verification.reason}"
-                                                    PostActionVerifier.PlacementVerification.Status.REJECTED ->
+                                                    PlacementVerification.Status.REJECTED ->
                                                         lastActionStatus = "game rejected/unconfirmed placement: ${verification.reason}"
-                                                    PostActionVerifier.PlacementVerification.Status.UNKNOWN ->
+                                                    PlacementVerification.Status.UNKNOWN ->
                                                         lastActionStatus = "placement result unknown: ${verification.reason}"
                                                 }
                                                 val sameSlotStillHasCard = slots != null &&
                                                     pendingSlot in 0 until slots.length() &&
                                                     slots.optString(pendingSlot) == pending
-                                                if (verification.status != PostActionVerifier.PlacementVerification.Status.CONFIRMED &&
+                                                if (verification.status != PlacementVerification.Status.CONFIRMED &&
                                                     sameSlotStillHasCard && now - pendingAtMs < 3200L) return@post
-                                                if (verification.status != PostActionVerifier.PlacementVerification.Status.CONFIRMED &&
+                                                if (verification.status != PlacementVerification.Status.CONFIRMED &&
                                                     sameSlotStillHasCard) {
                                                     blockedAttempts = PlacementRetryGuard.nextAttempt(
                                                         pending, pendingSlot, blockedCard, blockedSlot, blockedAttempts
