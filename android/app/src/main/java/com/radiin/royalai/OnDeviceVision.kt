@@ -252,60 +252,44 @@ class OnDeviceVision(private val context: Context) {
             val towerDetections = detectObjects(frame, towerModel, towerNames, TOWER_CONFIDENCE)
             val units = JSONArray()
             val visibleTowers = JSONArray()
-            for (d in detections) {
-                val y = d.cy
-                // Ignore detections outside the arena; side is estimated from half.
-                if (y < 0.08f || y > 0.82f) continue
-                val rawName = canonicalKey(d.name)
-                // Ownership must not be inferred from which half of the arena a
-                // troop currently occupies: units routinely cross the river.
-                // Prefer explicit dataset ownership, then inspect the colored
-                // health bar above the detected unit. Unknown ownership is
-                // discarded rather than misclassified as an enemy deployment.
-                val side = when {
-                    rawName.startsWith("ally_") -> "blue"
-                    rawName.startsWith("enemy_") -> "red"
-                    else -> inferSideFromHealthBar(frame, d) ?: continue
+            val semanticUnits = UnitDetector().detect(
+                detections.map { DetectedUnitBox(it.name, it.confidence, it.left, it.top, it.right, it.bottom) },
+                normalizeName = { normalizeUnitName(canonicalKey(it)) },
+                classifySide = { box ->
+                    inferSideFromHealthBar(
+                        frame,
+                        Detection(box.name, box.confidence, box.left, box.top, box.right, box.bottom)
+                    )
                 }
-                val lane = if (d.cx < 0.5f) "left" else "right"
-                val normalizedName = normalizeUnitName(rawName)
+            )
+            for (unit in semanticUnits) {
                 units.put(JSONObject().apply {
-                    put("name", normalizedName)
-                    put("side", side)
-                    put("lane", lane)
-                    put("progress", if (side == "blue") 1f - y else y)
-                    // Preserve exact normalized screen coordinates so the tactical
-                    // planner can place defenders relative to the live threat and
-                    // center spells on the detected cluster, not a fixed lane point.
-                    put("screen_x", d.cx.toDouble())
-                    put("screen_y", d.cy.toDouble())
-                    put("confidence", d.confidence.toDouble())
+                    put("name", unit.name)
+                    put("side", unit.side)
+                    put("lane", if (unit.x < 0.5f) "left" else "right")
+                    put("progress", if (unit.side == "blue") 1f - unit.y else unit.y)
+                    put("screen_x", unit.x.toDouble())
+                    put("screen_y", unit.y.toDouble())
+                    put("confidence", unit.confidence.toDouble())
                 })
             }
-            for (d in towerDetections) {
-                if (d.cy < 0.08f || d.cy > 0.92f) continue
-                val rawName = canonicalKey(d.name)
-                val side = when {
-                    rawName.startsWith("ally_") || rawName.startsWith("blue_") -> "blue"
-                    rawName.startsWith("enemy_") || rawName.startsWith("red_") -> "red"
-                    else -> null
+            val semanticTowers = TowerDetector.detect(
+                towerDetections.map {
+                    DetectedTowerBox(it.name, it.confidence, it.left, it.top, it.right, it.bottom)
                 }
-                val type = when {
-                    rawName.contains("king") -> "king"
-                    rawName.contains("princess") -> "princess"
-                    else -> "unknown"
-                }
+            )
+            for (tower in semanticTowers) {
                 visibleTowers.put(JSONObject().apply {
-                    put("name", rawName)
-                    put("type", type)
-                    put("side", side ?: JSONObject.NULL)
-                    put("screen_x", d.cx.toDouble())
-                    put("screen_y", d.cy.toDouble())
-                    put("confidence", d.confidence.toDouble())
+                    put("name", tower.name)
+                    put("type", tower.type)
+                    put("side", tower.side ?: JSONObject.NULL)
+                    put("screen_x", tower.x.toDouble())
+                    put("screen_y", tower.y.toDouble())
+                    put("confidence", tower.confidence.toDouble())
                     val hpReading = TowerHealthReader.parse(
                         lastOcrCandidates,
-                        (d.cx * frame.width).toInt(),
-                        (d.cy * frame.height).toInt(),
+                        (tower.x * frame.width).toInt(),
+                        (tower.y * frame.height).toInt(),
                         frame.width,
                         frame.height
                     )
