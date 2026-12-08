@@ -195,13 +195,7 @@ class OnDeviceVision(private val context: Context) {
         }
     }
 
-    private data class Detection(
-        val name: String, val confidence: Float,
-        val left: Float, val top: Float, val right: Float, val bottom: Float
-    ) {
-        val cx get() = (left + right) / 2f
-        val cy get() = (top + bottom) / 2f
-    }
+    private typealias Detection = VisionDetection
 
     private data class Letterbox(val bitmap: Bitmap, val scale: Float, val padX: Float, val padY: Float)
     private data class Geometry(val scale: Float, val padX: Float, val padY: Float)
@@ -504,46 +498,23 @@ class OnDeviceVision(private val context: Context) {
         val raw = Array(1) { Array(outShape[1]) { FloatArray(outShape[2]) } }
         model.run(input, raw)
 
-        val a = outShape[1]
-        val b = outShape[2]
-        val featureFirst = a in (4 + classNames.size)..(5 + classNames.size)
-        val featureCount = if (featureFirst) a else b
-        val anchors = if (featureFirst) b else a
-        require(featureCount == 4 + classNames.size || featureCount == 5 + classNames.size)
-        val hasObjectness = featureCount == 5 + classNames.size
-        val candidates = ArrayList<Detection>()
         val lb = letterboxGeometry(frame.width, frame.height, width, height)
-        for (i in 0 until anchors) {
-            fun value(feature: Int): Float =
-                if (featureFirst) raw[0][feature][i] else raw[0][i][feature]
-            val cx = value(0)
-            val cy = value(1)
-            val bw = value(2)
-            val bh = value(3)
-            val objectness = if (hasObjectness) value(4) else 1f
-            val classOffset = if (hasObjectness) 5 else 4
-            var bestIndex = -1
-            var bestScore = 0f
-            for (c in classNames.indices) {
-                val score = value(classOffset + c) * objectness
-                if (score > bestScore) { bestScore = score; bestIndex = c }
-            }
-            if (bestIndex < 0 || bestScore < confidenceThreshold) continue
-
-            val l = ((cx - bw / 2f) - lb.padX) / lb.scale / frame.width
-            val t = ((cy - bh / 2f) - lb.padY) / lb.scale / frame.height
-            val r = ((cx + bw / 2f) - lb.padX) / lb.scale / frame.width
-            val bot = ((cy + bh / 2f) - lb.padY) / lb.scale / frame.height
-            val box = Detection(classNames[bestIndex], bestScore,
-                l.coerceIn(0f,1f), t.coerceIn(0f,1f),
-                r.coerceIn(0f,1f), bot.coerceIn(0f,1f))
-            if (box.right > box.left && box.bottom > box.top) candidates.add(box)
-        }
-        // Bound quadratic NMS work on mobile CPUs; retain the strongest
-        // candidates before suppression rather than sorting thousands of boxes.
-        val bounded = candidates.sortedByDescending { it.confidence }
-            .take(MAX_NMS_CANDIDATES)
-        return nonMaximumSuppression(bounded).take(80)
+        return YoloOutputDecoder.decode(
+            raw = raw,
+            outputShape = outShape,
+            classNames = classNames,
+            confidenceThreshold = confidenceThreshold,
+            frameWidth = frame.width,
+            frameHeight = frame.height,
+            inputWidth = width,
+            inputHeight = height,
+            scale = lb.scale,
+            padX = lb.padX,
+            padY = lb.padY,
+            maxCandidates = MAX_NMS_CANDIDATES,
+            maxResults = 80,
+            nmsIou = NMS_IOU
+        )
     }
 
     /**
@@ -604,13 +575,6 @@ class OnDeviceVision(private val context: Context) {
         return buffer
     }
 
-    private fun nonMaximumSuppression(items: List<Detection>): List<Detection> {
-        val kept = ArrayList<Detection>()
-        for (item in items.sortedByDescending { it.confidence }) {
-            if (kept.none { it.name == item.name && iou(it, item) > NMS_IOU }) kept.add(item)
-        }
-        return kept
-    }
 
     private fun iou(a: Detection, b: Detection): Float {
         val iw = max(0f, min(a.right,b.right)-max(a.left,b.left))
