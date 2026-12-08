@@ -375,57 +375,36 @@ class OnDeviceVision(private val context: Context) {
 
 
     /** Accept OCR only when both the match clock and elixir value are legible. */
+    private val elixirMeterReader = ElixirMeterReader()
+
     private fun readHud(frame: Bitmap): Pair<Int, Int>? {
-        val result = Tasks.await(textRecognizer.process(InputImage.fromBitmap(frame, 0)), 1500, TimeUnit.MILLISECONDS)
-        var seconds: Int? = null
-        val elixir = readElixirBar(frame)
-        val timerPattern = Regex("\\b([0-2]?\\d):([0-5]\\d)\\b")
-        for (block in result.textBlocks) {
-            for (line in block.lines) {
-                val box = line.boundingBox ?: continue
-                val value = line.text.trim()
-                val timer = timerPattern.find(value)
-                if (timer != null &&
-                    box.centerX() in (frame.width * 0.30f).toInt()..(frame.width * 0.70f).toInt() &&
-                    box.centerY() < (frame.height * 0.25f).toInt()) {
-                    val mins = timer.groupValues[1].toIntOrNull()
-                    val secs = timer.groupValues[2].toIntOrNull()
-                    if (mins != null && secs != null) seconds = mins * 60 + secs
-                }
+        val ocr = Tasks.await(
+            textRecognizer.process(InputImage.fromBitmap(frame, 0)),
+            1500,
+            TimeUnit.MILLISECONDS
+        )
+        val candidates = ocr.textBlocks.flatMap { block ->
+            block.lines.mapNotNull { line ->
+                val box = line.boundingBox ?: return@mapNotNull null
+                TimerCandidate(line.text, box.centerX(), box.centerY())
             }
         }
-        if (seconds == null || elixir == null) return null
-        return Pair(elixir, seconds)
+        val timer = MatchTimerReader.parse(candidates, frame.width, frame.height)
+        val elixir = elixirMeterReader.read(frame)
+        val seconds = timer.seconds
+        val value = elixir.value
+        if (seconds == null || value == null) {
+            lastError = "HUD unavailable: timer=${timer.status}, elixir=${elixir.status}"
+            return null
+        }
+        return Pair(value, seconds)
     }
 
     /**
      * Read the elixir meter by its pink filled segment. OCR is unreliable for
      * this tiny HUD element; the bar is a direct visual measurement.
      */
-    private fun readElixirBar(frame: Bitmap): Int? {
-        if (frame.width < 700 || frame.height < 350) return null
-        val y = (frame.height * 0.981f).toInt().coerceIn(2, frame.height - 3)
-        val x0 = (frame.width * 0.285f).toInt().coerceIn(0, frame.width - 1)
-        val x1 = (frame.width * 0.955f).toInt().coerceIn(x0 + 1, frame.width)
-        var valid = 0
-        var filled = 0
-        for (x in x0 until x1 step 2) {
-            for (dy in -2..2 step 2) {
-                val color = frame.getPixel(x, y + dy)
-                val r = Color.red(color)
-                val g = Color.green(color)
-                val b = Color.blue(color)
-                if (b > 65 && g < 150) {
-                    valid++
-                    if (r > 145 && b > 105 && r > g * 1.25f && b > g * 1.15f) filled++
-                }
-            }
-        }
-        if (valid < 80) return null
-        val ratio = filled.toFloat() / valid.toFloat()
-        if (!ratio.isFinite() || ratio !in 0f..1f) return null
-        return kotlin.math.round(ratio * 10f).toInt().coerceIn(0, 10)
-    }
+    private fun readElixirBar(frame: Bitmap): Int? = elixirMeterReader.read(frame).value
 
     /**
      * Run the card-bar detector over the bottom hand region and assign detections
