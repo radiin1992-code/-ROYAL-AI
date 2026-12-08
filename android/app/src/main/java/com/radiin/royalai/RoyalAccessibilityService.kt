@@ -68,10 +68,6 @@ class RoyalAccessibilityService : AccessibilityService() {
                     if (!enable) runtimeStartRequested = false
                     running = enable
                     if (!enable) {
-                        pendingCard = null
-                        pendingSlot = -1
-                        gestureBusy.set(false)
-                        placementScheduled.set(false)
                     }
                     mainHandler.removeCallbacks(loop)
                     if (serviceConnected) mainHandler.post(loop)
@@ -82,22 +78,12 @@ class RoyalAccessibilityService : AccessibilityService() {
         }
     }
     private val frameBusy = AtomicBoolean(false)
-    private val gestureBusy = AtomicBoolean(false)
-    private val placementScheduled = AtomicBoolean(false)
     private val previewDelegate = lazy(LazyThreadSafetyMode.NONE) { PlacementPreviewOverlay(this) }
     private val preview by previewDelegate
     @Volatile private var lastPackage: String? = null
     @Volatile private var lastPackageEventAtMs: Long = 0L
     @Volatile private var pythonReady = false
     @Volatile private var modelAssetsReady = false
-    @Volatile private var pendingCard: String? = null
-    @Volatile private var pendingSlot: Int = -1
-    @Volatile private var pendingAtMs: Long = 0L
-    @Volatile private var blockedCard: String? = null
-    @Volatile private var blockedSlot: Int = -1
-    @Volatile private var blockedUntilMs: Long = 0L
-    @Volatile private var blockedAttempts: Int = 0
-    @Volatile private var lastGestureAtMs: Long = 0L
     @Volatile private var lastFrameWidth: Int = 0
     @Volatile private var lastFrameHeight: Int = 0
     private val visionDelegate = lazy(LazyThreadSafetyMode.NONE) { OnDeviceVision(applicationContext) }
@@ -221,10 +207,6 @@ class RoyalAccessibilityService : AccessibilityService() {
         recordLifecycle("onInterrupt: called by Android")
         running = false
         runtimeStartRequested = false
-        pendingCard = null
-        pendingSlot = -1
-        gestureBusy.set(false)
-        placementScheduled.set(false)
         mainHandler.removeCallbacks(loop)
         if (previewDelegate.isInitialized()) {
             mainHandler.post { runCatching { preview.hide() } }
@@ -238,10 +220,6 @@ class RoyalAccessibilityService : AccessibilityService() {
         serviceConnected = false
         running = false
         runtimeStartRequested = false
-        pendingCard = null
-        pendingSlot = -1
-        gestureBusy.set(false)
-        placementScheduled.set(false)
         mainHandler.removeCallbacksAndMessages(null)
         if (previewDelegate.isInitialized()) {
             runCatching { preview.hide() }
@@ -296,7 +274,6 @@ class RoyalAccessibilityService : AccessibilityService() {
                 putExtra("last_action_status", lastActionStatus)
                 putExtra("last_latency_ms", lastLatencyMs)
                 putExtra("last_error", lastError)
-                putExtra("placement_telemetry", PlacementTelemetry.snapshot())
             }
             sendBroadcast(statusIntent)
         } catch (_: Exception) { }
@@ -354,26 +331,7 @@ class RoyalAccessibilityService : AccessibilityService() {
     private val loop = object : Runnable {
         override fun run() {
             try {
-            val pendingNow = pendingCard
-            if (running && pendingNow != null &&
-                SystemClock.elapsedRealtime() - pendingAtMs > 5000L) {
-                // A failed screenshot/OCR frame must not leave the gesture lock
-                // held forever. Release it even when no valid state reaches the
-                // normal hand-transition timeout path.
-                pendingCard = null
-                pendingSlot = -1
-                placementScheduled.set(false)
-                gestureBusy.set(false)
-            }
             if (!running) {
-                pendingCard = null
-                pendingSlot = -1
-                blockedCard = null
-                blockedSlot = -1
-                blockedUntilMs = 0L
-                blockedAttempts = 0
-                gestureBusy.set(false)
-                placementScheduled.set(false)
                 // Do not touch the lazy preview property during service startup.
                 // Constructing an optional overlay while idle can break binding
                 // on OEM WindowManager implementations and mark the service dead.
@@ -468,136 +426,50 @@ class RoyalAccessibilityService : AccessibilityService() {
                                     if (state != null) {
                                         mainHandler.post {
                                             if (!running || !isGameForeground()) return@post
-                                            val now = SystemClock.elapsedRealtime()
-                                            val slots = state.optJSONArray("hand_slots")
-                                            val pending = pendingCard
-                                            if (pending != null) {
-                                                val slotObserved = slots != null && pendingSlot in 0 until slots.length()
-                                                val currentSlotCard = if (slotObserved) slots!!.optString(pendingSlot).takeIf { it.isNotBlank() } else null
-                                                val sameSlotStillHasCard = currentSlotCard == pending
-                                                val cardConsumptionConfirmed = PlacementTelemetry.confirmsCardConsumed(
-                                                    slotObserved, currentSlotCard, pending
-                                                )
-                                                // A missing/empty/uncertain slot is NOT proof of consumption.
-                                                // Require a positively recognized replacement card in that slot.
-                                                if (cardConsumptionConfirmed) {
-                                                    PlacementTelemetry.record(PlacementTelemetry.Stage.CARD_PLAY_CONFIRMED)
-                                                    lastActionStatus = "CARD_PLAY_CONFIRMED: replacement card recognized in hand slot"
-                                                }
-                                                if (sameSlotStillHasCard &&
-                                                    now - pendingAtMs < 3200L) return@post
-                                                if (sameSlotStillHasCard) {
-                                                    lastActionStatus = "unconfirmed: card remained in hand; retry blocked"
-                                                    // Latch an unconfirmed placement until the hand slot changes.
-                                                    blockedAttempts = PlacementRetryGuard.nextAttempt(
-                                                        pending, pendingSlot, blockedCard, blockedSlot, blockedAttempts
-                                                    )
-                                                    blockedCard = pending
-                                                    blockedSlot = pendingSlot
-                                                    blockedUntilMs = now + 2400L
-                                                }
-                                                pendingCard = null
-                                                pendingSlot = -1
-                                            }
-                                            val command = state.optJSONObject("command")
-                                            val blocked = blockedCard
-                                            if (blocked != null) {
-                                                val stillInSlot = slots != null &&
-                                                    blockedSlot in 0 until slots.length() &&
-                                                    slots.optString(blockedSlot) == blocked
-                                                val sameBlockedCommand = command != null &&
-                                                    command.optString("card") == blocked &&
-                                                    command.optInt("slot", -1) == blockedSlot
-                                                // Pause retries briefly, then allow a bounded number of
-                                                // attempts. A timer alone never proves that the game consumed
-                                                // the card; after the retry budget, wait for a hand-slot change.
-                                                if (stillInSlot && sameBlockedCommand &&
-                                                    PlacementRetryGuard.shouldBlockRetry(
-                                                        command.optString("card"),
-                                                        command.optInt("slot", -1),
-                                                        blockedCard,
-                                                        blockedSlot,
-                                                        blockedUntilMs,
-                                                        now,
-                                                        blockedAttempts
-                                                    )) return@post
-                                                if (!stillInSlot) {
-                                                    blockedCard = null
-                                                    blockedSlot = -1
-                                                    blockedUntilMs = 0L
-                                                    blockedAttempts = 0
-                                                    lastActionStatus = "hand slot changed; retry guard released"
-                                                }
-                                            }
                                             val action = state.optJSONObject("action")
-                                            val commandExpiry = command?.optLong("expires_at_ms", 0L) ?: 0L
-                                            val commandFresh = commandExpiry > System.currentTimeMillis() &&
-                                                commandExpiry <= System.currentTimeMillis() + 5000L
-                                            if (command != null && !commandFresh) {
-                                                lastActionStatus = "blocked: command is missing a valid freshness deadline"
+                                            val command = state.optJSONObject("command")
+                                            val expiry = command?.optLong("expires_at_ms", 0L) ?: 0L
+                                            val now = System.currentTimeMillis()
+                                            if (action == null || expiry <= now || expiry > now + 5000L) {
+                                                lastActionStatus = "No fresh safe recommendation; continuing observation"
+                                                publishStatus()
+                                                return@post
                                             }
-                                            val blockedSlotStillVisible = slots != null &&
-                                                blockedSlot in 0 until slots.length() &&
-                                                slots.optString(blockedSlot) == blockedCard
-                                            val commandAllowed = command != null &&
-                                                PlacementRetryGuard.shouldDispatch(
-                                                    command.optString("card"),
-                                                    command.optInt("slot", -1),
-                                                    blockedCard,
-                                                    blockedSlot,
-                                                    blockedSlotStillVisible,
-                                                    blockedUntilMs,
-                                                    now,
-                                                    blockedAttempts
-                                                )
-                                            if (command != null && commandFresh && pendingCard == null &&
-                                                commandAllowed &&
-                                                now - lastGestureAtMs >= 1200L &&
-                                                placementScheduled.compareAndSet(false, true)) {
-                                                command.put("card", action?.optString("card", "") ?: "")
-                                                command.put("lane", action?.optString("lane", "") ?: "")
-                                                command.put("placement", action?.optString("placement", "") ?: "")
-                                                val x = command.optDouble("x", -1.0).toFloat()
-                                                val y = command.optDouble("y", -1.0).toFloat()
-                                                val card = command.optString("card", "card")
-                                                val lane = command.optString("lane", "lane")
-                                                val zone = command.optString("placement", "placement")
-                                                val opponent = state.optJSONObject("opponent")
-                                                val recentEnemy = opponent?.optJSONArray("recently_played")
-                                                val enemySummary = if (recentEnemy == null || recentEnemy.length() == 0) {
-                                                    "enemy: observing"
-                                                } else {
-                                                    val from = (recentEnemy.length() - 3).coerceAtLeast(0)
-                                                    (from until recentEnemy.length()).joinToString(", ") {
-                                                        recentEnemy.optString(it)
-                                                    }.let { "enemy: $it" }
+                                            val card = action.optString("card", "").trim()
+                                            val lane = action.optString("lane", "").trim()
+                                            val zone = action.optString("placement", "").trim()
+                                            val x = action.optDouble("x", -1.0).toFloat()
+                                            val y = action.optDouble("y", -1.0).toFloat()
+                                            val opponent = state.optJSONObject("opponent")
+                                            val recentEnemy = opponent?.optJSONArray("recently_played")
+                                            val enemySummary = if (recentEnemy == null || recentEnemy.length() == 0) {
+                                                "enemy: observing"
+                                            } else {
+                                                val from = (recentEnemy.length() - 3).coerceAtLeast(0)
+                                                (from until recentEnemy.length()).joinToString(", ") {
+                                                    recentEnemy.optString(it)
+                                                }.let { "enemy: $it" }
+                                            }
+                                            if (card.isNotBlank() && x in 0.03f..0.97f && y in 0.12f..0.82f) {
+                                                lastActionStatus = "recommendation generated: $card; manual action required"
+                                                try {
+                                                    preview.show(x, y, "AI • $card • $lane • $zone • $enemySummary")
+                                                } catch (error: Exception) {
+                                                    lastError = "Preview overlay failed: ${error.javaClass.simpleName}: ${error.message}"
                                                 }
-                                                if (x in 0.03f..0.97f && y in 0.12f..0.82f) {
-                                                    lastActionStatus = "recommendation generated: $card; awaiting selection"
-                                                    try {
-                                                        preview.show(x, y, "AI • $card • $lane • $zone • $enemySummary")
-                                                    } catch (error: Exception) {
-                                                        // A preview overlay is optional; overlay failures must not
-                                                        // disable the actual accessibility service.
-                                                        lastError = "Preview overlay failed: ${error.javaClass.simpleName}: ${error.message}"
+                                                mainHandler.postDelayed({
+                                                    if (running && isGameForeground() &&
+                                                        System.currentTimeMillis() < expiry) {
+                                                        lastActionStatus = "recommendation displayed; manual action required"
+                                                    } else {
+                                                        hidePreviewIfInitialized()
+                                                        lastActionStatus = "recommendation expired"
                                                     }
-                                                    // Recommendation-only mode: keep the highlighted card and
-                                                    // target visible long enough for the player to act manually.
-                                                    // No Accessibility gestures are dispatched.
-                                                    mainHandler.postDelayed({
-                                                        if (running && isGameForeground() &&
-                                                            System.currentTimeMillis() < commandExpiry) {
-                                                            lastActionStatus = "recommendation displayed; manual action required"
-                                                        } else {
-                                                            preview.hide()
-                                                            lastActionStatus = "recommendation expired"
-                                                        }
-                                                        placementScheduled.set(false)
-                                                        publishStatus()
-                                                    }, 2200L)
-                                                } else {
-                                                    placementScheduled.set(false)
-                                                }
+                                                    publishStatus()
+                                                }, 2600L)
+                                            } else {
+                                                lastActionStatus = "Recommendation rejected: invalid card or placement coordinates"
+                                                publishStatus()
                                             }
                                         }
                                     }
