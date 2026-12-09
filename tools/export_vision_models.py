@@ -123,8 +123,11 @@ def runtime_labels(key: str, raw_labels: list[str]) -> list[str]:
             "Hand model has labels that do not map to canonical playable card keys: "
             + ", ".join(unknown[:20])
         )
-    if len(set(mapped)) != len(mapped):
-        raise RuntimeError("Hand model labels collide after canonical card mapping")
+    # Multiple detector classes may intentionally describe the same playable
+    # card (for example base artwork and evolution artwork). Keep every class
+    # index in the label map, but let Android resolve both to the same card key.
+    # Rejecting aliases here prevents valid checkpoints from exporting; class
+    # indices must remain aligned with the model output tensor.
     return mapped
 
 
