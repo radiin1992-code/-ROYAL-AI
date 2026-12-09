@@ -100,8 +100,10 @@ class ScreenshotAdvisor:
                     matched["progress"] = progress
                     matched["time_remaining"] = now
                 else:
-                    if progress <= 0.30:
-                        self.record_opponent_play(key, now, detection.confidence)
+                    # A newly appearing, positively identified opponent
+                    # troop is a play regardless of how far it has advanced.
+                    # The track match below prevents counting it again later.
+                    self.record_opponent_play(key, now, detection.confidence)
                     self._opponent_unit_tracks.append({
                         "card": key, "lane": lane, "progress": progress,
                         "time_remaining": now,

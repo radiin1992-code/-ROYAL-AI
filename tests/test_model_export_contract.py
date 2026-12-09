@@ -18,13 +18,39 @@ class ModelExportContractTests(unittest.TestCase):
             ["hog_rider", "fireball", "archers"],
         )
 
+    def test_dynamic_cost_cards_are_valid_hand_labels(self):
+        self.assertEqual(
+            EXPORT.runtime_labels("cards", ["Mirror", "Spirit Empress"]),
+            ["mirror", "spirit_empress"],
+        )
+
+    def test_evolution_detector_label_maps_to_base_hand_card(self):
+        self.assertEqual(
+            EXPORT.runtime_labels("cards", ["snowball-evo"]),
+            ["giant_snowball"],
+        )
+
+    def test_mystery_detector_class_keeps_its_index_but_is_non_playable(self):
+        self.assertEqual(
+            EXPORT.runtime_labels("cards", ["Knight", "mystery-card"]),
+            ["knight", "unknown_card"],
+        )
+
     def test_unknown_hand_label_fails_closed(self):
         with self.assertRaisesRegex(RuntimeError, "do not map"):
-            EXPORT.runtime_labels("cards", ["mystery card"])
+            EXPORT.runtime_labels("cards", ["unrecognized-creature"])
 
-    def test_alias_collision_fails_closed(self):
-        with self.assertRaisesRegex(RuntimeError, "collide"):
-            EXPORT.runtime_labels("cards", ["Hog Rider", "hog_rider"])
+    def test_alias_classes_keep_indices_and_resolve_to_same_playable_card(self):
+        self.assertEqual(
+            EXPORT.runtime_labels("cards", ["Hog Rider", "hog_rider"]),
+            ["hog_rider", "hog_rider"],
+        )
+
+    def test_evolution_and_base_art_classes_can_share_playable_card_key(self):
+        self.assertEqual(
+            EXPORT.runtime_labels("cards", ["Giant Snowball", "snowball-evo"]),
+            ["giant_snowball", "giant_snowball"],
+        )
 
     def test_non_hand_labels_are_preserved_for_side_prefix_decoding(self):
         labels = ["ally_hog", "enemy_mega_knight"]

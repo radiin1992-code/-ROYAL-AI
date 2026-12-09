@@ -223,7 +223,7 @@ class AndroidRuntimeTests(unittest.TestCase):
         }
         result = json.loads(analyze_state(payload))
         self.assertFalse(result["ready"])
-        self.assertEqual(result["reason"], "invalid_screen_geometry")
+        self.assertEqual(result["reason"], "unsupported_portrait_match_frame")
 
     def test_orientation_must_match_screenshot_geometry(self):
         payload = {

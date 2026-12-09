@@ -36,3 +36,14 @@ against the current game and evaluated on held-out screenshots.
 Accessibility permission is sensitive and must be granted manually by the
 device owner. The app does not modify the game client, bypass anti-cheat, or
 guarantee that a dispatched action is accepted.
+
+
+## Independent runtime components
+
+The Android runtime's module boundaries and acceptance contracts are documented in
+[ROYAL AI subsystem architecture](../docs/ROYAL_AI_MODULE_ARCHITECTURE.md).
+The touch command now passes through the standalone
+`PlacementCommandValidator` before screen coordinates or Accessibility
+gestures are created. Android accepting a gesture is still not proof that the
+game consumed the card; the service's post-action screenshot verification is
+a separate stage.

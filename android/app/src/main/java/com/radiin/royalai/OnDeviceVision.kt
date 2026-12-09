@@ -2,9 +2,8 @@ package com.radiin.royalai
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Canvas
+import android.os.SystemClock
 import android.graphics.Color
-import android.graphics.Paint
 import org.json.JSONArray
 import org.json.JSONObject
 import org.tensorflow.lite.DataType
@@ -14,14 +13,10 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.io.FileInputStream
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.nio.MappedByteBuffer
 import java.nio.channels.FileChannel
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
-import kotlin.math.max
-import kotlin.math.min
 
 /**
  * Local-only TFLite perception pipeline.
@@ -33,6 +28,8 @@ import kotlin.math.min
  *
  * Missing, quantized, malformed, or low-confidence models fail closed.
  */
+private typealias Detection = VisionDetection
+
 class OnDeviceVision(private val context: Context) {
     companion object {
         private const val DETECTOR = "royal_ai_detector.tflite"
@@ -59,6 +56,39 @@ class OnDeviceVision(private val context: Context) {
                 val manifest = JSONObject(context.assets.open(MODEL_MANIFEST).bufferedReader().use { it.readText() })
                 require(manifest.optInt("schema_version", -1) == 1) { "Unsupported model manifest schema" }
                 require(manifest.optString("upstream_revision") == MODEL_SOURCE_REVISION) { "Model source revision does not match the reviewed pin" }
+
+                // Tensor compatibility and a zero-input smoke test do not prove
+                // that these checkpoints recognize current Clash Royale footage.
+                // Live play is disabled until a held-out, match-separated
+                // evaluation report is attached to the exact exported weights.
+                val evaluation = manifest.optJSONObject("evaluation")
+                    ?: error("No held-out gameplay evaluation report; live play is disabled")
+                require(evaluation.optString("status") == "passed") {
+                    "Vision models are not accuracy-certified on held-out matches; live play is disabled"
+                }
+                require(evaluation.optInt("held_out_matches", 0) >= 5) {
+                    "Evaluation requires at least five held-out matches"
+                }
+                require(evaluation.optInt("held_out_frames", 0) >= 200) {
+                    "Evaluation requires at least 200 held-out frames"
+                }
+                require(evaluation.optDouble("hand_top1_accuracy", 0.0) >= 0.98) {
+                    "Hand-card recognition accuracy is below the 98% release threshold"
+                }
+                require(evaluation.optDouble("troop_precision", 0.0) >= 0.90 &&
+                    evaluation.optDouble("troop_recall", 0.0) >= 0.90) {
+                    "Troop detector has not met held-out precision/recall thresholds"
+                }
+                require(evaluation.optDouble("tower_precision", 0.0) >= 0.95 &&
+                    evaluation.optDouble("tower_recall", 0.0) >= 0.95) {
+                    "Tower detector has not met held-out precision/recall thresholds"
+                }
+                require(evaluation.optDouble("elixir_mean_absolute_error", 99.0) <= 0.5) {
+                    "Elixir reader has not met its held-out error threshold"
+                }
+                require(evaluation.optDouble("timer_exact_accuracy", 0.0) >= 0.98) {
+                    "Timer reader has not met its held-out accuracy threshold"
+                }
                 val licenseFile = manifest.getString("license_file")
                 require(sha256Asset(context, licenseFile) == manifest.getString("license_sha256")) { "Third-party license checksum mismatch" }
                 val detectorNames = JSONArray(context.assets.open(DETECTOR_CLASSES).bufferedReader().use { it.readText() })
@@ -161,16 +191,13 @@ class OnDeviceVision(private val context: Context) {
         }
     }
 
-    private data class Detection(
-        val name: String, val confidence: Float,
-        val left: Float, val top: Float, val right: Float, val bottom: Float
-    ) {
-        val cx get() = (left + right) / 2f
-        val cy get() = (top + bottom) / 2f
-    }
 
-    private data class Letterbox(val bitmap: Bitmap, val scale: Float, val padX: Float, val padY: Float)
-    private data class Geometry(val scale: Float, val padX: Float, val padY: Float)
+    private val yoloModelRunner = YoloModelRunner(
+        maxCandidates = MAX_NMS_CANDIDATES,
+        maxResults = 80,
+        nmsIou = NMS_IOU
+    )
+    private var modelSession: VisionModelSession? = null
     private var detector: Interpreter? = null
     private var handDetector: Interpreter? = null
     private var towerDetector: Interpreter? = null
@@ -178,15 +205,19 @@ class OnDeviceVision(private val context: Context) {
     private var handNames: List<String> = emptyList()
     private var towerNames: List<String> = emptyList()
     private val textRecognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+    private val unitTracker = UnitTracker()
+    private var lastOcrCandidates: List<TowerTextCandidate> = emptyList()
 
     @Synchronized
     fun close() {
-        detector?.close()
-        handDetector?.close()
-        towerDetector?.close()
+        modelSession?.close()
+        modelSession = null
         detector = null
         handDetector = null
         towerDetector = null
+        detectorNames = emptyList()
+        handNames = emptyList()
+        towerNames = emptyList()
     }
 
     @Synchronized
@@ -214,64 +245,71 @@ class OnDeviceVision(private val context: Context) {
 
             val detections = detectArena(frame, det)
             val towerDetections = detectObjects(frame, towerModel, towerNames, TOWER_CONFIDENCE)
-            val units = JSONArray()
-            val visibleTowers = JSONArray()
-            for (d in detections) {
-                val y = d.cy
-                // Ignore detections outside the arena; side is estimated from half.
-                if (y < 0.08f || y > 0.82f) continue
-                val rawName = canonicalKey(d.name)
-                // Ownership must not be inferred from which half of the arena a
-                // troop currently occupies: units routinely cross the river.
-                // Prefer explicit dataset ownership, then inspect the colored
-                // health bar above the detected unit. Unknown ownership is
-                // discarded rather than misclassified as an enemy deployment.
-                val side = when {
-                    rawName.startsWith("ally_") -> "blue"
-                    rawName.startsWith("enemy_") -> "red"
-                    else -> inferSideFromHealthBar(frame, d) ?: continue
-                }
-                val lane = if (d.cx < 0.5f) "left" else "right"
-                val normalizedName = normalizeUnitName(rawName)
-                units.put(JSONObject().apply {
-                    put("name", normalizedName)
-                    put("side", side)
-                    put("lane", lane)
-                    put("progress", if (side == "blue") 1f - y else y)
-                    // Preserve exact normalized screen coordinates so the tactical
-                    // planner can place defenders relative to the live threat and
-                    // center spells on the detected cluster, not a fixed lane point.
-                    put("screen_x", d.cx.toDouble())
-                    put("screen_y", d.cy.toDouble())
-                    put("confidence", d.confidence.toDouble())
-                })
-            }
-            for (d in towerDetections) {
-                if (d.cy < 0.08f || d.cy > 0.92f) continue
-                val rawName = canonicalKey(d.name)
-                val side = when {
-                    rawName.startsWith("ally_") || rawName.startsWith("blue_") -> "blue"
-                    rawName.startsWith("enemy_") || rawName.startsWith("red_") -> "red"
-                    else -> null
-                }
-                val type = when {
-                    rawName.contains("king") -> "king"
-                    rawName.contains("princess") -> "princess"
-                    else -> "unknown"
-                }
-                visibleTowers.put(JSONObject().apply {
-                    put("name", rawName)
-                    put("type", type)
-                    put("side", side ?: JSONObject.NULL)
-                    put("screen_x", d.cx.toDouble())
-                    put("screen_y", d.cy.toDouble())
-                    put("confidence", d.confidence.toDouble())
-                    put("hp", JSONObject.NULL)
-                })
-            }
+            // Acquire this frame's OCR before tower HP parsing; never reuse stale text from a prior frame.
             val hud = readHud(frame) ?: run {
                 lastError = "Match timer or elixir meter could not be read confidently"
                 return null
+            }
+            val units = JSONArray()
+            val visibleTowers = JSONArray()
+            val semanticUnits = UnitDetector().detect(
+                detections.map { DetectedUnitBox(it.name, it.confidence, it.left, it.top, it.right, it.bottom) },
+                normalizeName = { normalizeUnitName(canonicalKey(it)) },
+                classifySide = { box ->
+                    inferSideFromHealthBar(
+                        frame,
+                        Detection(box.name, box.confidence, box.left, box.top, box.right, box.bottom)
+                    )
+                }
+            )
+            for (unit in semanticUnits) {
+                units.put(JSONObject().apply {
+                    put("name", unit.name)
+                    put("side", unit.side)
+                    put("lane", if (unit.x < 0.5f) "left" else "right")
+                    put("progress", if (unit.side == "blue") 1f - unit.y else unit.y)
+                    put("screen_x", unit.x.toDouble())
+                    put("screen_y", unit.y.toDouble())
+                    put("confidence", unit.confidence.toDouble())
+                })
+            }
+            val semanticTowers = TowerDetector.detect(
+                towerDetections.map {
+                    DetectedTowerBox(it.name, it.confidence, it.left, it.top, it.right, it.bottom)
+                }
+            )
+            for (tower in semanticTowers) {
+                visibleTowers.put(JSONObject().apply {
+                    put("name", tower.name)
+                    put("type", tower.type)
+                    put("side", tower.side ?: JSONObject.NULL)
+                    put("screen_x", tower.x.toDouble())
+                    put("screen_y", tower.y.toDouble())
+                    put("confidence", tower.confidence.toDouble())
+                    val hpReading = TowerHealthReader.parse(
+                        lastOcrCandidates,
+                        (tower.x * frame.width).toInt(),
+                        (tower.y * frame.height).toInt(),
+                        frame.width,
+                        frame.height
+                    )
+                    put("hp", hpReading.hitPoints ?: JSONObject.NULL)
+                    put("hp_status", hpReading.status)
+                })
+            }
+            val unitObservations = (0 until units.length()).mapNotNull { index ->
+                val item = units.optJSONObject(index) ?: return@mapNotNull null
+                UnitObservation(
+                    name = item.optString("name", ""),
+                    side = item.optString("side", ""),
+                    x = item.optDouble("screen_x", Double.NaN).toFloat(),
+                    y = item.optDouble("screen_y", Double.NaN).toFloat(),
+                    confidence = item.optDouble("confidence", Double.NaN).toFloat()
+                )
+            }
+            val trackedUnits = unitTracker.update(unitObservations, SystemClock.elapsedRealtime())
+            for (index in 0 until units.length()) {
+                units.optJSONObject(index)?.put("track_id", trackedUnits.getOrNull(index)?.trackId ?: JSONObject.NULL)
             }
             JSONObject().apply {
                 put("schema_version", 1)
@@ -287,6 +325,15 @@ class OnDeviceVision(private val context: Context) {
                 })
                 put("hand_slots", JSONArray(handSlots))
                 put("hand_slot_confidences", handSlotConfidences)
+                put("hand_card_metadata", JSONArray(handSlots.map { cardName ->
+                    val reference = cardName?.let { CardCatalog.find(it) }
+                    JSONObject().apply {
+                        put("name", cardName ?: JSONObject.NULL)
+                        put("elixir_cost", reference?.elixirCost ?: JSONObject.NULL)
+                        put("kind", reference?.kind?.name?.lowercase() ?: JSONObject.NULL)
+                        put("catalog_known", reference != null)
+                    }
+                }))
                 put("available_cards", JSONArray(handSlots.filterNotNull()))
                 put("units", units)
                 put("towers", visibleTowers)
@@ -302,127 +349,68 @@ class OnDeviceVision(private val context: Context) {
     }
 
     private fun ensureModels() {
-        if (detector != null && handDetector != null && towerDetector != null) return
+        if (modelSession != null) return
         close()
-        detectorNames = readNames(DETECTOR_CLASSES)
-        handNames = readNames(HAND_CLASSES)
-        towerNames = readNames(TOWER_CLASSES)
-        require(detectorNames.isNotEmpty() && handNames.isNotEmpty() && towerNames.isNotEmpty())
-        detector = Interpreter(loadAsset(DETECTOR), Interpreter.Options().setNumThreads(2))
-        handDetector = Interpreter(loadAsset(HAND), Interpreter.Options().setNumThreads(2))
-        towerDetector = Interpreter(loadAsset(TOWER), Interpreter.Options().setNumThreads(2))
-        validateFloatModel(detector!!)
-        validateFloatModel(handDetector!!)
-        validateFloatModel(towerDetector!!)
-        require(detector!!.getInputTensor(0).shape().size == 4)
-        require(handDetector!!.getInputTensor(0).shape().size == 4)
-        require(towerDetector!!.getInputTensor(0).shape().size == 4)
-        requireYoloOutput(detector!!, detectorNames.size)
-        requireYoloOutput(handDetector!!, handNames.size)
-        requireYoloOutput(towerDetector!!, towerNames.size)
-    }
-
-    private fun readNames(asset: String): List<String> {
-        val text = context.assets.open(asset).bufferedReader().use { it.readText() }
-        val json = JSONArray(text)
-        return (0 until json.length()).map { json.getString(it) }
-    }
-
-    private fun loadAsset(name: String): MappedByteBuffer {
-        val afd = context.assets.openFd(name)
-        FileInputStream(afd.fileDescriptor).use { stream ->
-            return stream.channel.map(FileChannel.MapMode.READ_ONLY, afd.startOffset, afd.declaredLength)
-        }
-    }
-
-    private fun validateFloatModel(model: Interpreter) {
-        require(model.getInputTensor(0).dataType() == DataType.FLOAT32)
-        require(model.getOutputTensor(0).dataType() == DataType.FLOAT32)
+        val session = VisionModelSession.load(context)
+        modelSession = session
+        detector = session.detector
+        handDetector = session.handDetector
+        towerDetector = session.towerDetector
+        detectorNames = session.detectorNames
+        handNames = session.handNames
+        towerNames = session.towerNames
     }
 
 
     /** Accept OCR only when both the match clock and elixir value are legible. */
+    private val elixirMeterReader = ElixirMeterReader()
+
     private fun readHud(frame: Bitmap): Pair<Int, Int>? {
-        val result = Tasks.await(textRecognizer.process(InputImage.fromBitmap(frame, 0)), 1500, TimeUnit.MILLISECONDS)
-        var seconds: Int? = null
-        val elixir = readElixirBar(frame)
-        val timerPattern = Regex("\\b([0-2]?\\d):([0-5]\\d)\\b")
-        for (block in result.textBlocks) {
-            for (line in block.lines) {
-                val box = line.boundingBox ?: continue
-                val value = line.text.trim()
-                val timer = timerPattern.find(value)
-                if (timer != null &&
-                    box.centerX() in (frame.width * 0.30f).toInt()..(frame.width * 0.70f).toInt() &&
-                    box.centerY() < (frame.height * 0.25f).toInt()) {
-                    val mins = timer.groupValues[1].toIntOrNull()
-                    val secs = timer.groupValues[2].toIntOrNull()
-                    if (mins != null && secs != null) seconds = mins * 60 + secs
-                }
+        val ocr = Tasks.await(
+            textRecognizer.process(InputImage.fromBitmap(frame, 0)),
+            1500,
+            TimeUnit.MILLISECONDS
+        )
+        val candidates = ocr.textBlocks.flatMap { block ->
+            block.lines.mapNotNull { line ->
+                val box = line.boundingBox ?: return@mapNotNull null
+                TimerCandidate(line.text, box.centerX(), box.centerY())
             }
         }
-        if (seconds == null || elixir == null) return null
-        return Pair(elixir, seconds)
+        lastOcrCandidates = candidates.map { TowerTextCandidate(it.text, it.centerX, it.centerY) }
+        val timer = MatchTimerReader.parse(candidates, frame.width, frame.height)
+        val elixir = elixirMeterReader.read(frame)
+        val seconds = timer.seconds
+        val value = elixir.value
+        if (seconds == null || value == null) {
+            lastError = "HUD unavailable: timer=${timer.status}, elixir=${elixir.status}"
+            return null
+        }
+        return Pair(value, seconds)
     }
 
     /**
      * Read the elixir meter by its pink filled segment. OCR is unreliable for
      * this tiny HUD element; the bar is a direct visual measurement.
      */
-    private fun readElixirBar(frame: Bitmap): Int? {
-        if (frame.width < 700 || frame.height < 350) return null
-        val y = (frame.height * 0.981f).toInt().coerceIn(2, frame.height - 3)
-        val x0 = (frame.width * 0.285f).toInt().coerceIn(0, frame.width - 1)
-        val x1 = (frame.width * 0.955f).toInt().coerceIn(x0 + 1, frame.width)
-        var valid = 0
-        var filled = 0
-        for (x in x0 until x1 step 2) {
-            for (dy in -2..2 step 2) {
-                val color = frame.getPixel(x, y + dy)
-                val r = Color.red(color)
-                val g = Color.green(color)
-                val b = Color.blue(color)
-                if (b > 65 && g < 150) {
-                    valid++
-                    if (r > 145 && b > 105 && r > g * 1.25f && b > g * 1.15f) filled++
-                }
-            }
-        }
-        if (valid < 80) return null
-        val ratio = filled.toFloat() / valid.toFloat()
-        if (!ratio.isFinite() || ratio !in 0f..1f) return null
-        return kotlin.math.round(ratio * 10f).toInt().coerceIn(0, 10)
-    }
+    private fun readElixirBar(frame: Bitmap): Int? = elixirMeterReader.read(frame).value
 
     /**
      * Run the card-bar detector over the bottom hand region and assign detections
      * to the four known card slots. Ambiguous/missing slots remain null.
      */
-    private data class HandRecognition(val card: String?, val confidence: Float)
+    private val handCardRecognizer = HandCardRecognizer()
 
-    private fun classifyHand(frame: Bitmap, model: Interpreter): List<HandRecognition> {
-        val top = (frame.height * 0.755f).toInt().coerceIn(0, frame.height - 1)
-        val crop = Bitmap.createBitmap(frame, 0, top, frame.width, frame.height - top)
-        val detections = try {
-            detectObjects(crop, model, handNames, HAND_CONFIDENCE)
-        } finally {
-            crop.recycle()
-        }
-        val centers = listOf(0.311f, 0.498f, 0.687f, 0.875f)
-        val candidates = detections
-            .filter { it.cy in 0.10f..0.95f }
-            .map {
-                HandSlotAssignment.Candidate(
-                    x = it.cx,
-                    card = canonicalCardName(it.name),
-                    confidence = it.confidence
-                )
-            }
-        val assigned = HandSlotAssignment.assign(candidates, centers, 0.105f)
-        return assigned.map { candidate ->
-            HandRecognition(candidate?.card, candidate?.confidence ?: 0f)
-        }
-    }
+    private fun classifyHand(frame: Bitmap, model: Interpreter): List<HandCardRecognition> =
+        handCardRecognizer.recognize(
+            frame = frame,
+            detect = { crop ->
+                detectObjects(crop, model, handNames, HAND_CONFIDENCE).map {
+                    HandCardDetection(it.name, it.confidence, it.cx, it.cy)
+                }
+            },
+            canonicalize = ::canonicalCardName
+        )
 
     /**
      * Verify the selected card visually before placing it. In Clash Royale a
@@ -444,10 +432,13 @@ class OnDeviceVision(private val context: Context) {
             }
             val centers = floatArrayOf(0.311f, 0.498f, 0.687f, 0.875f)
             val expected = canonicalCardName(expectedCard)
+            if (expected.isBlank()) return null
             val match = detections
                 .filter {
+                    val detectedCard = canonicalCardName(it.name)
+                    detectedCard.isNotBlank() &&
                     kotlin.math.abs(it.cx - centers[slot]) <= 0.105f &&
-                    canonicalCardName(it.name) == expected
+                    detectedCard == expected
                 }
                 .maxByOrNull { it.confidence }
                 ?: return null
@@ -466,66 +457,7 @@ class OnDeviceVision(private val context: Context) {
         model: Interpreter,
         classNames: List<String>,
         confidenceThreshold: Float
-    ): List<Detection> {
-        val shape = model.getInputTensor(0).shape()
-        val height: Int
-        val width: Int
-        if (shape[1] == 3) { width = shape[3]; height = shape[2] }
-        else { height = shape[1]; width = shape[2] }
-        require(width > 0 && height > 0)
-        val boxed = letterbox(frame, width, height)
-        val input = try {
-            imageTensor(boxed.bitmap, width, height, shape[1] == 3)
-        } finally {
-            boxed.bitmap.recycle()
-        }
-        val outTensor = model.getOutputTensor(0)
-        val outShape = outTensor.shape()
-        require(outShape.size == 3 && outShape[0] == 1)
-        val raw = Array(1) { Array(outShape[1]) { FloatArray(outShape[2]) } }
-        model.run(input, raw)
-
-        val a = outShape[1]
-        val b = outShape[2]
-        val featureFirst = a in (4 + classNames.size)..(5 + classNames.size)
-        val featureCount = if (featureFirst) a else b
-        val anchors = if (featureFirst) b else a
-        require(featureCount == 4 + classNames.size || featureCount == 5 + classNames.size)
-        val hasObjectness = featureCount == 5 + classNames.size
-        val candidates = ArrayList<Detection>()
-        val lb = letterboxGeometry(frame.width, frame.height, width, height)
-        for (i in 0 until anchors) {
-            fun value(feature: Int): Float =
-                if (featureFirst) raw[0][feature][i] else raw[0][i][feature]
-            val cx = value(0)
-            val cy = value(1)
-            val bw = value(2)
-            val bh = value(3)
-            val objectness = if (hasObjectness) value(4) else 1f
-            val classOffset = if (hasObjectness) 5 else 4
-            var bestIndex = -1
-            var bestScore = 0f
-            for (c in classNames.indices) {
-                val score = value(classOffset + c) * objectness
-                if (score > bestScore) { bestScore = score; bestIndex = c }
-            }
-            if (bestIndex < 0 || bestScore < confidenceThreshold) continue
-
-            val l = ((cx - bw / 2f) - lb.padX) / lb.scale / frame.width
-            val t = ((cy - bh / 2f) - lb.padY) / lb.scale / frame.height
-            val r = ((cx + bw / 2f) - lb.padX) / lb.scale / frame.width
-            val bot = ((cy + bh / 2f) - lb.padY) / lb.scale / frame.height
-            val box = Detection(classNames[bestIndex], bestScore,
-                l.coerceIn(0f,1f), t.coerceIn(0f,1f),
-                r.coerceIn(0f,1f), bot.coerceIn(0f,1f))
-            if (box.right > box.left && box.bottom > box.top) candidates.add(box)
-        }
-        // Bound quadratic NMS work on mobile CPUs; retain the strongest
-        // candidates before suppression rather than sorting thousands of boxes.
-        val bounded = candidates.sortedByDescending { it.confidence }
-            .take(MAX_NMS_CANDIDATES)
-        return nonMaximumSuppression(bounded).take(80)
-    }
+    ): List<Detection> = yoloModelRunner.detect(frame, model, classNames, confidenceThreshold)
 
     /**
      * Determine team ownership from the troop's health-bar color, not its
@@ -535,102 +467,8 @@ class OnDeviceVision(private val context: Context) {
      * The scan is restricted to the narrow strip immediately above the
      * detected unit. Ambiguous/no-bar detections are intentionally rejected.
      */
-    private fun inferSideFromHealthBar(frame: Bitmap, box: Detection): String? {
-        val left = (box.left * frame.width).toInt().coerceIn(0, frame.width - 1)
-        val right = (box.right * frame.width).toInt().coerceIn(left + 1, frame.width)
-        val top = (box.top * frame.height).toInt().coerceIn(1, frame.height - 1)
-        val boxHeight = ((box.bottom - box.top) * frame.height).toInt().coerceAtLeast(12)
-        val scanTop = (top - boxHeight * 0.22f).toInt().coerceAtLeast(0)
-        val scanBottom = (top + boxHeight * 0.025f).toInt().coerceAtMost(frame.height - 1)
-        val scanWidth = right - left
-        if (scanWidth < 8 || scanBottom < scanTop) return null
-
-        var red = 0
-        var blue = 0
-        // Sample multiple rows to tolerate small detector-box offsets.
-        val stepX = (scanWidth / 48).coerceAtLeast(1)
-        val stepY = ((scanBottom - scanTop + 1) / 4).coerceAtLeast(1)
-        for (y in scanTop..scanBottom step stepY) {
-            for (x in left until right step stepX) {
-                val color = frame.getPixel(x, y)
-                val r = Color.red(color)
-                val g = Color.green(color)
-                val b = Color.blue(color)
-                if (r > 145 && r > g * 1.30f && r > b * 1.18f) red++
-                if (b > 125 && b > r * 1.12f && b > g * 1.08f) blue++
-            }
-        }
-        val total = red + blue
-        if (total < 3) return null
-        return when {
-            red >= blue * 1.8 && red >= 3 -> "red"
-            blue >= red * 1.8 && blue >= 3 -> "blue"
-            else -> null
-        }
-    }
-
-    private fun letterboxGeometry(sw: Int, sh: Int, tw: Int, th: Int): Geometry {
-        val scale = min(tw.toFloat() / sw, th.toFloat() / sh)
-        return Geometry(scale, (tw - sw * scale) / 2f, (th - sh * scale) / 2f)
-    }
-
-    private fun letterbox(source: Bitmap, tw: Int, th: Int): Letterbox {
-        val scale = min(tw.toFloat() / source.width, th.toFloat() / source.height)
-        val nw = (source.width * scale).toInt().coerceAtLeast(1)
-        val nh = (source.height * scale).toInt().coerceAtLeast(1)
-        val px = (tw - nw) / 2f
-        val py = (th - nh) / 2f
-        val result = Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(result)
-        canvas.drawColor(Color.rgb(114, 114, 114))
-        val scaled = Bitmap.createScaledBitmap(source, nw, nh, true)
-        try {
-            canvas.drawBitmap(scaled, px, py, Paint(Paint.FILTER_BITMAP_FLAG))
-        } finally {
-            // Android may return the original Bitmap when no resize is needed.
-            // Never recycle the caller-owned screenshot in that case.
-            if (scaled !== source) scaled.recycle()
-        }
-        return Letterbox(result, scale, px, py)
-    }
-
-    private fun imageTensor(bitmap: Bitmap, width: Int, height: Int, channelsFirst: Boolean): ByteBuffer {
-        val resized = if (bitmap.width == width && bitmap.height == height) bitmap else Bitmap.createScaledBitmap(bitmap, width, height, true)
-        val pixels = IntArray(width * height)
-        resized.getPixels(pixels, 0, width, 0, 0, width, height)
-        if (resized !== bitmap) resized.recycle()
-        val buffer = ByteBuffer.allocateDirect(width * height * 3 * 4).order(ByteOrder.nativeOrder())
-        if (channelsFirst) {
-            for (c in 0..2) for (pixel in pixels) {
-                val v = when (c) { 0 -> Color.red(pixel); 1 -> Color.green(pixel); else -> Color.blue(pixel) }
-                buffer.putFloat(v / 255f)
-            }
-        } else {
-            for (pixel in pixels) {
-                buffer.putFloat(Color.red(pixel) / 255f)
-                buffer.putFloat(Color.green(pixel) / 255f)
-                buffer.putFloat(Color.blue(pixel) / 255f)
-            }
-        }
-        buffer.rewind()
-        return buffer
-    }
-
-    private fun nonMaximumSuppression(items: List<Detection>): List<Detection> {
-        val kept = ArrayList<Detection>()
-        for (item in items.sortedByDescending { it.confidence }) {
-            if (kept.none { it.name == item.name && iou(it, item) > NMS_IOU }) kept.add(item)
-        }
-        return kept
-    }
-
-    private fun iou(a: Detection, b: Detection): Float {
-        val iw = max(0f, min(a.right,b.right)-max(a.left,b.left))
-        val ih = max(0f, min(a.bottom,b.bottom)-max(a.top,b.top))
-        val intersection = iw * ih
-        val union = (a.right-a.left)*(a.bottom-a.top) + (b.right-b.left)*(b.bottom-b.top) - intersection
-        return if (union <= 0f) 0f else intersection / union
-    }
+    private fun inferSideFromHealthBar(frame: Bitmap, box: Detection): String? =
+        TroopSideClassifier.classify(frame, box.left, box.top, box.right, box.bottom)
 
     private fun softmaxProbability(values: FloatArray, index: Int): Float {
         val maxValue = values.maxOrNull() ?: return 0f
@@ -690,6 +528,10 @@ class OnDeviceVision(private val context: Context) {
     private fun canonicalKey(raw: String): String =
         raw.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
 
-    private fun canonicalCardName(raw: String): String =
-        normalizeUnitName(canonicalKey(raw))
+    private fun canonicalCardName(raw: String): String {
+        val normalized = normalizeUnitName(canonicalKey(raw))
+        // Unknown detector labels are not cards. Returning an empty value lets
+        // HandCardRecognizer discard them rather than exposing a fake card key.
+        return normalized.takeIf { CardCatalog.contains(it) } ?: ""
+    }
 }

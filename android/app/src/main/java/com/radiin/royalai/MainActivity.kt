@@ -58,6 +58,10 @@ class MainActivity : Activity() {
             text = "1. Enable Accessibility"
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         })
+        root.addView(Button(this).apply {
+            text = "OPEN CLASH ROYALE"
+            setOnClickListener { openClashRoyale() }
+        })
         audioButton = Button(this).apply {
             text = "2. ENABLE GAME AUDIO (CONSENT)"
             setOnClickListener { requestGameAudioCapture() }
@@ -69,9 +73,6 @@ class MainActivity : Activity() {
                 if (!RoyalAccessibilityService.serviceConnected) {
                     Toast.makeText(this@MainActivity, "اول Accessibility را برای ROYAL AI فعال کن", Toast.LENGTH_LONG).show()
                     startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                } else if (!OnDeviceVision.hasRequiredAssets(this@MainActivity)) {
-                    Toast.makeText(this@MainActivity, "مدل‌های معتبر تشخیص زمین و دست هنوز نصب نیستند؛ اجرای حدسی غیرفعال است", Toast.LENGTH_LONG).show()
-                    refresh()
                 } else {
                     RoyalAccessibilityService.setAutomationEnabled(true)
                     refresh()
@@ -100,6 +101,17 @@ class MainActivity : Activity() {
         }
         setContentView(scroll)
         refresh()
+    }
+
+    private fun openClashRoyale() {
+        val launchIntent = packageManager.getLaunchIntentForPackage("com.supercell.clashroyale")
+        if (launchIntent == null) {
+            Toast.makeText(this, "Clash Royale روی این گوشی نصب نیست.", Toast.LENGTH_LONG).show()
+            return
+        }
+        runCatching { startActivity(launchIntent) }.onFailure { error ->
+            Toast.makeText(this, "بازکردن بازی ناموفق بود: ${error.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun requestGameAudioCapture() {
@@ -153,14 +165,19 @@ class MainActivity : Activity() {
     private fun refresh() {
         val enabled = RoyalAccessibilityService.running
         val connected = RoyalAccessibilityService.serviceConnected
-        val visionReady = OnDeviceVision.hasRequiredAssets(this)
+        val modelStatus = RoyalAccessibilityService.modelValidationStatus
+        val visionReady = modelStatus == "ready"
         val pythonStatus = RoyalAccessibilityService.pythonRuntimeStatus
-        armButton.isEnabled = connected && visionReady && pythonStatus == "ready"
+        armButton.isEnabled = connected && !enabled && modelStatus != "failed" &&
+            modelStatus != "checking" && pythonStatus != "starting"
         status.text = when {
             enabled -> "LIVE AI ACTIVE — GAMEPLAY PERCEPTION IS STILL UNCALIBRATED"
             !connected -> "Accessibility service is OFF"
-            !visionReady -> "Required model assets are missing or incompatible"
-            pythonStatus != "ready" -> "Python runtime: $pythonStatus"
+            modelStatus == "failed" -> "LIVE ACTIONS BLOCKED — " + OnDeviceVision.lastError
+            modelStatus == "checking" -> "Checking vision models…"
+            pythonStatus == "starting" -> "Starting AI runtime…"
+            pythonStatus.startsWith("failed") -> "AI runtime failed — " + pythonStatus
+            !visionReady -> "Accessibility connected — press START LIVE AI to initialize"
             else -> "Model integrity checks passed — ready for live mode"
         }
         details.text = buildString {
@@ -202,8 +219,8 @@ class MainActivity : Activity() {
             append("\nLast error: ")
             append(RoyalAccessibilityService.lastError)
             append("\n")
-            if (!visionReady) {
-                append("Live mode requires compatible battlefield and four-card-hand model assets. Audio features alone are not treated as card identities, so the app will not guess or spend elixir.")
+            if (modelStatus == "failed" || !visionReady) {
+                append("Live mode remains blocked until the model checks pass. Audio features alone are not treated as card identities, so the app will not guess or spend elixir.")
             } else {
                 append("Model files, checksums and tensor compatibility passed. Real-match recognition accuracy and device touch calibration are not yet verified. Watch the live diagnostics closely and press STOP ALL to halt immediately if a move is misplaced. The app reports observed towers without inventing tower HP.")
             }
