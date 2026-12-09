@@ -23,6 +23,7 @@ class RoyalAccessibilityService : AccessibilityService() {
         @Volatile var running: Boolean = false
         @Volatile var serviceConnected: Boolean = false
         @Volatile var pythonRuntimeStatus: String = "not started"
+        @Volatile var modelValidationStatus: String = "not started"
         @Volatile var frameWidth: Int = 0
         @Volatile var frameHeight: Int = 0
         @Volatile var screenshotStatus: String = "not started"
@@ -51,6 +52,8 @@ class RoyalAccessibilityService : AccessibilityService() {
     private val previewDelegate = lazy(LazyThreadSafetyMode.NONE) { PlacementPreviewOverlay(this) }
     private val preview by previewDelegate
     private val pythonStartRequested = AtomicBoolean(false)
+    private val modelValidationRequested = AtomicBoolean(false)
+    @Volatile private var modelAssetsReady = false
 
     private fun hidePreviewIfInitialized() {
         if (!previewDelegate.isInitialized()) return
@@ -83,6 +86,9 @@ class RoyalAccessibilityService : AccessibilityService() {
         // vision models are initialized only after the user explicitly starts AI.
         pythonReady = false
         pythonStartRequested.set(false)
+        modelValidationRequested.set(false)
+        modelAssetsReady = false
+        modelValidationStatus = "not started"
         pythonRuntimeStatus = "not started"
         serviceInfo = serviceInfo.apply {
             flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
@@ -108,6 +114,9 @@ class RoyalAccessibilityService : AccessibilityService() {
         serviceConnected = false
         pythonReady = false
         pythonStartRequested.set(false)
+        modelValidationRequested.set(false)
+        modelAssetsReady = false
+        modelValidationStatus = "not started"
         pythonRuntimeStatus = "stopped"
         running = false
         mainHandler.removeCallbacksAndMessages(null)
@@ -172,9 +181,28 @@ class RoyalAccessibilityService : AccessibilityService() {
                     }
                 }
             }
-            val modelsReady = running && OnDeviceVision.hasRequiredAssets(applicationContext)
-            if (running && !modelsReady) lastError = OnDeviceVision.lastError
-            if (running && modelsReady &&
+            if (running && pythonReady && !modelAssetsReady &&
+                modelValidationRequested.compareAndSet(false, true)) {
+                modelValidationStatus = "checking"
+                worker.execute {
+                    modelAssetsReady = try {
+                        OnDeviceVision.hasRequiredAssets(applicationContext).also { valid ->
+                            modelValidationStatus = if (valid) "ready" else "failed"
+                            if (!valid) lastError = OnDeviceVision.lastError
+                        }
+                    } catch (error: Throwable) {
+                        modelValidationStatus = "failed"
+                        lastError = "Model validation failed: ${error.javaClass.simpleName}: ${error.message}"
+                        false
+                    }
+                    if (!modelAssetsReady) {
+                        running = false
+                        lastActionStatus = "blocked: model validation failed; no live actions allowed"
+                    }
+                }
+            }
+            if (running && modelValidationStatus == "failed") lastError = OnDeviceVision.lastError
+            if (running && modelAssetsReady &&
                 pythonReady && Build.VERSION.SDK_INT >= 30 &&
                 isGameForeground() && frameBusy.compareAndSet(false, true)) {
                 takeScreenshot(Display.DEFAULT_DISPLAY, worker, object : TakeScreenshotCallback {
