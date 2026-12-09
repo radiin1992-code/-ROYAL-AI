@@ -1,6 +1,8 @@
 package com.radiin.royalai
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Context
+import android.content.Intent
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.accessibilityservice.GestureDescription
 import android.graphics.Bitmap
@@ -38,6 +40,7 @@ class RoyalAccessibilityService : AccessibilityService() {
         @Volatile var lastLatencyMs: Long = 0L
         @Volatile var lastError: String = "none"
         private const val GAME_PACKAGE = "com.supercell.clashroyale"
+        @Volatile private var crashHandlerInstalled: Boolean = false
 
         fun setAutomationEnabled(enabled: Boolean) {
             running = enabled
@@ -77,9 +80,58 @@ class RoyalAccessibilityService : AccessibilityService() {
     @Volatile private var pendingBeforeHand: List<String?> = emptyList()
     @Volatile private var pendingSelectionConfirmed: Boolean? = null
     @Volatile private var pendingArenaGestureDispatched: Boolean = false
-    private val vision by lazy { OnDeviceVision(applicationContext) }
+    private val visionDelegate = lazy(LazyThreadSafetyMode.NONE) { OnDeviceVision(applicationContext) }
+    private val vision by visionDelegate
+
+
+    override fun onCreate() {
+        super.onCreate()
+        installCrashRecorder()
+        recordLifecycle("onCreate")
+    }
+
+    private fun recordLifecycle(stage: String, error: Throwable? = null) {
+        try {
+            synchronized(RoyalAccessibilityService::class.java) {
+                val name = "royal_ai_accessibility_lifecycle.txt"
+                if (getFileStreamPath(name).length() > 24000L) deleteFile(name)
+                val mode = if (getFileStreamPath(name).exists()) MODE_APPEND else MODE_PRIVATE
+                openFileOutput(name, mode).bufferedWriter().use { out ->
+                    out.append("${System.currentTimeMillis()} | ${Thread.currentThread().name} | ${stage}")
+                    if (error != null) out.append(" | ${error.javaClass.name}: ${error.message}")
+                    out.newLine()
+                    error?.stackTrace?.take(10)?.forEach { frame -> out.append("    at ").append(frame.toString()).newLine() }
+                }
+            }
+        } catch (_: Throwable) { }
+    }
+
+    private fun installCrashRecorder() {
+        if (crashHandlerInstalled) return
+        synchronized(RoyalAccessibilityService::class.java) {
+            if (crashHandlerInstalled) return
+            val previous = Thread.getDefaultUncaughtExceptionHandler()
+            val appContext = applicationContext
+            Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+                try {
+                    appContext.openFileOutput("royal_ai_accessibility_crash.txt", Context.MODE_PRIVATE).bufferedWriter().use { out ->
+                        out.appendLine("Thread: ${thread.name}")
+                        out.appendLine("Time: ${System.currentTimeMillis()}")
+                        out.appendLine(error.stackTraceToString())
+                    }
+                    appContext.openFileOutput("royal_ai_accessibility_lifecycle.txt", Context.MODE_APPEND).bufferedWriter().use { out ->
+                        out.appendLine("${System.currentTimeMillis()} | ${thread.name} | UNCAUGHT ${error.javaClass.name}: ${error.message}")
+                    }
+                } catch (_: Throwable) { }
+                previous?.uncaughtException(thread, error)
+            }
+            crashHandlerInstalled = true
+        }
+    }
 
     override fun onServiceConnected() {
+        recordLifecycle("onServiceConnected: entered")
+        try {
         super.onServiceConnected()
         serviceConnected = true
         // Keep Android's Accessibility binding lightweight. Python and the
@@ -94,23 +146,49 @@ class RoyalAccessibilityService : AccessibilityService() {
             flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
         }
         mainHandler.post(loop)
+        recordLifecycle("onServiceConnected: completed")
+        } catch (error: Throwable) {
+            serviceConnected = false
+            lastError = "Service connection failed: ${error.javaClass.simpleName}: ${error.message}"
+            recordLifecycle("onServiceConnected: failed", error)
+            throw error
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        event?.packageName?.toString()?.let { packageName ->
-            lastPackage = packageName
-            lastPackageEventAtMs = SystemClock.elapsedRealtime()
+        try {
+            event?.packageName?.toString()?.let { observedPackage ->
+                if (observedPackage != packageName) {
+                    lastPackage = observedPackage
+                    lastPackageEventAtMs = SystemClock.elapsedRealtime()
+                }
+            }
+            currentForegroundPackage = lastPackage ?: "unknown"
+        } catch (error: Throwable) {
+            lastError = "Accessibility event recovered: ${error.javaClass.simpleName}: ${error.message}"
+            recordLifecycle("onAccessibilityEvent: recovered", error)
         }
-        currentForegroundPackage = lastPackage ?: "unknown"
     }
 
     override fun onInterrupt() {
+        recordLifecycle("onInterrupt")
         running = false
         gestureBusy.set(false)
         mainHandler.post { hidePreviewIfInitialized() }
     }
 
+    override fun onUnbind(intent: Intent?): Boolean {
+        recordLifecycle("onUnbind")
+        serviceConnected = false
+        running = false
+        gestureBusy.set(false)
+        mainHandler.removeCallbacksAndMessages(null)
+        hidePreviewIfInitialized()
+        return super.onUnbind(intent)
+    }
+
     override fun onDestroy() {
+        recordLifecycle("onDestroy: entered")
         serviceConnected = false
         pythonReady = false
         pythonStartRequested.set(false)
@@ -122,8 +200,11 @@ class RoyalAccessibilityService : AccessibilityService() {
         mainHandler.removeCallbacksAndMessages(null)
         hidePreviewIfInitialized()
         worker.shutdownNow()
-        try { vision.close() } catch (_: Exception) { }
+        if (visionDelegate.isInitialized()) {
+            try { vision.close() } catch (error: Throwable) { recordLifecycle("vision close failed", error) }
+        }
         super.onDestroy()
+        recordLifecycle("onDestroy: completed")
     }
 
     private fun isGameForeground(): Boolean {
