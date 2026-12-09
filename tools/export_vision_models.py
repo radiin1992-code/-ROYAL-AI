@@ -80,18 +80,54 @@ def runtime_labels(key: str, raw_labels: list[str]) -> list[str]:
     # Hand labels are canonicalized at build time so Android never has to guess
     # whether an upstream label such as "hog rider" or "hog_rider" is playable.
     sys.path.insert(0, str(ROOT))
-    from royal_ai.cards import CARDS
+    from royal_ai.knowledge import CARD_CATALOG
     from royal_ai.opponent import canonical_card_for_unit
 
-    mapped = [canonical_card_for_unit(label) for label in raw_labels]
-    unknown = [raw for raw, canonical in zip(raw_labels, mapped) if canonical not in CARDS]
+    mapped = []
+    unknown = []
+    for label in raw_labels:
+        raw_key = str(label).strip().lower().replace(" ", "_").replace("-", "_")
+        # The upstream detector includes a non-card fallback class. Keep its
+        # class index stable in the YOLO label map, but give it a reserved key
+        # that Android deliberately rejects as a playable card.
+        if raw_key in {"mystery_card", "unknown_card", "unknown"}:
+            mapped.append("unknown_card")
+            continue
+
+        canonical = canonical_card_for_unit(label)
+        reference = CARD_CATALOG.get(canonical) if canonical else None
+
+        # Evolution/hero artwork is still the same playable hand card. The
+        # detector may emit a suffixed class (for example snowball-evo), while
+        # the hand slot must resolve to the base card key (giant_snowball).
+        if reference is None and canonical:
+            for suffix in ("_evolution", "_evo", "_hero"):
+                if canonical.endswith(suffix):
+                    base_key = canonical.removesuffix(suffix)
+                    base_reference = CARD_CATALOG.get(base_key)
+                    if base_reference is not None:
+                        canonical = base_key
+                        reference = base_reference
+                        break
+
+        if reference is None or reference.kind == "tower_troop":
+            unknown.append(label)
+            continue
+        # A playable card may have a dynamic/no fixed elixir cost (Mirror and
+        # Spirit Empress). Card identity must be validated against the full
+        # card reference catalog, not the combat simulator's cost-gated CARDS.
+        mapped.append(canonical)
+
     if unknown:
         raise RuntimeError(
             "Hand model has labels that do not map to canonical playable card keys: "
             + ", ".join(unknown[:20])
         )
-    if len(set(mapped)) != len(mapped):
-        raise RuntimeError("Hand model labels collide after canonical card mapping")
+    # Multiple detector classes may intentionally describe the same playable
+    # card (for example base artwork and evolution artwork). Keep every class
+    # index in the label map, but let Android resolve both to the same card key.
+    # Rejecting aliases here prevents valid checkpoints from exporting; class
+    # indices must remain aligned with the model output tensor.
     return mapped
 
 
@@ -254,6 +290,21 @@ def main() -> None:
         raise RuntimeError("Pinned CRBot license text did not match the reviewed MIT license")
 
     manifest = load_manifest()
+    # Export integrity is not gameplay accuracy. Never label upstream
+    # checkpoints as release-ready merely because conversion/smoke tests pass.
+    manifest["evaluation"] = {
+        "status": "not_evaluated",
+        "reason": "No match-separated held-out evaluation has been supplied.",
+        "held_out_matches": 0,
+        "held_out_frames": 0,
+        "hand_top1_accuracy": 0.0,
+        "troop_precision": 0.0,
+        "troop_recall": 0.0,
+        "tower_precision": 0.0,
+        "tower_recall": 0.0,
+        "elixir_mean_absolute_error": 99.0,
+        "timer_exact_accuracy": 0.0,
+    }
     for key, config in MODELS.items():
         export_one(key, config, manifest, license_sha)
     print("All three TFLite models, class maps, provenance hashes and smoke inferences validated.")

@@ -112,6 +112,16 @@ class StrategyAgent:
         if not affordable:
             return Action("wait")
 
+        # Do not abandon an unanswered air-only push to place a ground card
+        # in the opposite lane. Wait unless an affordable air-targeting card
+        # or an allied air-targeting unit can actually address the threat.
+        air_threats_all = [u for u in enemies if _is_air_threat(u)]
+        ground_threats_all = [u for u in enemies if not _is_air_threat(u)]
+        allied_air_cover = any(u.air and u.hp > 0 for u in allies)
+        affordable_air_answer = any(card.air for _, card in affordable)
+        if air_threats_all and not ground_threats_all and not allied_air_cover and not affordable_air_answer:
+            return Action("wait")
+
         # A spell is only worthwhile when it hits a meaningful cluster or
         # prevents an imminent high-damage connection.
         enemy_by_lane = {
@@ -217,4 +227,39 @@ class StrategyAgent:
                     best_score = score
                     best = Action("play", name, lane, placement)
 
-        return best if best is not None and best_score > 1 else Action("wait")
+        if best is not None and best_score > 1:
+            return best
+
+        # Do not idle merely because every affordable card scored below the
+        # tactical threshold. This commonly happens with expensive counters
+        # (for example P.E.K.K.A) when no enemy unit is currently visible.
+        # Fall back to the cheapest safe troop so the live agent keeps cycling
+        # and applying pressure instead of silently issuing no command.
+        fallback_lane = defend_lane if danger[defend_lane] > 0 else attack_lane
+        fallback_foes = enemy_by_lane[fallback_lane]
+        reserve = 2.0 if max(danger.values()) > 35 else 0.0
+        has_air_support = any(
+            u.air and u.hp > 0 for u in allies if u.lane == fallback_lane
+        )
+        fallback_cards = []
+        for hand_index, name in enumerate(player.hand):
+            card = CARDS.get(name)
+            if card is None or card.role in ("spell", "unsupported_spell"):
+                continue
+            if card.cost > player.elixir:
+                continue
+            urgent_defence = fallback_lane == defend_lane and danger[fallback_lane] > 0
+            if card.cost > player.elixir - reserve and not urgent_defence:
+                continue
+            if any(_is_air_threat(u) for u in fallback_foes) and not card.air and not has_air_support:
+                continue
+            fallback_cards.append((card.cost, hand_index, name, card))
+
+        if fallback_cards:
+            _, _, name, card = min(fallback_cards, key=lambda item: (item[0], item[1]))
+            placement = "defensive" if fallback_foes else (
+                "back" if card.role == "win_condition" or card.cost >= 4 else "middle"
+            )
+            return Action("play", name, fallback_lane, placement)
+
+        return Action("wait")

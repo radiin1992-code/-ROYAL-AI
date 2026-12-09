@@ -23,6 +23,7 @@ class RoyalAccessibilityService : AccessibilityService() {
         @Volatile var running: Boolean = false
         @Volatile var serviceConnected: Boolean = false
         @Volatile var pythonRuntimeStatus: String = "not started"
+        @Volatile var modelValidationStatus: String = "not started"
         @Volatile var frameWidth: Int = 0
         @Volatile var frameHeight: Int = 0
         @Volatile var screenshotStatus: String = "not started"
@@ -48,7 +49,18 @@ class RoyalAccessibilityService : AccessibilityService() {
     private val frameBusy = AtomicBoolean(false)
     private val gestureBusy = AtomicBoolean(false)
     private val placementScheduled = AtomicBoolean(false)
-    private val preview by lazy { PlacementPreviewOverlay(this) }
+    private val previewDelegate = lazy(LazyThreadSafetyMode.NONE) { PlacementPreviewOverlay(this) }
+    private val preview by previewDelegate
+    private val pythonStartRequested = AtomicBoolean(false)
+    private val modelValidationRequested = AtomicBoolean(false)
+    @Volatile private var modelAssetsReady = false
+
+    private fun hidePreviewIfInitialized() {
+        if (!previewDelegate.isInitialized()) return
+        runCatching { preview.hide() }.onFailure { error ->
+            lastError = "Preview cleanup failed: ${error.javaClass.simpleName}: ${error.message}"
+        }
+    }
     @Volatile private var lastPackage: String? = null
     @Volatile private var lastPackageEventAtMs: Long = 0L
     @Volatile private var pythonReady = false
@@ -62,27 +74,24 @@ class RoyalAccessibilityService : AccessibilityService() {
     @Volatile private var lastGestureAtMs: Long = 0L
     @Volatile private var lastFrameWidth: Int = 0
     @Volatile private var lastFrameHeight: Int = 0
+    @Volatile private var pendingBeforeHand: List<String?> = emptyList()
+    @Volatile private var pendingSelectionConfirmed: Boolean? = null
+    @Volatile private var pendingArenaGestureDispatched: Boolean = false
     private val vision by lazy { OnDeviceVision(applicationContext) }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         serviceConnected = true
-        pythonRuntimeStatus = "starting"
+        // Keep Android's Accessibility binding lightweight. Python and the
+        // vision models are initialized only after the user explicitly starts AI.
+        pythonReady = false
+        pythonStartRequested.set(false)
+        modelValidationRequested.set(false)
+        modelAssetsReady = false
+        modelValidationStatus = "not started"
+        pythonRuntimeStatus = "not started"
         serviceInfo = serviceInfo.apply {
             flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
-        }
-        worker.execute {
-            try {
-                if (!Python.isStarted()) Python.start(AndroidPlatform(applicationContext))
-                Python.getInstance().getModule("royal_ai.android_runtime").callAttr("health_check")
-                pythonReady = true
-                pythonRuntimeStatus = "ready"
-                lastError = "none"
-            } catch (error: Exception) {
-                pythonReady = false
-                pythonRuntimeStatus = "failed: " + error.javaClass.simpleName + ": " + error.message
-                lastError = "Python runtime startup failed: ${error.javaClass.simpleName}: ${error.message}"
-            }
         }
         mainHandler.post(loop)
     }
@@ -98,16 +107,20 @@ class RoyalAccessibilityService : AccessibilityService() {
     override fun onInterrupt() {
         running = false
         gestureBusy.set(false)
-        mainHandler.post { preview.hide() }
+        mainHandler.post { hidePreviewIfInitialized() }
     }
 
     override fun onDestroy() {
         serviceConnected = false
         pythonReady = false
+        pythonStartRequested.set(false)
+        modelValidationRequested.set(false)
+        modelAssetsReady = false
+        modelValidationStatus = "not started"
         pythonRuntimeStatus = "stopped"
         running = false
         mainHandler.removeCallbacksAndMessages(null)
-        try { preview.hide() } catch (_: Exception) { }
+        hidePreviewIfInitialized()
         worker.shutdownNow()
         try { vision.close() } catch (_: Exception) { }
         super.onDestroy()
@@ -145,18 +158,57 @@ class RoyalAccessibilityService : AccessibilityService() {
                 blockedSlot = -1
                 blockedUntilMs = 0L
                 blockedAttempts = 0
+                pendingBeforeHand = emptyList()
+                pendingSelectionConfirmed = null
+                pendingArenaGestureDispatched = false
                 gestureBusy.set(false)
                 placementScheduled.set(false)
-                preview.hide()
+                hidePreviewIfInitialized()
             }
-            val modelsReady = OnDeviceVision.hasRequiredAssets(applicationContext)
-            if (running && !modelsReady) lastError = OnDeviceVision.lastError
-            if (running && modelsReady &&
+            if (running && !pythonReady && pythonStartRequested.compareAndSet(false, true)) {
+                pythonRuntimeStatus = "starting"
+                worker.execute {
+                    try {
+                        if (!Python.isStarted()) Python.start(AndroidPlatform(applicationContext))
+                        Python.getInstance().getModule("royal_ai.android_runtime").callAttr("health_check")
+                        pythonReady = true
+                        pythonRuntimeStatus = "ready"
+                        lastError = "none"
+                    } catch (error: Throwable) {
+                        pythonReady = false
+                        pythonRuntimeStatus = "failed: ${error.javaClass.simpleName}: ${error.message}"
+                        lastError = "Python runtime startup failed: ${error.javaClass.simpleName}: ${error.message}"
+                    }
+                }
+            }
+            if (running && pythonReady && !modelAssetsReady &&
+                modelValidationRequested.compareAndSet(false, true)) {
+                modelValidationStatus = "checking"
+                worker.execute {
+                    modelAssetsReady = try {
+                        OnDeviceVision.hasRequiredAssets(applicationContext).also { valid ->
+                            modelValidationStatus = if (valid) "ready" else "failed"
+                            if (!valid) lastError = OnDeviceVision.lastError
+                        }
+                    } catch (error: Throwable) {
+                        modelValidationStatus = "failed"
+                        lastError = "Model validation failed: ${error.javaClass.simpleName}: ${error.message}"
+                        false
+                    }
+                    if (!modelAssetsReady) {
+                        running = false
+                        lastActionStatus = "blocked: model validation failed; no live actions allowed"
+                    }
+                }
+            }
+            if (running && modelValidationStatus == "failed") lastError = OnDeviceVision.lastError
+            if (running && modelAssetsReady &&
                 pythonReady && Build.VERSION.SDK_INT >= 30 &&
                 isGameForeground() && frameBusy.compareAndSet(false, true)) {
                 takeScreenshot(Display.DEFAULT_DISPLAY, worker, object : TakeScreenshotCallback {
                     override fun onSuccess(screenshot: ScreenshotResult) {
                         screenshotStatus = "captured"
+                        val capturedAtElapsedMs = SystemClock.elapsedRealtime()
                         var frame: Bitmap? = null
                         try {
                             val buffer = screenshot.hardwareBuffer
@@ -175,7 +227,7 @@ class RoyalAccessibilityService : AccessibilityService() {
                             worker.execute {
                                 try {
                                     val startedAt = SystemClock.elapsedRealtime()
-                                    val state = analyzeFrame(copy)
+                                    val state = analyzeFrame(copy, capturedAtElapsedMs)
                                     lastLatencyMs = SystemClock.elapsedRealtime() - startedAt
                                     if (state != null) {
                                         lastInferenceAtMs = System.currentTimeMillis()
@@ -199,20 +251,36 @@ class RoyalAccessibilityService : AccessibilityService() {
                                             val slots = state.optJSONArray("hand_slots")
                                             val pending = pendingCard
                                             if (pending != null) {
+                                                val afterHand = slots?.let { hand ->
+                                                    (0 until hand.length()).map { index ->
+                                                        if (hand.isNull(index)) null else hand.optString(index)
+                                                    }
+                                                } ?: emptyList()
+                                                val verification = PostActionVerifier.verify(
+                                                    PlacementEvidence(
+                                                        gestureDispatched = pendingArenaGestureDispatched,
+                                                        selectedCardBeforeDrop = pendingSelectionConfirmed,
+                                                        expectedCard = pending,
+                                                        beforeHand = pendingBeforeHand,
+                                                        afterHand = afterHand,
+                                                        observationAgeMs = (now - state.optLong("frame_captured_at_elapsed_ms", now)).coerceAtLeast(0L)
+                                                    )
+                                                )
+                                                when (verification.status) {
+                                                    PlacementVerification.Status.CONFIRMED ->
+                                                        lastActionStatus = "game card consumption confirmed: ${verification.reason}"
+                                                    PlacementVerification.Status.REJECTED ->
+                                                        lastActionStatus = "game rejected/unconfirmed placement: ${verification.reason}"
+                                                    PlacementVerification.Status.UNKNOWN ->
+                                                        lastActionStatus = "placement result unknown: ${verification.reason}"
+                                                }
                                                 val sameSlotStillHasCard = slots != null &&
                                                     pendingSlot in 0 until slots.length() &&
                                                     slots.optString(pendingSlot) == pending
-                                                // Prefer a confirmed hand-slot change. If a gesture was
-                                                // accepted by Android but the game ignored it, release the
-                                                // pending lock after a bounded timeout so the policy can retry.
-                                                if (!sameSlotStillHasCard) {
-                                                    lastActionStatus = "hand slot changed after placement; game consumption observed"
-                                                }
-                                                if (sameSlotStillHasCard &&
-                                                    now - pendingAtMs < 3200L) return@post
-                                                if (sameSlotStillHasCard) {
-                                                    lastActionStatus = "unconfirmed: card remained in hand; retry blocked"
-                                                    // Latch an unconfirmed placement until the hand slot changes.
+                                                if (verification.status != PlacementVerification.Status.CONFIRMED &&
+                                                    sameSlotStillHasCard && now - pendingAtMs < 3200L) return@post
+                                                if (verification.status != PlacementVerification.Status.CONFIRMED &&
+                                                    sameSlotStillHasCard) {
                                                     blockedAttempts = PlacementRetryGuard.nextAttempt(
                                                         pending, pendingSlot, blockedCard, blockedSlot, blockedAttempts
                                                     )
@@ -222,6 +290,9 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                 }
                                                 pendingCard = null
                                                 pendingSlot = -1
+                                                pendingBeforeHand = emptyList()
+                                                pendingSelectionConfirmed = null
+                                                pendingArenaGestureDispatched = false
                                             }
                                             val command = state.optJSONObject("command")
                                             val blocked = blockedCard
@@ -278,6 +349,9 @@ class RoyalAccessibilityService : AccessibilityService() {
                                                 commandAllowed &&
                                                 now - lastGestureAtMs >= 1200L &&
                                                 placementScheduled.compareAndSet(false, true)) {
+                                                pendingBeforeHand = slots?.let { hand -> (0 until hand.length()).map { index -> if (hand.isNull(index)) null else hand.optString(index) } } ?: emptyList()
+                                                pendingSelectionConfirmed = null
+                                                pendingArenaGestureDispatched = false
                                                 command.put("card", action?.optString("card", "") ?: "")
                                                 command.put("lane", action?.optString("lane", "") ?: "")
                                                 command.put("placement", action?.optString("placement", "") ?: "")
@@ -344,7 +418,16 @@ class RoyalAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun analyzeFrame(bitmap: Bitmap): JSONObject? {
+    private fun analyzeFrame(bitmap: Bitmap, capturedAtElapsedMs: Long): JSONObject? {
+        val frameValidation = FrameValidator.validate(
+            FrameSnapshot(bitmap.width, bitmap.height, capturedAtElapsedMs, rotationDegrees = 0),
+            SystemClock.elapsedRealtime()
+        )
+        if (!frameValidation.accepted) {
+            lastError = "Frame rejected: ${frameValidation.reason}"
+            gameStateStatus = "frame rejected"
+            return null
+        }
         // Keep the exact screenshot geometry used by the vision crop/coordinates.
         lastFrameWidth = bitmap.width
         lastFrameHeight = bitmap.height
@@ -357,6 +440,7 @@ class RoyalAccessibilityService : AccessibilityService() {
             return null
         }
         // Audio descriptors are diagnostic only until a validated card classifier is integrated.
+        state.put("frame_captured_at_elapsed_ms", capturedAtElapsedMs)
         state.put("audio_observation", GameAudioCaptureService.snapshot())
         return try {
             val result = Python.getInstance()
@@ -394,18 +478,25 @@ class RoyalAccessibilityService : AccessibilityService() {
     private fun performPlacement(command: JSONObject) {
         if (!running || !isGameForeground() || !gestureBusy.compareAndSet(false, true)) return
 
-        val slot = command.optInt("slot", -1)
-        val card = command.optString("card", "")
-        val x = command.optDouble("x", -1.0)
-        val y = command.optDouble("y", -1.0)
-        val expiresAtMs = command.optLong("expires_at_ms", 0L)
-        if (card.isBlank() || slot !in 0..3 || !x.isFinite() || !y.isFinite() ||
-            x !in 0.03..0.97 || y !in 0.12..0.82 ||
-            expiresAtMs <= System.currentTimeMillis() ||
-            expiresAtMs > System.currentTimeMillis() + 5000L) {
+        val validation = PlacementCommandValidator.validate(
+            card = command.optString("card", ""),
+            slot = command.optInt("slot", -1),
+            x = command.optDouble("x", Double.NaN),
+            y = command.optDouble("y", Double.NaN),
+            expiresAtMs = command.optLong("expires_at_ms", 0L),
+            nowMs = System.currentTimeMillis()
+        )
+        val validated = validation.command
+        if (validated == null) {
+            lastActionStatus = "blocked: ${validation.reason}"
             gestureBusy.set(false)
             return
         }
+        val slot = validated.slot
+        val card = validated.card
+        val x = validated.x.toDouble()
+        val y = validated.y.toDouble()
+        val expiresAtMs = validated.expiresAtMs
 
         try {
             val basicMode = command.optBoolean("basic_mode", false)
@@ -432,17 +523,20 @@ class RoyalAccessibilityService : AccessibilityService() {
                 gestureBusy.set(false)
                 return
             }
-            val cardPoint = ScreenGeometry.cardCenter(width.toInt(), height.toInt(), slot)
-            val arenaPoint = ScreenGeometry.arenaTarget(width.toInt(), height.toInt(), x.toFloat(), y.toFloat())
-            if (cardPoint == null || arenaPoint == null) {
-                lastActionStatus = "blocked: screenshot geometry is not a valid landscape match"
+            val touchPlan = CardPlacementTouchPlanner.create(
+                validated,
+                width.toInt(),
+                height.toInt()
+            )
+            if (touchPlan == null) {
+                lastActionStatus = "blocked: touch planner rejected screenshot geometry or target"
                 gestureBusy.set(false)
                 return
             }
-            val startX = cardPoint.x
-            val startY = cardPoint.y
-            val endX = arenaPoint.x
-            val endY = arenaPoint.y
+            val startX = touchPlan.selectX
+            val startY = touchPlan.selectY
+            val endX = touchPlan.placeX
+            val endY = touchPlan.placeY
             // Use the game's native tap-card, then tap-arena interaction.
             // A long drag can be accepted by Android while the game misses the
             // card-selection edge; two explicit taps make selection deterministic.
@@ -524,10 +618,12 @@ class RoyalAccessibilityService : AccessibilityService() {
                         lastActionStatus = "blocked: placement command expired before arena tap"
                         clearPendingGesture(card)
                     } else if (selected == true) {
+                        pendingSelectionConfirmed = true
                         lastActionStatus = "card selection visually confirmed; arena tap pending"
                         val placed = dispatchTap(endX, endY, onCompleted = {
+                            pendingArenaGestureDispatched = true
                             lastGestureAtMs = SystemClock.elapsedRealtime()
-                            lastActionStatus = "arena gesture callback completed; awaiting next-frame hand verification"
+                            lastActionStatus = "arena gesture callback completed; awaiting evidence-based game verification"
                             gestureBusy.set(false)
                         }, onCancelled = {
                             clearPendingGesture(card)
@@ -567,6 +663,9 @@ class RoyalAccessibilityService : AccessibilityService() {
             lastActionStatus = "unconfirmed/aborted; bounded retry cooldown active"
             pendingCard = null
             pendingSlot = -1
+            pendingBeforeHand = emptyList()
+            pendingSelectionConfirmed = null
+            pendingArenaGestureDispatched = false
         }
         gestureBusy.set(false)
     }
