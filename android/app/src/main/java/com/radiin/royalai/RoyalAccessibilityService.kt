@@ -48,7 +48,16 @@ class RoyalAccessibilityService : AccessibilityService() {
     private val frameBusy = AtomicBoolean(false)
     private val gestureBusy = AtomicBoolean(false)
     private val placementScheduled = AtomicBoolean(false)
-    private val preview by lazy { PlacementPreviewOverlay(this) }
+    private val previewDelegate = lazy(LazyThreadSafetyMode.NONE) { PlacementPreviewOverlay(this) }
+    private val preview by previewDelegate
+    private val pythonStartRequested = AtomicBoolean(false)
+
+    private fun hidePreviewIfInitialized() {
+        if (!previewDelegate.isInitialized()) return
+        runCatching { preview.hide() }.onFailure { error ->
+            lastError = "Preview cleanup failed: ${error.javaClass.simpleName}: ${error.message}"
+        }
+    }
     @Volatile private var lastPackage: String? = null
     @Volatile private var lastPackageEventAtMs: Long = 0L
     @Volatile private var pythonReady = false
@@ -70,22 +79,13 @@ class RoyalAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         serviceConnected = true
-        pythonRuntimeStatus = "starting"
+        // Keep Android's Accessibility binding lightweight. Python and the
+        // vision models are initialized only after the user explicitly starts AI.
+        pythonReady = false
+        pythonStartRequested.set(false)
+        pythonRuntimeStatus = "not started"
         serviceInfo = serviceInfo.apply {
             flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
-        }
-        worker.execute {
-            try {
-                if (!Python.isStarted()) Python.start(AndroidPlatform(applicationContext))
-                Python.getInstance().getModule("royal_ai.android_runtime").callAttr("health_check")
-                pythonReady = true
-                pythonRuntimeStatus = "ready"
-                lastError = "none"
-            } catch (error: Exception) {
-                pythonReady = false
-                pythonRuntimeStatus = "failed: " + error.javaClass.simpleName + ": " + error.message
-                lastError = "Python runtime startup failed: ${error.javaClass.simpleName}: ${error.message}"
-            }
         }
         mainHandler.post(loop)
     }
@@ -101,16 +101,17 @@ class RoyalAccessibilityService : AccessibilityService() {
     override fun onInterrupt() {
         running = false
         gestureBusy.set(false)
-        mainHandler.post { preview.hide() }
+        mainHandler.post { hidePreviewIfInitialized() }
     }
 
     override fun onDestroy() {
         serviceConnected = false
         pythonReady = false
+        pythonStartRequested.set(false)
         pythonRuntimeStatus = "stopped"
         running = false
         mainHandler.removeCallbacksAndMessages(null)
-        try { preview.hide() } catch (_: Exception) { }
+        hidePreviewIfInitialized()
         worker.shutdownNow()
         try { vision.close() } catch (_: Exception) { }
         super.onDestroy()
@@ -153,9 +154,25 @@ class RoyalAccessibilityService : AccessibilityService() {
                 pendingArenaGestureDispatched = false
                 gestureBusy.set(false)
                 placementScheduled.set(false)
-                preview.hide()
+                hidePreviewIfInitialized()
             }
-            val modelsReady = OnDeviceVision.hasRequiredAssets(applicationContext)
+            if (running && !pythonReady && pythonStartRequested.compareAndSet(false, true)) {
+                pythonRuntimeStatus = "starting"
+                worker.execute {
+                    try {
+                        if (!Python.isStarted()) Python.start(AndroidPlatform(applicationContext))
+                        Python.getInstance().getModule("royal_ai.android_runtime").callAttr("health_check")
+                        pythonReady = true
+                        pythonRuntimeStatus = "ready"
+                        lastError = "none"
+                    } catch (error: Throwable) {
+                        pythonReady = false
+                        pythonRuntimeStatus = "failed: ${error.javaClass.simpleName}: ${error.message}"
+                        lastError = "Python runtime startup failed: ${error.javaClass.simpleName}: ${error.message}"
+                    }
+                }
+            }
+            val modelsReady = running && OnDeviceVision.hasRequiredAssets(applicationContext)
             if (running && !modelsReady) lastError = OnDeviceVision.lastError
             if (running && modelsReady &&
                 pythonReady && Build.VERSION.SDK_INT >= 30 &&
