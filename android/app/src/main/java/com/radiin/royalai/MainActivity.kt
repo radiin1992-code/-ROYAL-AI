@@ -58,6 +58,10 @@ class MainActivity : Activity() {
             text = "1. Enable Accessibility"
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         })
+        root.addView(Button(this).apply {
+            text = "OPEN CLASH ROYALE"
+            setOnClickListener { openClashRoyale() }
+        })
         audioButton = Button(this).apply {
             text = "2. ENABLE GAME AUDIO (CONSENT)"
             setOnClickListener { requestGameAudioCapture() }
@@ -97,6 +101,17 @@ class MainActivity : Activity() {
         }
         setContentView(scroll)
         refresh()
+    }
+
+    private fun openClashRoyale() {
+        val launchIntent = packageManager.getLaunchIntentForPackage("com.supercell.clashroyale")
+        if (launchIntent == null) {
+            Toast.makeText(this, "Clash Royale روی این گوشی نصب نیست.", Toast.LENGTH_LONG).show()
+            return
+        }
+        runCatching { startActivity(launchIntent) }.onFailure { error ->
+            Toast.makeText(this, "بازکردن بازی ناموفق بود: ${error.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun requestGameAudioCapture() {
